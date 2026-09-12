@@ -25,33 +25,115 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm 12mm 12mm 12mm;
+  }
+
+  html,
   body {
     background: #ffffff !important;
     color: #0f172a !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  header,
-  nav,
-  footer,
-  .print\:hidden {
+  /* When printing the compliance report, completely isolate it by hiding the app root */
+  body.printing-compliance-report #root,
+  body:has([role="dialog"]) #root {
     display: none !important;
+  }
+
+  /* Hide fixed background grid and global fixed decoration layers */
+  body.printing-compliance-report .fixed:not([role="dialog"]),
+  body:has([role="dialog"]) .fixed:not([role="dialog"]) {
+    display: none !important;
+  }
+
+  /* Hide the dark modal backdrop overlay completely */
+  [data-radix-portal] > div[data-state]:not([role="dialog"]),
+  [data-radix-portal] > div.fixed.inset-0,
+  div[data-radix-dialog-overlay] {
+    display: none !important;
+  }
+
+  /* Reset Radix portal container */
+  [data-radix-portal] {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Dialog element reset into normal document flow */
+  [role="dialog"] {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  /* Reset any overflow scroll or max-height constraints inside the dialog */
+  [role="dialog"] div,
+  [role="dialog"] section,
+  [role="dialog"] main {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Hide UI elements: top action bar, close buttons, tooltips */
+  .print\:hidden,
+  [role="dialog"] > button,
+  button[data-radix-dialog-close] {
+    display: none !important;
+  }
+
+  /* Prevent awkward table row splitting across pages */
+  table {
+    page-break-inside: auto;
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tfoot {
+    display: table-footer-group;
+  }
+
+  /* Keep headers and card groups together */
+  h1, h2, h3, h4, .print-avoid-break {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
   }
 
   * {
     box-shadow: none !important;
     text-shadow: none !important;
-  }
-
-  [role="dialog"] {
-    position: static !important;
-    max-height: none !important;
-    height: auto !important;
-    overflow: visible !important;
-    border: none !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    transform: none !important;
   }
 }

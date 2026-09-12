@@ -1,6 +1,6 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import type { AuditResult, CircularIntervention } from '@/types/audit'
-import { Printer, ShieldCheck, Download } from 'lucide-react'
+import { Printer, ShieldCheck, Download, FileDown, Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -21,8 +21,88 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
   auditResult,
   recommendations,
 }) => {
+  const [isExportingPDF, setIsExportingPDF] = useState(false)
+
   const handlePrint = () => {
-    window.print()
+    document.body.classList.add('printing-compliance-report')
+    // Allow DOM layout to complete before opening native print dialog
+    requestAnimationFrame(() => {
+      window.print()
+      setTimeout(() => {
+        document.body.classList.remove('printing-compliance-report')
+      }, 1000)
+    })
+  }
+
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      document.body.classList.remove('printing-compliance-report')
+    }
+    window.addEventListener('afterprint', handleAfterPrint)
+    return () => {
+      window.removeEventListener('afterprint', handleAfterPrint)
+      document.body.classList.remove('printing-compliance-report')
+    }
+  }, [])
+
+  const handleDownloadPDF = async () => {
+    const reportElem = document.getElementById('compliance-report-document')
+    if (!reportElem) return
+
+    setIsExportingPDF(true)
+    try {
+      const html2canvasModule = await import('html2canvas')
+      const html2canvas = html2canvasModule.default || html2canvasModule
+      const { jsPDF } = await import('jspdf')
+
+      // Capture printable element at 2x resolution for retina-crisp typography
+      const canvas = await html2canvas(reportElem, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        windowWidth: 1200,
+      })
+
+      const imgData = canvas.toDataURL('image/png')
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      })
+
+      const pageWidth = pdf.internal.pageSize.getWidth()
+      const pageHeight = pdf.internal.pageSize.getHeight()
+
+      // 10mm horizontal margins
+      const margin = 10
+      const contentWidth = pageWidth - margin * 2
+      const contentHeight = (canvas.height * contentWidth) / canvas.width
+
+      let heightLeft = contentHeight
+      let position = margin
+
+      // Render initial page
+      pdf.addImage(imgData, 'PNG', margin, position, contentWidth, contentHeight)
+      heightLeft -= (pageHeight - margin * 2)
+
+      // Add trailing pages if content exceeds single A4 page
+      while (heightLeft > 0) {
+        position = heightLeft - contentHeight + margin
+        pdf.addPage()
+        pdf.addImage(imgData, 'PNG', margin, position, contentWidth, contentHeight)
+        heightLeft -= (pageHeight - margin * 2)
+      }
+
+      const safeFacilityName = auditResult.facility_name.toLowerCase().replace(/[^a-z0-9]/g, '_')
+      const fileName = `carbonlens_brsr_audit_${safeFacilityName}_${new Date().toISOString().slice(0, 10)}.pdf`
+      pdf.save(fileName)
+    } catch (err) {
+      console.error('Client PDF rendering error, falling back to print dialog:', err)
+      handlePrint()
+    } finally {
+      setIsExportingPDF(false)
+    }
   }
 
   const handleExportJSON = () => {
@@ -112,8 +192,24 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             </Button>
             <Button
               size="sm"
+              variant="outline"
+              onClick={handleDownloadPDF}
+              disabled={isExportingPDF}
+              className="h-8 text-emerald-700 hover:text-emerald-800 border-emerald-300 hover:bg-emerald-50 text-xs gap-1.5 shadow-xs font-semibold"
+              title="Download standalone PDF document"
+            >
+              {isExportingPDF ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5 text-emerald-600" />
+              )}
+              <span>{isExportingPDF ? 'Generating PDF...' : 'Download PDF'}</span>
+            </Button>
+            <Button
+              size="sm"
               onClick={handlePrint}
               className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-xs"
+              title="Print directly or save as PDF via system dialog"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / Save as PDF</span>
@@ -122,9 +218,12 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         </div>
 
         {/* Printable Document Body */}
-        <div className="p-6 sm:p-8 overflow-y-auto space-y-6 text-xs text-slate-800 font-sans max-h-[calc(92vh-70px)]">
+        <div
+          id="compliance-report-document"
+          className="p-6 sm:p-8 overflow-y-auto space-y-6 text-xs text-slate-800 font-sans max-h-[calc(92vh-70px)] bg-white"
+        >
           {/* Header */}
-          <div className="border-b-2 border-slate-900 pb-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="border-b-2 border-slate-900 pb-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 print-avoid-break">
             <div className="flex items-start gap-3">
               <img
                 src="/CarbonLens.png"
@@ -164,7 +263,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           </div>
 
           {/* Facility Snapshot */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200 print-avoid-break">
             <div>
               <span className="text-[10px] uppercase font-bold text-slate-500 block">
                 Reporting Facility
@@ -200,7 +299,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           </div>
 
           {/* Table 1: GHG Breakdown */}
-          <div className="space-y-2">
+          <div className="space-y-2 print-avoid-break">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
               1. Executive GHG Inventory Assertion
             </h3>
@@ -329,7 +428,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           </div>
 
           {/* Signoff */}
-          <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+          <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 print-avoid-break">
             <div>
               <span>Auditor System: </span>
               <span className="font-semibold text-slate-800">CarbonLens AI Engine v1.0.0</span>
