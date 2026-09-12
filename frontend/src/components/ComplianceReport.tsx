@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import type { AuditResult, CircularIntervention } from '@/types/audit'
 import { Printer, ShieldCheck, Download, FileDown, Loader2 } from 'lucide-react'
 import {
@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { downloadAuditPDF, printAuditPDF } from '@/services/pdfGenerator'
 
 interface ComplianceReportProps {
   isOpen: boolean
@@ -23,85 +24,24 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
 }) => {
   const [isExportingPDF, setIsExportingPDF] = useState(false)
 
-  const handlePrint = () => {
-    document.body.classList.add('printing-compliance-report')
-    // Allow DOM layout to complete before opening native print dialog
-    requestAnimationFrame(() => {
-      window.print()
-      setTimeout(() => {
-        document.body.classList.remove('printing-compliance-report')
-      }, 1000)
-    })
-  }
-
-  useEffect(() => {
-    const handleAfterPrint = () => {
-      document.body.classList.remove('printing-compliance-report')
-    }
-    window.addEventListener('afterprint', handleAfterPrint)
-    return () => {
-      window.removeEventListener('afterprint', handleAfterPrint)
-      document.body.classList.remove('printing-compliance-report')
-    }
-  }, [])
-
-  const handleDownloadPDF = async () => {
-    const reportElem = document.getElementById('compliance-report-document')
-    if (!reportElem) return
-
+  const handleDownloadPDF = () => {
     setIsExportingPDF(true)
     try {
-      const html2canvasModule = await import('html2canvas')
-      const html2canvas = html2canvasModule.default || html2canvasModule
-      const { jsPDF } = await import('jspdf')
-
-      // Capture printable element at 2x resolution for retina-crisp typography
-      const canvas = await html2canvas(reportElem, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        windowWidth: 1200,
-      })
-
-      const imgData = canvas.toDataURL('image/png')
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      })
-
-      const pageWidth = pdf.internal.pageSize.getWidth()
-      const pageHeight = pdf.internal.pageSize.getHeight()
-
-      // 10mm horizontal margins
-      const margin = 10
-      const contentWidth = pageWidth - margin * 2
-      const contentHeight = (canvas.height * contentWidth) / canvas.width
-
-      let heightLeft = contentHeight
-      let position = margin
-
-      // Render initial page
-      pdf.addImage(imgData, 'PNG', margin, position, contentWidth, contentHeight)
-      heightLeft -= (pageHeight - margin * 2)
-
-      // Add trailing pages if content exceeds single A4 page
-      while (heightLeft > 0) {
-        position = heightLeft - contentHeight + margin
-        pdf.addPage()
-        pdf.addImage(imgData, 'PNG', margin, position, contentWidth, contentHeight)
-        heightLeft -= (pageHeight - margin * 2)
-      }
-
-      const safeFacilityName = auditResult.facility_name.toLowerCase().replace(/[^a-z0-9]/g, '_')
-      const fileName = `carbonlens_brsr_audit_${safeFacilityName}_${new Date().toISOString().slice(0, 10)}.pdf`
-      pdf.save(fileName)
+      downloadAuditPDF(auditResult, recommendations)
     } catch (err) {
-      console.error('Client PDF rendering error, falling back to print dialog:', err)
-      handlePrint()
+      console.error('PDF export error:', err)
     } finally {
-      setIsExportingPDF(false)
+      setTimeout(() => {
+        setIsExportingPDF(false)
+      }, 400)
+    }
+  }
+
+  const handlePrint = () => {
+    try {
+      printAuditPDF(auditResult, recommendations)
+    } catch {
+      window.print()
     }
   }
 
