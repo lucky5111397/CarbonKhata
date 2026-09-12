@@ -8,11 +8,19 @@
 **Developed for HackOut'26 at Dhirubhai Ambani Institute of Information and Communication Technology (DA-IICT)**
 
 [![Hackathon](https://img.shields.io/badge/HackOut'26-DA--IICT-059669.svg?style=for-the-badge)](https://hackout.daiict.ac.in/)
+[![Render](https://img.shields.io/badge/Render-Deployed_Live-46E3B7.svg?style=for-the-badge&logo=render&logoColor=white)](https://ecospot-web.onrender.com)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![React 19](https://img.shields.io/badge/React-19.2-61DAFB.svg?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38B2AC.svg?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
 [![License](https://img.shields.io/badge/License-MIT-slate.svg?style=for-the-badge)](LICENSE)
+
+<br/>
+
+> **Live Production Deployment**:
+> - **Web Application**: [https://ecospot-web.onrender.com](https://ecospot-web.onrender.com)
+> - **Backend API & Swagger Docs**: [https://ecospot-api.onrender.com/docs](https://ecospot-api.onrender.com/docs)
+> - **Health Check Probe**: [https://ecospot-api.onrender.com/health](https://ecospot-api.onrender.com/health)
 
 <br/>
 
@@ -195,7 +203,19 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
 * **Node.js**: v18.0 or higher
 * **Python**: v3.11 or higher
 
-### Option 1: 1-Click Launch (Windows)
+### Option 1: Live Cloud Deployment (Render)
+
+EcoSpot is deployed live and can also be spun up declaratively via the included `render.yaml` Blueprint:
+* **Live Web App**: [https://ecospot-web.onrender.com](https://ecospot-web.onrender.com)
+* **Live API & Swagger Docs**: [https://ecospot-api.onrender.com/docs](https://ecospot-api.onrender.com/docs)
+* **Health Probe**: [https://ecospot-api.onrender.com/health](https://ecospot-api.onrender.com/health)
+
+To deploy your own instance to Render:
+1. Connect your GitHub fork of `https://github.com/sizwinz/EcoSpot.git` to Render as a Blueprint.
+2. Render provisions `ecospot-api` (FastAPI Web Service) and `ecospot-web` (React Static Site with SPA rewrites).
+3. Optionally set `GEMINI_API_KEY` in environment variables for live multimodal OCR (the platform falls back cleanly to deterministic GERC tariff algorithms if omitted).
+
+### Option 2: 1-Click Launch (Windows Local)
 
 Launch both services simultaneously using the PowerShell script:
 ```powershell
@@ -209,7 +229,7 @@ Both services will launch in separate terminal windows:
 * **Swagger API Docs**: `http://127.0.0.1:8000/docs`
 
 <details>
-<summary><b>Option 2: Manual Terminal Setup (Windows, macOS, Linux) - Click to expand</b></summary>
+<summary><b>Option 3: Manual Terminal Setup (Windows, macOS, Linux) - Click to expand</b></summary>
 
 <br/>
 
@@ -341,11 +361,11 @@ Data Standards:
 ├── backend/
 │   ├── app/
 │   │   ├── models/
-│   │   │   ├── schemas.py              # Pydantic data schemas (Audit, Sim, Chat, Recommendations)
+│   │   │   ├── schemas.py              # Pydantic data schemas (Audit, Sim, Chat, Tariffs, QuickEstimate)
 │   │   │   ├── data_presets.py         # Grounded SME industrial cluster datasets
 │   │   │   └── __init__.py             # Clean models exports
 │   │   ├── routers/
-│   │   │   ├── audit.py                # POST /api/audit/calculate, GET /api/audit/presets
+│   │   │   ├── audit.py                # POST calculate, quick-estimate, parse-bill, GET tariffs, presets
 │   │   │   ├── recommend.py            # POST /api/recommend/generate
 │   │   │   ├── simulate.py             # POST /api/simulate/scenario
 │   │   │   ├── chat.py                 # POST /api/chat
@@ -355,11 +375,16 @@ Data Standards:
 │   │   │   ├── circular_recommender.py # Costed intervention ranking & payback math
 │   │   │   ├── scenario_simulator.py   # Multi-variable sensitivity simulation
 │   │   │   ├── chat_engine.py          # Grounded AI advisor reasoning engine
+│   │   │   ├── bill_extractor.py       # Multimodal OCR & DISCOM utility bill parser
+│   │   │   ├── tariff_service.py       # GERC industrial tariff engine & solar net metering
+│   │   │   ├── quick_estimator.py      # 30-second frictionless plant onboarding engine
 │   │   │   └── __init__.py             # Clean service exports
 │   │   └── main.py                     # FastAPI application entrypoint & CORS
 │   ├── tests/
 │   │   ├── test_audit.py               # Calculation accuracy & Pareto validation tests
-│   │   └── test_chat.py                # Chat engine integration tests
+│   │   ├── test_bill_extractor.py      # Utility bill parsing & DISCOM validation tests
+│   │   ├── test_chat.py                # Chat engine integration tests
+│   │   └── test_quick_estimator.py     # Calibrated plant estimation tests
 │   ├── requirements.txt                # Python dependencies
 │   └── run.py                          # Local server launcher
 │
@@ -373,14 +398,15 @@ Data Standards:
 │   │   │   ├── SankeyFlow.tsx          # Material/energy conversion & Operational Flow Inspector
 │   │   │   ├── RecommendationCards.tsx # Ranked circular intervention catalog
 │   │   │   ├── WhatIfSimulator.tsx     # Sensitivity sliders & before/after comparison
-│   │   │   ├── AuditWizard.tsx         # Process stage parameter editor & CSV file ingestion
+│   │   │   ├── AuditWizard.tsx         # Multi-channel ingestion (Quick Setup, Bill OCR, CSV)
 │   │   │   ├── ComplianceReport.tsx    # SEBI BRSR executive report & JSON manifest exporter
 │   │   │   └── ChatAssistant.tsx       # Grounded AI adviser with action chip navigation
 │   │   ├── data/presetAudits.ts        # Pre-packaged industrial cluster datasets
 │   │   ├── services/
-│   │   │   ├── api.ts                  # Centralized HTTP client with resilient fallback engine
+│   │   │   ├── api.ts                  # Centralized HTTP client with dynamic VITE_API_URL & fallback
 │   │   │   └── csvParser.ts            # Bidirectional CSV import and export parser
 │   │   └── types/audit.ts              # Core TypeScript interfaces
+│   ├── .env.example                    # Frontend environment variable configuration
 │   ├── package.json                    # Node dependencies and scripts
 │   └── vite.config.ts                  # Vite configuration & PWA setup
 │
@@ -390,6 +416,11 @@ Data Standards:
 │   ├── steel_foundry_operational.csv   # Rajkot Aji Industrial Area cluster sample
 │   └── textile_mill_operational.csv    # Surat Pandesara textile cluster sample
 │
+├── docs/
+│   ├── architecture.png                # System architectural blueprint
+│   └── superpowers/                    # Specifications and implementation plans
+│
+├── render.yaml                         # Declarative Render Blueprint for full-stack deployment
 ├── start.ps1                           # 1-click PowerShell runner
 ├── start.bat                           # 1-click Windows CMD runner
 ├── LICENSE                             # MIT Open-Source License
@@ -406,6 +437,9 @@ Data Standards:
 | Method | Route | Description | Request Body | Response |
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/audit/calculate` | Compute Scope 1-3 footprint, Pareto hotspots, and circularity score | `AuditInput` | `AuditResult` |
+| `POST` | `/api/audit/quick-estimate` | Calibrated 30-second plant setup from monthly utility bills & spend | `QuickEstimateRequest` | `AuditInput` |
+| `POST` | `/api/audit/parse-bill` | Multimodal utility bill OCR extraction (DGVCL, Torrent Power, PGVCL) | `multipart/form-data` | `ParsedBillResponse` |
+| `GET` | `/api/audit/tariffs` | GERC industrial tariff schedule & solar net metering settlement | Query: `category` | `TariffSchedule` |
 | `GET` | `/api/audit/presets` | List metadata for all industrial cluster presets | None | `Dict[str, Any]` |
 | `GET` | `/api/audit/presets/{key}` | Retrieve raw stages and inputs for a given preset | None | `AuditInput` |
 | `POST` | `/api/recommend/generate` | Generate ranked circular solutions with CapEx & ROI | `AuditInput` | `List[CircularIntervention]` |
