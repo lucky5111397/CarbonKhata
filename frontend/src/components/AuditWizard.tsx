@@ -19,6 +19,10 @@ import {
   Building2,
   MapPin,
   Clock,
+  AlertTriangle,
+  AlertCircle,
+  Info,
+  RotateCcw,
 } from 'lucide-react'
 import {
   Dialog,
@@ -105,6 +109,7 @@ const FUEL_RATES: Record<string, { price: number; unit: string; label: string }>
 }
 
 const GERC_KWH_RATE = 8.42
+const STORAGE_KEY = 'ecospot_wizard_quick_inputs'
 
 export const AuditWizard: React.FC<AuditWizardProps> = ({
   isOpen,
@@ -147,40 +152,147 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const billInputRef = useRef<HTMLInputElement>(null)
 
+  // Load persistent inputs on open or when auditInput changes
   useEffect(() => {
-    if (isOpen) {
-      setFormData(JSON.parse(JSON.stringify(auditInput)))
-      setQuickFacilityName(auditInput.facility_name || 'My Industrial Facility')
-      setQuickLocation(auditInput.location || GUJARAT_CLUSTERS[0])
-      setQuickSector(auditInput.industry_type || 'textile')
-      setCsvError(null)
-      setBillError(null)
-      setParsedBill(null)
+    if (!isOpen) return
+
+    setFormData(JSON.parse(JSON.stringify(auditInput)))
+    setCsvError(null)
+    setBillError(null)
+    setParsedBill(null)
+
+    // Check if saved state in localStorage matches this facility
+    try {
+      const savedRaw = localStorage.getItem(STORAGE_KEY)
+      if (savedRaw) {
+        const saved = JSON.parse(savedRaw)
+        if (saved && saved.facilityName === auditInput.facility_name) {
+          setQuickFacilityName(saved.facilityName || auditInput.facility_name)
+          setQuickLocation(saved.location || auditInput.location || GUJARAT_CLUSTERS[0])
+          setQuickSector(saved.sector || auditInput.industry_type || 'textile')
+          setPowerInr(Number(saved.powerInr) || 280000)
+          setPowerKwh(Number(saved.powerKwh) || Math.round(Number(saved.powerInr || 280000) / GERC_KWH_RATE))
+          setPowerInputType(saved.powerInputType || 'inr')
+          setFuelType(saved.fuelType || 'coal')
+          setFuelInr(Number(saved.fuelInr) || 150000)
+          setFuelQty(Number(saved.fuelQty) || 20000)
+          setFuelInputType(saved.fuelInputType || 'inr')
+          setOutputTonnes(Number(saved.outputTonnes) || 50)
+          setShiftHours(Number(saved.shiftHours) || 16)
+          return
+        }
+      }
+    } catch {
+      // ignore storage read issues
+    }
+
+    // Otherwise derive from current auditInput stages
+    setQuickFacilityName(auditInput.facility_name || 'My Industrial Facility')
+    setQuickLocation(auditInput.location || GUJARAT_CLUSTERS[0])
+    setQuickSector(auditInput.industry_type || 'textile')
+
+    if (auditInput.stages && auditInput.stages.length > 0) {
+      const totalKwh = Math.round(
+        auditInput.stages.reduce((sum, s) => sum + (s.electricity_kwh || 0), 0)
+      )
+      const fuelStage = auditInput.stages.find((s) => s.fuel_type && s.fuel_type !== 'none')
+      const activeFuel = fuelStage?.fuel_type || 'none'
+      const totalFuelAmount = Math.round(
+        auditInput.stages.reduce(
+          (sum, s) => sum + (s.fuel_type !== 'none' ? s.fuel_consumption_amount || 0 : 0),
+          0
+        )
+      )
+      const maxOutputKg = Math.max(
+        ...auditInput.stages.map((s) => s.monthly_production_output_kg || 0),
+        10000
+      )
+      const derivedShifts = Math.max(
+        8,
+        Math.min(
+          24,
+          Math.round((auditInput.stages[0]?.operating_hours_per_month || 416) / 26)
+        )
+      )
+
+      const resolvedKwh = totalKwh > 0 ? totalKwh : 33250
+      setPowerKwh(resolvedKwh)
+      setPowerInr(Math.round(resolvedKwh * GERC_KWH_RATE))
+
+      setFuelType(activeFuel)
+      const fuelPrice = FUEL_RATES[activeFuel]?.price || 7.5
+      setFuelQty(totalFuelAmount)
+      setFuelInr(Math.round(totalFuelAmount * fuelPrice))
+
+      setOutputTonnes(Math.max(5, Math.round(maxOutputKg / 1000)))
+      setShiftHours(derivedShifts)
     }
   }, [isOpen, auditInput])
 
+  // Save changes to localStorage whenever quick inputs change
+  useEffect(() => {
+    if (!isOpen) return
+    try {
+      const dataToSave = {
+        facilityName: quickFacilityName,
+        location: quickLocation,
+        sector: quickSector,
+        powerInr,
+        powerKwh,
+        powerInputType,
+        fuelType,
+        fuelInr,
+        fuelQty,
+        fuelInputType,
+        outputTonnes,
+        shiftHours,
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave))
+    } catch {
+      // ignore storage quota issues
+    }
+  }, [
+    isOpen,
+    quickFacilityName,
+    quickLocation,
+    quickSector,
+    powerInr,
+    powerKwh,
+    powerInputType,
+    fuelType,
+    fuelInr,
+    fuelQty,
+    fuelInputType,
+    outputTonnes,
+    shiftHours,
+  ])
+
   // Sync Power INR <-> kWh
   const handlePowerInrChange = (val: number) => {
-    setPowerInr(val)
-    setPowerKwh(Math.round(val / GERC_KWH_RATE))
+    const safeVal = Math.max(0, isNaN(val) ? 0 : val)
+    setPowerInr(safeVal)
+    setPowerKwh(Math.round(safeVal / GERC_KWH_RATE))
   }
 
   const handlePowerKwhChange = (val: number) => {
-    setPowerKwh(val)
-    setPowerInr(Math.round(val * GERC_KWH_RATE))
+    const safeVal = Math.max(0, isNaN(val) ? 0 : val)
+    setPowerKwh(safeVal)
+    setPowerInr(Math.round(safeVal * GERC_KWH_RATE))
   }
 
   // Sync Fuel INR <-> Quantity
   const handleFuelInrChange = (val: number) => {
-    setFuelInr(val)
+    const safeVal = Math.max(0, isNaN(val) ? 0 : val)
+    setFuelInr(safeVal)
     const price = FUEL_RATES[fuelType]?.price || 7.5
-    setFuelQty(Math.round(val / price))
+    setFuelQty(price > 0 ? Math.round(safeVal / price) : 0)
   }
 
   const handleFuelQtyChange = (val: number) => {
-    setFuelQty(val)
+    const safeVal = Math.max(0, isNaN(val) ? 0 : val)
+    setFuelQty(safeVal)
     const price = FUEL_RATES[fuelType]?.price || 7.5
-    setFuelInr(Math.round(val * price))
+    setFuelInr(Math.round(safeVal * price))
   }
 
   const handleFuelTypeChange = (newType: string) => {
@@ -198,7 +310,10 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
 
   const handleSectorSelect = (sectorKey: string) => {
     setQuickSector(sectorKey)
-    const sectorConfig = SECTORS.find((s) => s.key === sectorKey)
+  }
+
+  const handleResetSectorDefaults = () => {
+    const sectorConfig = SECTORS.find((s) => s.key === quickSector)
     if (sectorConfig) {
       handlePowerInrChange(sectorConfig.defaultPowerInr)
       handleFuelTypeChange(sectorConfig.defaultFuel)
@@ -208,8 +323,74 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     }
   }
 
+  // =========================================================================
+  // REAL-TIME VALIDATION & WARNING ENGINE
+  // =========================================================================
+  const electricityErrors: string[] = []
+  const electricityWarnings: string[] = []
+
+  if (powerInr <= 0 || powerKwh <= 0) {
+    electricityErrors.push('Electricity spend cannot be zero. Manufacturing plants require active grid power.')
+  } else if (outputTonnes > 0) {
+    const kwhPerTonne = powerKwh / outputTonnes
+    if (kwhPerTonne < 40) {
+      electricityWarnings.push(
+        `Unusually low power (${powerKwh.toLocaleString()} kWh for ${outputTonnes} tonnes). Typical SME plants require at least 150-400 kWh per tonne.`
+      )
+    } else if (kwhPerTonne > 4500) {
+      electricityWarnings.push(
+        `High electricity intensity (${Math.round(kwhPerTonne).toLocaleString()} kWh/tonne). Please check if monthly rupees or units were entered correctly.`
+      )
+    }
+  }
+
+  const fuelErrors: string[] = []
+  const fuelWarnings: string[] = []
+
+  if (fuelType !== 'none') {
+    if (fuelInr <= 0 || fuelQty <= 0) {
+      fuelErrors.push(
+        `Fuel is selected (${FUEL_RATES[fuelType]?.label}) but consumption is 0. Please enter your monthly fuel bill or choose 'All Electric'.`
+      )
+    }
+    if (fuelType === 'diesel' && fuelInr > 80000) {
+      fuelWarnings.push(
+        `High Diesel Expense: Diesel at ₹92/L is very costly for continuous boiler baseload (₹${fuelInr.toLocaleString()}/mo). Gujarat industrial facilities typically use Piped Gas (PNG) or Steam Coal, reserving diesel for standby generators.`
+      )
+    }
+    if (fuelType === 'coal' && outputTonnes > 0 && fuelQty > outputTonnes * 1000 * 2.5) {
+      fuelWarnings.push(
+        `High Fuel Ratio: ${fuelQty.toLocaleString()} kg coal for ${outputTonnes} tonnes output indicates severe boiler thermal loss or an input error.`
+      )
+    }
+  } else {
+    if (quickSector === 'textile' || quickSector === 'chemical') {
+      fuelWarnings.push(
+        'Notice: Textile dyeing and chemical plants typically depend on steam boilers (Coal, Gas, or Biomass). Running 100% electric boilers substantially inflates electricity costs.'
+      )
+    }
+  }
+
+  const productionErrors: string[] = []
+  if (outputTonnes <= 0) {
+    productionErrors.push('Monthly production output must be at least 1 tonne.')
+  }
+
+  const facilityErrors: string[] = []
+  if (!quickFacilityName.trim()) {
+    facilityErrors.push('Facility or company name cannot be empty.')
+  }
+
+  const hasBlockingErrors =
+    electricityErrors.length > 0 ||
+    fuelErrors.length > 0 ||
+    productionErrors.length > 0 ||
+    facilityErrors.length > 0
+
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (hasBlockingErrors) return
+
     setIsGeneratingQuick(true)
     try {
       const req: QuickEstimateRequest = {
@@ -235,7 +416,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     }
   }
 
-  // Advanced stage change
+  // Advanced stage changes
   const handleStageChange = (
     index: number,
     field: keyof ProcessStage,
@@ -411,7 +592,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
         {mode === 'quick' && (
           <form
             onSubmit={handleQuickSubmit}
-            className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 text-xs bg-slate-50/40"
+            className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs bg-slate-50/40"
           >
             {/* Step 1: Company & Sector Profile */}
             <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
@@ -440,6 +621,12 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       className="w-full bg-slate-50/50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-slate-900 font-medium focus:border-emerald-600 focus:bg-white focus:outline-none"
                     />
                   </div>
+                  {facilityErrors.map((err, i) => (
+                    <div key={i} className="flex items-center gap-1 text-rose-600 text-[11px] mt-1 font-medium">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{err}</span>
+                    </div>
+                  ))}
                 </div>
 
                 <div>
@@ -465,9 +652,21 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
 
               {/* Sector Tiles */}
               <div>
-                <label className="block text-slate-700 font-semibold mb-2">
-                  Select Industry Sector (Calibrates Machinery Templates)
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-slate-700 font-semibold">
+                    Select Industry Sector (Calibrates Machinery Templates)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleResetSectorDefaults}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                    title="Load standard power and fuel benchmarks for the selected sector"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Load Sector Energy Baselines
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {SECTORS.map((sec) => (
                     <button
@@ -558,8 +757,9 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           type="number"
                           min="0"
                           step="1000"
-                          value={powerInr}
+                          value={powerInr === 0 ? '' : powerInr}
                           onChange={(e) => handlePowerInrChange(parseFloat(e.target.value) || 0)}
+                          placeholder="e.g., 280000"
                           className="w-full bg-white border border-slate-300 rounded-xl pl-7 pr-3 py-1.5 text-slate-900 font-mono font-bold text-sm focus:border-emerald-600 focus:outline-none"
                         />
                       </div>
@@ -574,8 +774,9 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           type="number"
                           min="0"
                           step="100"
-                          value={powerKwh}
+                          value={powerKwh === 0 ? '' : powerKwh}
                           onChange={(e) => handlePowerKwhChange(parseFloat(e.target.value) || 0)}
+                          placeholder="e.g., 33250"
                           className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-900 font-mono font-bold text-sm focus:border-emerald-600 focus:outline-none"
                         />
                       </div>
@@ -594,7 +795,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                         onClick={() => handlePowerInrChange(amt)}
                         className={`text-[10px] px-2 py-0.5 rounded-md border font-medium transition-colors ${
                           Math.abs(powerInr - amt) < 500
-                            ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                            ? 'bg-emerald-100 border-emerald-300 text-emerald-800 font-bold'
                             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                         }`}
                       >
@@ -602,6 +803,21 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       </button>
                     ))}
                   </div>
+
+                  {/* Real-time Electricity Validation Messages */}
+                  {electricityErrors.map((err, i) => (
+                    <div key={i} className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{err}</span>
+                    </div>
+                  ))}
+
+                  {electricityWarnings.map((warn, i) => (
+                    <div key={i} className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>{warn}</span>
+                    </div>
+                  ))}
                 </div>
 
                 {/* Thermal Fuel Section */}
@@ -673,8 +889,9 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                             type="number"
                             min="0"
                             step="1000"
-                            value={fuelInr}
+                            value={fuelInr === 0 ? '' : fuelInr}
                             onChange={(e) => handleFuelInrChange(parseFloat(e.target.value) || 0)}
+                            placeholder="e.g., 150000"
                             className="w-full bg-white border border-slate-300 rounded-xl pl-7 pr-3 py-1.5 text-slate-900 font-mono font-bold text-sm focus:border-amber-600 focus:outline-none"
                           />
                         </div>
@@ -689,8 +906,9 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                             type="number"
                             min="0"
                             step="100"
-                            value={fuelQty}
+                            value={fuelQty === 0 ? '' : fuelQty}
                             onChange={(e) => handleFuelQtyChange(parseFloat(e.target.value) || 0)}
+                            placeholder="e.g., 20000"
                             className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-900 font-mono font-bold text-sm focus:border-amber-600 focus:outline-none"
                           />
                           <span className="absolute right-3 top-2 text-slate-400 font-mono text-xs">
@@ -703,10 +921,26 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       </div>
                     )
                   ) : (
-                    <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-emerald-900 text-[11px]">
-                      No boiler or on-site combustion fuel configured (100% electric operations).
+                    <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-emerald-900 text-[11px] flex items-center gap-2">
+                      <Info className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>No boiler or on-site combustion fuel configured (100% electric operations).</span>
                     </div>
                   )}
+
+                  {/* Real-time Fuel Validation Messages */}
+                  {fuelErrors.map((err, i) => (
+                    <div key={i} className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{err}</span>
+                    </div>
+                  ))}
+
+                  {fuelWarnings.map((warn, i) => (
+                    <div key={i} className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>{warn}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -744,7 +978,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                         onClick={() => setOutputTonnes(t)}
                         className={`text-[10px] px-2 py-0.5 rounded border font-medium ${
                           outputTonnes === t
-                            ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                            ? 'bg-emerald-100 border-emerald-300 text-emerald-800 font-bold'
                             : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'
                         }`}
                       >
@@ -752,6 +986,13 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       </button>
                     ))}
                   </div>
+
+                  {productionErrors.map((err, i) => (
+                    <div key={i} className="flex items-center gap-1 text-rose-600 text-[11px] mt-1 font-medium">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{err}</span>
+                    </div>
+                  ))}
                 </div>
 
                 <div>
@@ -784,12 +1025,12 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
             </div>
 
             {/* Footer Submit Button */}
-            <div className="pt-2 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 hidden sm:inline">
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <span className="text-[11px] text-slate-500 text-center sm:text-left">
                 EcoSpot automatically builds calibrated continuous process stages based on these totals.
               </span>
 
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <Button
                   type="button"
                   variant="outline"
@@ -800,8 +1041,12 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isGeneratingQuick}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-9 px-4 gap-2 text-xs shadow-xs"
+                  disabled={isGeneratingQuick || hasBlockingErrors}
+                  className={`h-9 px-4 gap-2 text-xs font-bold shadow-xs transition-colors ${
+                    hasBlockingErrors
+                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  }`}
                 >
                   {isGeneratingQuick ? (
                     <>
