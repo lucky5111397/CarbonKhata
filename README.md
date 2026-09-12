@@ -26,25 +26,7 @@
 
 ---
 
-## Table of Contents
-
-- [1. Executive Problem Statement](#1-executive-problem-statement)
-- [2. Platform Architecture](#2-platform-architecture)
-- [3. Key Innovations & Capabilities](#3-key-innovations--capabilities)
-- [4. Industrial Sector Demonstration Presets](#4-industrial-sector-demonstration-presets)
-- [5. Costed Circular Solutions Engine](#5-costed-circular-solutions-engine)
-- [6. Mathematical Formulations & Standards](#6-mathematical-formulations--standards)
-- [7. Technology Stack](#7-technology-stack)
-- [8. Repository Structure](#8-repository-structure)
-- [9. Quick Start Guide](#9-quick-start-guide)
-- [10. API Specification](#10-api-specification)
-- [11. Automated Verification & Quality Gates](#11-automated-verification--quality-gates)
-- [12. Hackathon Evaluation Walkthrough](#12-hackathon-evaluation-walkthrough)
-- [13. License & Attribution](#13-license--attribution)
-
----
-
-## 1. Executive Problem Statement
+## Executive Overview
 
 Small and Medium Enterprises (SMEs) drive 40% of India's manufacturing output and account for over 30% of national industrial greenhouse gas emissions. However, mid-tier plant managers and foundry operators face three structural roadblocks:
 
@@ -56,7 +38,7 @@ Small and Medium Enterprises (SMEs) drive 40% of India's manufacturing output an
 
 ---
 
-## 2. Platform Architecture
+## Visual Architecture & Data Flow
 
 ```
 +---------------------------------------------------------------------------------------------------------+
@@ -85,37 +67,17 @@ Small and Medium Enterprises (SMEs) drive 40% of India's manufacturing output an
 
 ---
 
-## 3. Key Innovations & Capabilities
+## Core Capabilities
 
-### A. Pareto 80/20 Emission Leak-Point Identification
-* Automatically sorts every manufacturing stage by gross CO2 equivalent output.
-* Identifies the vital 20% of equipment cells generating ~80% of factory emissions using cumulative threshold classification.
-* Classifies leak severity into Critical, Warning, and Moderate bands with specific root cause diagnostic labels (e.g., direct thermal combustion losses, uninsulated steam lines, low-efficiency induction motors).
-
-### B. Interactive Energy & Material Flow Inspector (Sankey Conversion)
-* Maps three-tier industrial thermodynamics: primary inputs (fuel, grid, feedstocks), manufacturing stages, and final streams (useful product, stack losses, effluent).
-* **Operational Flow Inspector**: Clicking any diagram node renders live enthalpy metrics, mass balance numbers, and direct shortcuts to pre-screened circular interventions.
-
-### C. What-If Sensitivity Simulation Studio
-* Models real-time sensitivity across three continuous variables:
-  * **Rooftop Solar PV Offset (0 - 100%)**: Models grid electricity displacement using regional CEA Western grid emissions factors (0.81 kg CO2e/kWh) and commercial tariff savings.
-  * **Secondary Circular Scrap Blend (0 - 50%)**: Calculates virgin ore/raw material displacement at 1.25 kg CO2e/kg with localized procurement cost differentials.
-  * **Combustion Heat Recovery (0 - 30%)**: Models stack recuperator heat exchangers to reduce Scope 1 fuel consumption.
-* Dynamically recalculates avoided emissions, blended payback, one-time retrofit CapEx, annual OpEx savings, and new circularity score.
-
-### D. Grounded AI Decarbonization Adviser
-* Conversational assistant grounded in real plant telemetry, fuel consumption rates, and equipment stages.
-* Automatically responds to operational queries, critiques equipment inefficiencies, and provides step-by-step guidance for SEBI BRSR Core compliance.
-* Interactive action chips allow users to toggle interventions or open compliance reports directly from chat responses.
-
-### E. Enterprise Data Portability & Reporting
-* **Bidirectional CSV Engine**: Export full plant operational spreadsheets, edit off-line, and re-import through the Audit Wizard without formatting loss.
-* **SEBI BRSR Core Principle 6**: Generates executive printable reports formatted for A4/Letter paper with dedicated print CSS.
-* **ISO 14064-1 JSON Manifest**: 1-click export of structured machine-readable audit data for external verification bodies.
+* **Pareto 80/20 Emission Leak-Point Identification**: Automatically sorts every manufacturing stage by gross CO2 equivalent output, classifying leak severity into Critical, Warning, and Moderate bands with specific root cause diagnostic labels.
+* **Interactive Energy & Material Flow Inspector**: Maps three-tier industrial thermodynamics (primary inputs, manufacturing stages, output streams). Clicking any node displays live enthalpy metrics, mass balance numbers, and direct shortcuts to relevant circular interventions.
+* **What-If Sensitivity Simulation Studio**: Models real-time sensitivity across continuous variables (Solar PV Offset, Circular Scrap Blend, Combustion Heat Recuperation) and dynamically recalculates avoided emissions, blended payback, and new circularity score.
+* **Grounded AI Decarbonization Adviser**: Conversational assistant grounded in real plant telemetry, fuel consumption rates, and equipment stages with interactive action chips that toggle interventions or launch compliance reports.
+* **Enterprise Data Portability & Reporting**: Bidirectional CSV engine for full spreadsheet round-trip, printable SEBI BRSR Core Principle 6 reports with custom print styles, and 1-click ISO 14064-1 JSON audit manifests.
 
 ---
 
-## 4. Industrial Sector Demonstration Presets
+## Industrial Sector Demonstration Presets
 
 CarbonLens AI includes four calibrated SME factory datasets representing major manufacturing clusters across Gujarat:
 
@@ -163,7 +125,7 @@ CarbonLens AI includes four calibrated SME factory datasets representing major m
 
 ---
 
-## 5. Costed Circular Solutions Engine
+## Costed Circular Solutions Engine
 
 Every intervention in CarbonLens AI is mapped to equipment stages with localized Indian rupee (INR) capital costs, annual operational savings, payback velocity, and abatement potential:
 
@@ -248,7 +210,97 @@ Every intervention in CarbonLens AI is mapped to equipment stages with localized
 
 ---
 
-## 6. Mathematical Formulations & Standards
+## Quick Start Guide
+
+### Prerequisites
+* **Node.js**: v18.0 or higher
+* **Python**: v3.11 or higher
+
+### Option 1: 1-Click Launch (Windows)
+
+Launch both services simultaneously using the PowerShell script:
+```powershell
+.\start.ps1
+```
+or double-click `start.bat`.
+
+Both services will launch in separate terminal windows:
+* **Frontend App**: `http://localhost:5173`
+* **Backend API**: `http://127.0.0.1:8000`
+* **Swagger API Docs**: `http://127.0.0.1:8000/docs`
+
+<details>
+<summary><b>Option 2: Manual Terminal Setup (Windows, macOS, Linux) - Click to expand</b></summary>
+
+<br/>
+
+#### 1. Backend Service (FastAPI)
+```bash
+cd backend
+python -m venv venv
+
+# Windows:
+.\venv\Scripts\activate
+# macOS/Linux:
+# source venv/bin/activate
+
+pip install -r requirements.txt
+python run.py
+```
+* Backend API will run on `http://127.0.0.1:8000`
+* Interactive API Documentation will be at `http://127.0.0.1:8000/docs`
+
+#### 2. Frontend Application (Vite + React)
+```bash
+cd frontend
+npm install
+npm run dev
+```
+* Frontend Dashboard will run on `http://localhost:5173`
+
+</details>
+
+---
+
+## Hackathon Evaluation Walkthrough
+
+For judges evaluating CarbonLens AI during HackOut'26:
+
+1. **Step 1: Industrial Preset Selection**
+   - Click the preset selector in the top navigation bar.
+   - Switch between **Surat Textile Mill**, **Rajkot Foundry**, **Ankleshwar Chemical**, and **Anand Dairy**.
+   - Observe how the facility card, photo thumbnail, gross emissions, and Scope 1-3 breakdown dynamically update.
+2. **Step 2: Pareto 80/20 Hotspot Discovery**
+   - Navigate to the **Hotspots** tab.
+   - Review the Pareto chart showing the vital 20% of equipment responsible for ~80% of emissions.
+   - Inspect the equipment diagnostic table for leak points, severity levels, and root causes.
+3. **Step 3: Sankey Flow Inspection**
+   - Navigate to the **Flow** tab.
+   - Click on any conversion node (e.g., **Stack Losses** or **Boiler Steam Generation**).
+   - Review the detailed **Operational Flow Inspector** card detailing enthalpy and mass balance with a 1-click shortcut to relevant circular solutions.
+4. **Step 4: Real-Time What-If Sensitivity Simulation**
+   - Navigate to the **Simulator** tab.
+   - Move the **Solar PV Offset** slider to 40% and the **Secondary Scrap Blend** slider to 20%.
+   - Observe the live recalculation of emissions avoided, circularity index increase, one-time CapEx, and payback period.
+   - Click the **Reset** button to restore baseline parameters.
+5. **Step 5: Telemetry AI Adviser Interaction**
+   - Click the floating **Adviser** button at the bottom right.
+   - Select prompt chip **Plant Inefficiencies** or **SEBI BRSR Compliance**.
+   - Click the suggested action chip **Generate BRSR Audit PDF** or an intervention shortcut directly from the chat.
+6. **Step 6: SEBI BRSR Audit & Data Portability**
+   - Open the **Compliance Report** modal.
+   - Click **JSON Manifest** to download the structured ISO 14064-1 audit file.
+   - Click **Print / Save as PDF** to preview the clean, multi-page print stylesheet.
+   - Use the **Export Data** dropdown to download operational CSVs and re-import them via the **Audit Wizard**.
+
+---
+
+## Technical Specifications & Deep Dives
+
+<details>
+<summary><b>1. Mathematical Formulations & Emission Factors (Click to expand)</b></summary>
+
+<br/>
 
 ### GHG Scope 1: Direct Combustion
 $$\text{Scope 1 (kg CO}_2\text{e)} = \sum_{i=1}^{N} \left( \text{Fuel Amount}_i \times \text{Emission Factor}_i \right)$$
@@ -269,9 +321,12 @@ $$\text{Scope 3 (kg CO}_2\text{e)} = \sum_{j=1}^{M} \left( \text{Mass}_j \times 
 ### Circularity Index Formulation
 $$\text{Circularity Index} = \left( \frac{\text{Mass of Circular Inputs} + \text{Mass of Recovered Waste}}{\text{Total Mass of Operational Throughput}} \right) \times 100$$
 
----
+</details>
 
-## 7. Technology Stack
+<details>
+<summary><b>2. Granular Technology Stack & Standards (Click to expand)</b></summary>
+
+<br/>
 
 ```
 Frontend:
@@ -296,9 +351,12 @@ Data Standards:
   - Central Electricity Authority (CEA) Baseline Database for Indian Power Sector
 ```
 
----
+</details>
 
-## 8. Repository Structure
+<details>
+<summary><b>3. Complete Repository Directory Tree (Click to expand)</b></summary>
+
+<br/>
 
 ```
 .
@@ -356,57 +414,16 @@ Data Standards:
 │
 ├── start.ps1                           # 1-click PowerShell runner
 ├── start.bat                           # 1-click Windows CMD runner
+├── LICENSE                             # MIT Open-Source License
 └── README.md                           # Master documentation
 ```
 
----
+</details>
 
-## 9. Quick Start Guide
+<details>
+<summary><b>4. REST API Specification & Endpoint Contracts (Click to expand)</b></summary>
 
-### Prerequisites
-* **Node.js**: v18.0 or higher
-* **Python**: v3.11 or higher
-* **Package Managers**: `npm` and `pip`
-
-### Option 1: 1-Click Launch (Windows)
-
-Launch both services simultaneously using the PowerShell script:
-```powershell
-.\start.ps1
-```
-or double-click `start.bat`.
-
-### Option 2: Manual Terminal Launch
-
-#### Terminal 1: Backend (FastAPI)
-```powershell
-cd backend
-python -m venv venv
-
-# Windows:
-.\venv\Scripts\activate
-# macOS/Linux:
-# source venv/bin/activate
-
-pip install -r requirements.txt
-python run.py
-```
-* Backend API: `http://127.0.0.1:8000`
-* Interactive API Documentation (Swagger): `http://127.0.0.1:8000/docs`
-
-#### Terminal 2: Frontend (Vite React)
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-* Frontend Dashboard: `http://localhost:5173`
-
----
-
-## 10. API Specification
-
-### Core Endpoints
+<br/>
 
 | Method | Route | Description | Request Body | Response |
 | :--- | :--- | :--- | :--- | :--- |
@@ -418,9 +435,12 @@ npm run dev
 | `POST` | `/api/chat` | Contextual AI advisory conversation with action chips | `ChatRequest` | `ChatResponse` |
 | `GET` | `/health` | Healthcheck and service uptime status | None | `{"status": "healthy"}` |
 
----
+</details>
 
-## 11. Automated Verification & Quality Gates
+<details>
+<summary><b>5. Automated Test Suite & Quality Verification (Click to expand)</b></summary>
+
+<br/>
 
 ### Backend Unit Tests
 Execute the test suite using pytest:
@@ -444,42 +464,11 @@ npm run build
 ```
 Production compilation outputs static assets with zero TypeScript diagnostics, bundling precached service workers for Progressive Web App (PWA) installation.
 
----
-
-## 12. Hackathon Evaluation Walkthrough
-
-For judges evaluating CarbonLens AI during HackOut'26:
-
-1. **Step 1: Industrial Preset Selection**
-   - Click the preset selector in the top navigation bar.
-   - Switch between **Surat Textile Mill**, **Rajkot Foundry**, **Ankleshwar Chemical**, and **Anand Dairy**.
-   - Observe how the facility card, photo thumbnail, gross emissions, and Scope 1-3 breakdown dynamically update.
-2. **Step 2: Pareto 80/20 Hotspot Discovery**
-   - Navigate to the **Hotspots** tab.
-   - Review the Pareto chart showing the vital 20% of equipment responsible for ~80% of emissions.
-   - Inspect the equipment diagnostic table for leak points, severity levels, and root causes.
-3. **Step 3: Sankey Flow Inspection**
-   - Navigate to the **Flow** tab.
-   - Click on any conversion node (e.g., **Stack Losses** or **Boiler Steam Generation**).
-   - Review the detailed **Operational Flow Inspector** card detailing enthalpy and mass balance with a 1-click shortcut to relevant circular solutions.
-4. **Step 4: Real-Time What-If Sensitivity Simulation**
-   - Navigate to the **Simulator** tab.
-   - Move the **Solar PV Offset** slider to 40% and the **Secondary Scrap Blend** slider to 20%.
-   - Observe the live recalculation of emissions avoided, circularity index increase, one-time CapEx, and payback period.
-   - Click the **Reset** button to restore baseline parameters.
-5. **Step 5: Telemetry AI Adviser Interaction**
-   - Click the floating **Adviser** button at the bottom right.
-   - Select prompt chip **Plant Inefficiencies** or **SEBI BRSR Compliance**.
-   - Click the suggested action chip **Generate BRSR Audit PDF** or an intervention shortcut directly from the chat.
-6. **Step 6: SEBI BRSR Audit & Data Portability**
-   - Open the **Compliance Report** modal.
-   - Click **JSON Manifest** to download the structured ISO 14064-1 audit file.
-   - Click **Print / Save as PDF** to preview the clean, multi-page print stylesheet.
-   - Use the **Export Data** dropdown to download operational CSVs and re-import them via the **Audit Wizard**.
+</details>
 
 ---
 
-## 13. License & Attribution
+## License & Attribution
 
 * **Project**: CarbonLens AI
 * **Hackathon**: HackOut'26 at Dhirubhai Ambani Institute of Information and Communication Technology (DA-IICT), Gandhinagar, Gujarat.
