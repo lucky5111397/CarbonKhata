@@ -58,6 +58,15 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    watch: {
+      usePolling: true,
+      interval: 1000,
+      ignored: ['**/dist/**', '**/.git/**'],
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
