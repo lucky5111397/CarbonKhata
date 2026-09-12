@@ -16,7 +16,7 @@
 
 <br/>
 
-<img src="frontend/public/assets/hero-circular.jpg" alt="CarbonLens Industrial Plant Banner" width="100%" style="border-radius: 16px; margin-top: 16px; border: 1px solid #e2e8f0;" />
+<img src="frontend/public/assets/hero-circular.png" alt="CarbonLens Industrial Plant Banner" width="100%" style="border-radius: 16px; margin-top: 16px; border: 1px solid #e2e8f0;" />
 
 <p align="center">
   <b>Transforming industrial utility bills and shop-floor manifests into process-level digital twins, verified Scope 1-3 inventories, and costed circular retrofits.</b>
