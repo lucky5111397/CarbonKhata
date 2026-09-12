@@ -141,6 +141,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
   // Production state
   const [outputTonnes, setOutputTonnes] = useState<number>(50)
   const [shiftHours, setShiftHours] = useState<number>(16)
+  const [shiftInputType, setShiftInputType] = useState<'shifts' | 'hours'>('shifts')
   const [isGeneratingQuick, setIsGeneratingQuick] = useState(false)
 
   // Advanced / Raw Machinery state
@@ -182,6 +183,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
           setFuelInputType(saved.fuelInputType || 'inr')
           setOutputTonnes(Number(saved.outputTonnes) || 50)
           setShiftHours(Number(saved.shiftHours) || 16)
+          setShiftInputType(saved.shiftInputType || 'shifts')
           return
         }
       }
@@ -249,6 +251,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
         fuelInputType,
         outputTonnes,
         shiftHours,
+        shiftInputType,
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave))
     } catch {
@@ -268,6 +271,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     fuelInputType,
     outputTonnes,
     shiftHours,
+    shiftInputType,
   ])
 
   // Sync Power INR <-> kWh
@@ -377,6 +381,13 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     productionErrors.push('Monthly production output must be at least 1 tonne.')
   }
 
+  const shiftErrors: string[] = []
+  if (shiftHours <= 0) {
+    shiftErrors.push('Operating schedule must be greater than 0.')
+  } else if (shiftHours > 24) {
+    shiftErrors.push('Daily operating hours cannot exceed 24 hours per day.')
+  }
+
   const facilityErrors: string[] = []
   if (!quickFacilityName.trim()) {
     facilityErrors.push('Facility or company name cannot be empty.')
@@ -386,6 +397,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     electricityErrors.length > 0 ||
     fuelErrors.length > 0 ||
     productionErrors.length > 0 ||
+    shiftErrors.length > 0 ||
     facilityErrors.length > 0
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
@@ -968,10 +980,72 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                   </div>
 
                   {/* Operating Shifts */}
-                  <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-2">
-                    <span className="text-xs font-semibold text-slate-900 block">
-                      Daily Plant Operating Shifts
-                    </span>
+                  <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-900">
+                        Daily Operating Schedule
+                      </span>
+                      <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setShiftInputType('shifts')}
+                          className={`px-2 py-0.5 rounded font-semibold transition-colors ${
+                            shiftInputType === 'shifts'
+                              ? 'bg-emerald-600 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Shifts
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShiftInputType('hours')}
+                          className={`px-2 py-0.5 rounded font-semibold transition-colors ${
+                            shiftInputType === 'hours'
+                              ? 'bg-emerald-600 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Hours/day
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Manual Entry Input */}
+                    <div className="relative">
+                      <input
+                        type="number"
+                        min={shiftInputType === 'shifts' ? 0.5 : 1}
+                        max={shiftInputType === 'shifts' ? 3 : 24}
+                        step={shiftInputType === 'shifts' ? 0.5 : 1}
+                        value={
+                          shiftHours === 0
+                            ? ''
+                            : shiftInputType === 'shifts'
+                            ? Math.round((shiftHours / 8) * 100) / 100
+                            : shiftHours
+                        }
+                        onChange={(e) => {
+                          const val = parseFloat(e.target.value)
+                          if (isNaN(val) || val <= 0) {
+                            setShiftHours(0)
+                          } else if (shiftInputType === 'shifts') {
+                            const clamped = Math.max(0.25, Math.min(3, val))
+                            setShiftHours(Math.round(clamped * 8 * 10) / 10)
+                          } else {
+                            const clamped = Math.max(1, Math.min(24, val))
+                            setShiftHours(clamped)
+                          }
+                        }}
+                        placeholder={shiftInputType === 'shifts' ? 'e.g. 2' : 'e.g. 16'}
+                        className="w-full bg-white border border-slate-300 rounded-xl pl-3 pr-20 py-1.5 text-slate-900 font-mono font-bold text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                      <span className="text-slate-400 font-medium text-xs absolute right-3 top-2 pointer-events-none">
+                        {shiftInputType === 'shifts' ? 'Shifts' : 'Hours/day'}
+                      </span>
+                    </div>
+
+                    {/* Quick Preset Buttons */}
                     <div className="grid grid-cols-3 gap-1.5">
                       {[
                         { hours: 8, label: '1 Shift', sub: '8h/day' },
@@ -982,7 +1056,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           key={s.hours}
                           type="button"
                           onClick={() => setShiftHours(s.hours)}
-                          className={`py-2 px-1.5 rounded-xl border text-center transition-all ${
+                          className={`py-1.5 px-1.5 rounded-xl border text-center transition-all ${
                             shiftHours === s.hours
                               ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold ring-1 ring-emerald-500 shadow-2xs'
                               : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -993,6 +1067,38 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                         </button>
                       ))}
                     </div>
+
+                    {/* Helper / Equivalence */}
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>
+                        {shiftHours > 0 ? (
+                          shiftInputType === 'shifts' ? (
+                            <>
+                              ≈ <strong className="text-emerald-700 font-mono">{shiftHours} operating hours/day</strong>
+                            </>
+                          ) : (
+                            <>
+                              ≈ <strong className="text-emerald-700 font-mono">{(shiftHours / 8).toFixed(1)} shifts/day</strong>
+                            </>
+                          )
+                        ) : (
+                          <span className="text-rose-600 font-medium">Please enter operating schedule</span>
+                        )}
+                      </span>
+                      {shiftHours > 0 && shiftHours !== 8 && shiftHours !== 16 && shiftHours !== 24 && (
+                        <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded-md">
+                          Custom
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Shift error message */}
+                    {shiftErrors.map((err, i) => (
+                      <div key={i} className="flex items-center gap-1 text-rose-600 text-[11px] font-medium">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{err}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
