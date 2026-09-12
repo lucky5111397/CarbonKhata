@@ -67,6 +67,36 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
     return n.length > 12 ? n.substring(0, 10) + '..' : n
   }
 
+  const formatLeakType = (type: string): string => {
+    switch (type) {
+      case 'thermal_combustion_inefficiency':
+        return 'Heat Leaking from Chimney'
+      case 'grid_electricity_overdraw':
+        return 'High Power Consumption'
+      case 'embedded_material_waste_stream':
+        return 'Wasting Raw Materials'
+      case 'nominal_operational':
+        return 'Normal Operation'
+      default:
+        return type.replace(/_/g, ' ')
+    }
+  }
+
+  const formatSeverity = (sev: string): string => {
+    switch (sev) {
+      case 'Critical Hotspot':
+        return 'Major Polluter'
+      case 'High Hotspot':
+        return 'High Smoke Source'
+      case 'Moderate Leak':
+        return 'Moderate Leak'
+      case 'Low / Baseline':
+        return 'Low Impact'
+      default:
+        return sev
+    }
+  }
+
   const chartData = auditResult.stage_breakdowns.map((stage) => ({
     name: getShortStageName(stage.stage_name),
     fullName: stage.stage_name,
@@ -102,10 +132,10 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
               </div>
               <div>
                 <CardTitle className="text-base sm:text-lg">
-                  Pareto 80/20 Leak-Point Distribution
+                  Biggest Pollution Points (80/20 Rule)
                 </CardTitle>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Identifies the 20% of equipment cells generating ~80% of factory emissions
+                  Pinpoints the few machines causing almost 80% of your factory's total smoke and emissions
                 </p>
               </div>
             </div>
@@ -113,7 +143,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
             <div className="flex items-center gap-2">
               <Badge variant="hotspot" className="text-[11px] gap-1 py-1">
                 <AlertCircle className="w-3.5 h-3.5" />
-                {auditResult.hotspots.length} Priority Hotspots
+                {auditResult.hotspots.length} Major Pollution Spots
               </Badge>
               <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
                 <button
@@ -148,21 +178,21 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-xs mb-3 px-1">
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#f97316] shrink-0" />
-              <span className="text-[11px] font-medium text-slate-600">Scope 1 Fuel</span>
+              <span className="text-[11px] font-medium text-slate-600">Boiler/Furnace Fuel</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#f59e0b] shrink-0" />
-              <span className="text-[11px] font-medium text-slate-600">Scope 2 Grid</span>
+              <span className="text-[11px] font-medium text-slate-600">Grid Electricity</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#3b82f6] shrink-0" />
-              <span className="text-[11px] font-medium text-slate-600">Scope 3 Raw</span>
+              <span className="text-[11px] font-medium text-slate-600">Materials & Waste</span>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="w-3.5 h-0.5 bg-emerald-600 rounded-full relative flex items-center justify-center shrink-0">
                 <div className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
               </div>
-              <span className="text-[11px] font-semibold text-emerald-700">Cumulative %</span>
+              <span className="text-[11px] font-semibold text-emerald-700">Running Share %</span>
             </div>
           </div>
 
@@ -197,7 +227,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                   label={
                     !isMobile
                       ? {
-                          value: 'tCO2e / mo',
+                          value: 'tonnes CO2 / mo',
                           angle: -90,
                           position: 'insideLeft',
                           fill: '#94a3b8',
@@ -227,21 +257,21 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                           <p className="font-bold text-slate-900">{d.fullName}</p>
                           <div className="text-[11px] text-slate-600 space-y-1 font-mono">
                             <div className="flex items-center justify-between gap-3">
-                              <span className="text-orange-600 font-semibold">Scope 1 Fuel:</span>
+                              <span className="text-orange-600 font-semibold">Boiler Fuel:</span>
                               <span className="font-bold text-slate-800">{d.scope1} t</span>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                              <span className="text-amber-600 font-semibold">Scope 2 Grid:</span>
+                              <span className="text-amber-600 font-semibold">Grid Power:</span>
                               <span className="font-bold text-slate-800">{d.scope2} t</span>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                              <span className="text-blue-600 font-semibold">Scope 3 Raw:</span>
+                              <span className="text-blue-600 font-semibold">Raw Materials:</span>
                               <span className="font-bold text-slate-800">{d.scope3} t</span>
                             </div>
                             <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-3 font-sans">
-                              <span className="font-bold text-slate-900">Total:</span>
+                              <span className="font-bold text-slate-900">Total Smoke:</span>
                               <span className="font-black text-slate-950 font-mono">
-                                {d.emissionsTonnes} tCO2e ({d.cumulativePct}%)
+                                {d.emissionsTonnes} tonnes ({d.cumulativePct}%)
                               </span>
                             </div>
                           </div>
@@ -254,7 +284,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                 <Bar
                   yAxisId="left"
                   dataKey="scope1"
-                  name="Scope 1 Direct"
+                  name="Boiler Fuel"
                   stackId="a"
                   fill="#f97316"
                   maxBarSize={isMobile ? 36 : 60}
@@ -263,7 +293,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                 <Bar
                   yAxisId="left"
                   dataKey="scope2"
-                  name="Scope 2 Electricity"
+                  name="Grid Electricity"
                   stackId="a"
                   fill="#f59e0b"
                   maxBarSize={isMobile ? 36 : 60}
@@ -272,7 +302,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                 <Bar
                   yAxisId="left"
                   dataKey="scope3"
-                  name="Scope 3 Material"
+                  name="Materials & Waste"
                   stackId="a"
                   fill="#3b82f6"
                   maxBarSize={isMobile ? 36 : 60}
@@ -284,7 +314,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                   stroke="#ef4444"
                   strokeDasharray="4 4"
                   label={{
-                    value: isMobile ? '80% Cutoff' : '80% Pareto Cutoff',
+                    value: isMobile ? '80% Cutoff' : '80% Pollution Cutoff',
                     fill: '#ef4444',
                     fontSize: isMobile ? 9 : 10,
                     position: 'insideTopRight',
@@ -347,7 +377,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                       }
                       className="text-[10px] shrink-0"
                     >
-                      {stage.leak_severity}
+                      {formatSeverity(stage.leak_severity)}
                     </Badge>
                   </div>
 
@@ -355,10 +385,10 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                   <div className="space-y-1">
                     <div className="flex justify-between items-baseline text-xs font-mono">
                       <span className="font-black text-slate-900 text-base">
-                        {emissionsTonnes} <span className="text-xs font-normal text-slate-400">tCO2e</span>
+                        {emissionsTonnes} <span className="text-xs font-normal text-slate-400">tonnes CO2</span>
                       </span>
                       <span className="font-bold text-slate-700">
-                        {stage.percentage_of_total}% <span className="text-[10px] text-slate-400 font-normal">of total</span>
+                        {stage.percentage_of_total}% <span className="text-[10px] text-slate-400 font-normal">of factory</span>
                       </span>
                     </div>
 
@@ -374,8 +404,8 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
 
                   {/* Leak Diagnostic Pill & Solution Action */}
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <div className="text-[11px] font-mono text-slate-600 bg-slate-100/80 px-2 py-1 rounded-lg truncate max-w-[200px]">
-                      {stage.leak_point_type.replace(/_/g, ' ')}
+                    <div className="text-[11px] font-sans font-medium text-slate-700 bg-slate-100/90 px-2 py-1 rounded-lg truncate max-w-[200px]" title={formatLeakType(stage.leak_point_type)}>
+                      {formatLeakType(stage.leak_point_type)}
                     </div>
 
                     {isHotspot && onOpenSolutions && (
@@ -402,14 +432,14 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
                 <tr>
-                  <th className="py-3 px-4">Stage</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4 text-right">Scope 1 (t)</th>
-                  <th className="py-3 px-4 text-right">Scope 2 (t)</th>
-                  <th className="py-3 px-4 text-right">Scope 3 (t)</th>
-                  <th className="py-3 px-4 text-right">Total (t)</th>
-                  <th className="py-3 px-4 text-right">Share %</th>
-                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4">Equipment / Stage</th>
+                  <th className="py-3 px-4">Process Type</th>
+                  <th className="py-3 px-4 text-right">Fuel Smoke (t)</th>
+                  <th className="py-3 px-4 text-right">Electricity (t)</th>
+                  <th className="py-3 px-4 text-right">Materials (t)</th>
+                  <th className="py-3 px-4 text-right">Total Smoke (t)</th>
+                  <th className="py-3 px-4 text-right">Share of Total</th>
+                  <th className="py-3 px-4 text-center">Priority</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
@@ -446,7 +476,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
                         variant={stage.is_pareto_hotspot ? 'hotspot' : 'outline'}
                         className="text-[9px]"
                       >
-                        {stage.is_pareto_hotspot ? 'Hotspot' : 'Baseline'}
+                        {stage.is_pareto_hotspot ? 'High Priority' : 'Normal'}
                       </Badge>
                     </td>
                   </tr>

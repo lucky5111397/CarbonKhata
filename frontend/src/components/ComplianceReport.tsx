@@ -217,7 +217,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
               <tbody className="divide-y divide-slate-200 font-mono">
                 <tr>
                   <td className="border border-slate-200 p-2.5 font-sans font-semibold">
-                    Scope 1 (Direct Stationary Combustion)
+                    Scope 1: Boiler & Furnace Fuel (Direct Combustion)
                   </td>
                   <td className="border border-slate-200 p-2.5 font-sans text-slate-600">
                     Process boilers, furnaces, thermal fluid heaters
@@ -234,7 +234,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                 </tr>
                 <tr>
                   <td className="border border-slate-200 p-2.5 font-sans font-semibold">
-                    Scope 2 (Indirect Grid Electricity)
+                    Scope 2: Grid Electricity / Power
                   </td>
                   <td className="border border-slate-200 p-2.5 font-sans text-slate-600">
                     Induction motors, pumps, air compressors, chillers
@@ -251,7 +251,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                 </tr>
                 <tr>
                   <td className="border border-slate-200 p-2.5 font-sans font-semibold">
-                    Scope 3 (Upstream & Downstream Material Balance)
+                    Scope 3: Raw Materials & Waste
                   </td>
                   <td className="border border-slate-200 p-2.5 font-sans text-slate-600">
                     Purchased feedstocks, chemicals, solid waste streams
@@ -268,7 +268,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                 </tr>
                 <tr className="bg-slate-50 font-bold">
                   <td className="border border-slate-200 p-2.5 font-sans">
-                    Gross Operational Footprint (Scope 1 + 2 + 3)
+                    Total Factory Carbon Footprint (Scope 1 + 2 + 3)
                   </td>
                   <td className="border border-slate-200 p-2.5 font-sans text-slate-600">
                     Comprehensive factory emissions inventory
@@ -288,17 +288,17 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           {/* Table 2: Circular Recommendations */}
           <div className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
-              2. Costed Circular Transition Interventions
+              2. Costed Clean Energy & Waste Saving Solutions
             </h3>
             <table className="w-full border-collapse border border-slate-200 text-left text-xs">
               <thead className="bg-slate-100 text-slate-700 font-bold">
                 <tr>
-                  <th className="border border-slate-200 p-2">Intervention Title</th>
-                  <th className="border border-slate-200 p-2">Target Stage</th>
-                  <th className="border border-slate-200 p-2 text-right">CapEx (INR)</th>
-                  <th className="border border-slate-200 p-2 text-right">Savings/yr (INR)</th>
-                  <th className="border border-slate-200 p-2 text-right">Payback (mo)</th>
-                  <th className="border border-slate-200 p-2 text-right">CO2 Avoided (t/yr)</th>
+                  <th className="border border-slate-200 p-2">Solution Name</th>
+                  <th className="border border-slate-200 p-2">Target Factory Stage</th>
+                  <th className="border border-slate-200 p-2 text-right">Setup Cost (INR)</th>
+                  <th className="border border-slate-200 p-2 text-right">Yearly Savings (INR)</th>
+                  <th className="border border-slate-200 p-2 text-right">Payback (Months)</th>
+                  <th className="border border-slate-200 p-2 text-right">CO2 Cut (Tonnes/yr)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-mono">

@@ -101,10 +101,10 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
       <DialogContent className="max-w-4xl max-h-[90vh] p-0 overflow-hidden border border-slate-200">
         <DialogHeader className="p-5 sm:p-6 pb-4 border-b border-slate-100 bg-slate-50/50">
           <DialogTitle className="text-base sm:text-lg">
-            Process Audit & Data Ingestion Wizard
+            Factory Machinery & Audit Editor
           </DialogTitle>
           <p className="text-xs text-slate-500">
-            Edit machine parameters or upload factory operational spreadsheets
+            Adjust machine fuel, power, and output or upload your factory CSV data
           </p>
         </DialogHeader>
 
@@ -120,10 +120,10 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
               </div>
               <div>
                 <span className="font-bold text-slate-900 text-xs block">
-                  Fast Batch Data Ingestion
+                  Quick CSV Spreadsheet Upload
                 </span>
                 <span className="text-slate-500 text-[11px]">
-                  Upload factory machinery audit data (.csv)
+                  Upload factory machine data in CSV format
                 </span>
               </div>
             </div>
@@ -349,7 +349,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
               type="submit"
               className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
             >
-              <Check className="w-4 h-4" /> Recalculate Audit & Hotspots
+              <Check className="w-4 h-4" /> Save & Recalculate Factory Audit
             </Button>
           </div>
         </form>

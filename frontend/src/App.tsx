@@ -17,11 +17,11 @@ import { ChatAssistant } from './components/ChatAssistant'
 import { LayoutDashboard } from 'lucide-react'
 
 const TAB_TITLES: Record<string, string> = {
-  overview: 'Executive Overview',
-  pareto: 'Hotspot Pareto Analysis (80/20)',
-  flow: 'Energy & Material Flow (Sankey)',
-  recommendations: 'Circular Interventions',
-  simulator: 'What-If Simulation Studio',
+  overview: 'Factory Overview',
+  pareto: 'Big Pollution Spots (80/20 Rule)',
+  flow: 'Where Energy & Materials Flow',
+  recommendations: 'Clean Money-Saving Solutions',
+  simulator: 'What-If Savings & Upgrade Simulator',
 }
 
 export function App() {
@@ -140,7 +140,7 @@ export function App() {
           <div className="h-96 flex items-center justify-center text-slate-500 gap-3">
             <div className="w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
             <span className="text-xs sm:text-sm font-medium">
-              Calculating industrial emission hotspots...
+              Calculating factory emissions and waste hotspots...
             </span>
           </div>
         ) : (
@@ -175,11 +175,11 @@ export function App() {
                     </span>
                     <span className="text-slate-300 hidden sm:inline">•</span>
                     <span className="text-slate-500 font-mono text-[11px] shrink-0">
-                      {auditResult.total_emissions_co2e_tonnes.toFixed(1)} tCO2e/mo
+                      {auditResult.total_emissions_co2e_tonnes.toFixed(1)} tonnes CO2/mo
                     </span>
                     <span className="hidden md:inline text-slate-300">•</span>
                     <span className="hidden md:inline text-emerald-700 font-semibold text-[11px] bg-emerald-50 px-2 py-0.5 rounded-md shrink-0">
-                      Circularity: {auditResult.circularity_index}/100
+                      Recycling Score: {auditResult.circularity_index}/100
                     </span>
                   </div>
                 </div>
@@ -189,7 +189,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700 transition-colors shrink-0 py-1 px-2.5 rounded-lg hover:bg-slate-50"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Executive Overview</span>
+                  <span>Factory Overview</span>
                 </button>
               </div>
             )}

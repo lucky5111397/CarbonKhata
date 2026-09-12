@@ -19,47 +19,72 @@ interface RecommendationCardsProps {
   onOpenSimulator: () => void
 }
 
+const formatInterventionType = (type: string): string => {
+  switch (type) {
+    case 'heat_recovery':
+      return 'Chimney Heat Saver'
+    case 'fuel_substitution':
+      return 'Clean Crop Pellets'
+    case 'steam_recovery':
+      return 'Steam & Water Recycler'
+    case 'material_circularity':
+      return 'Scrap Crusher & Melter'
+    case 'sand_reclamation':
+      return 'Sand Cleaner'
+    case 'water_closed_loop':
+      return 'Water Filter Recycler'
+    case 'energy_efficiency':
+      return 'Energy-Saving Motors'
+    case 'renewable_energy':
+      return 'Rooftop Solar'
+    case 'solvent_recovery':
+      return 'Solvent Recycler'
+    default:
+      return type.replace(/_/g, ' ')
+  }
+}
+
 const getSolutionImage = (rec: CircularIntervention): string => {
   const id = (rec.id || '').toUpperCase()
   const text = ((rec.title || '') + ' ' + (rec.description || '') + ' ' + (rec.intervention_type || '')).toLowerCase()
 
   // 1. Steam Condensate Return System
-  if (id.includes('INT-STEAM') || text.includes('condensate') || text.includes('steam trap')) {
+  if (id.includes('INT-STEAM') || text.includes('condensate') || text.includes('steam trap') || text.includes('steam & water')) {
     return '/assets/solution-condensate.jpg'
   }
 
   // 2. Secondary Scrap Re-melting & Briquetting
-  if (id.includes('INT-MAT') || text.includes('scrap') || text.includes('re-melting') || text.includes('briquetting') || text.includes('swarf')) {
+  if (id.includes('INT-MAT') || text.includes('scrap') || text.includes('re-melting') || text.includes('briquetting') || text.includes('crusher') || text.includes('swarf') || text.includes('sand')) {
     return '/assets/solution-scrap.jpg'
   }
 
   // 3. Flue Gas Economizer / Recuperator
-  if (id.includes('INT-HEAT') || text.includes('economizer') || text.includes('flue gas') || text.includes('preheater')) {
+  if (id.includes('INT-HEAT') || text.includes('economizer') || text.includes('flue gas') || text.includes('chimney') || text.includes('heat saver') || text.includes('preheater')) {
     return '/assets/solution-heat.jpg'
   }
 
   // 4. Biomass Pellet Fuel Substitution
-  if (id.includes('INT-FUEL') || text.includes('biomass') || text.includes('pellet') || text.includes('briquette')) {
+  if (id.includes('INT-FUEL') || text.includes('biomass') || text.includes('pellet') || text.includes('crop-waste') || text.includes('briquette')) {
     return '/assets/solution-biomass.jpg'
   }
 
   // 5. Water & Effluent Recycling (ZLD, RO, UF)
-  if (id.includes('INT-WATER') || text.includes('water') || text.includes('effluent') || text.includes('zld') || text.includes('membrane') || text.includes('reverse osmosis')) {
+  if (id.includes('INT-WATER') || text.includes('water') || text.includes('effluent') || text.includes('filter recycler') || text.includes('zld') || text.includes('membrane') || text.includes('reverse osmosis')) {
     return '/assets/solution-water.jpg'
   }
 
   // 6. Super-Premium Motors & VFDs
-  if (id.includes('INT-VFD') || text.includes('vfd') || text.includes('motor') || text.includes('variable frequency')) {
+  if (id.includes('INT-VFD') || text.includes('vfd') || text.includes('motor') || text.includes('variable frequency') || text.includes('energy-saving')) {
     return '/assets/solution-vfd.jpg'
   }
 
   // 7. Rooftop Solar PV & Storage
-  if (id.includes('INT-SOLAR') || text.includes('solar') || text.includes('pv') || text.includes('photovoltaic')) {
+  if (id.includes('INT-SOLAR') || text.includes('solar') || text.includes('rooftop') || text.includes('photovoltaic')) {
     return '/assets/solution-solar.jpg'
   }
 
   // 8. Fractional Solvent Recovery
-  if (id.includes('INT-SOLVENT') || text.includes('solvent') || text.includes('distillation') || text.includes('scrubber')) {
+  if (id.includes('INT-SOLVENT') || text.includes('solvent') || text.includes('distillation') || text.includes('chemical & solvent') || text.includes('scrubber')) {
     return '/assets/solution-solvent.jpg'
   }
 
@@ -93,10 +118,10 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
             </div>
             <div>
               <CardTitle className="text-base sm:text-lg">
-                Circular Interventions & Solutions
+                Clean Money-Saving Solutions
               </CardTitle>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Ranked by payback velocity and marginal abatement cost
+                Ranked by how quickly you get your investment money back (fastest payback first)
               </p>
             </div>
           </div>
@@ -111,7 +136,7 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
               className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
             >
               <Sliders className="w-3.5 h-3.5" />
-              Simulate ({activeCount})
+              Test in Simulator ({activeCount})
             </Button>
           </div>
         </CardContent>
@@ -154,12 +179,12 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
                         : 'bg-white/90 text-slate-900 border-white/40'
                     }`}
                   >
-                    {rec.intervention_type.replace(/_/g, ' ')}
+                    {formatInterventionType(rec.intervention_type)}
                   </Badge>
                 </div>
                 <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-white text-[11px] font-mono">
                   <span className="font-bold flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-emerald-400" /> -{rec.annual_co2_reduction_tonnes} tCO2e/yr
+                    <Sparkles className="w-3 h-3 text-emerald-400" /> Cuts {rec.annual_co2_reduction_tonnes} t smoke/yr
                   </span>
                   <span className="text-emerald-300 font-bold bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-500/30">
                     {rec.roi_percentage}% ROI
@@ -182,7 +207,7 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
                 <div className="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-100 p-2.5 rounded-xl font-mono text-center">
                   <div>
                     <span className="text-[9px] uppercase font-bold text-slate-400 block font-sans">
-                      CapEx
+                      Setup Cost
                     </span>
                     <span className="text-xs font-black text-slate-900 block mt-0.5">
                       {formatCurrency(rec.estimated_capex_inr)}
@@ -190,7 +215,7 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
                   </div>
                   <div>
                     <span className="text-[9px] uppercase font-bold text-emerald-700 block font-sans">
-                      Savings / yr
+                      Yearly Savings
                     </span>
                     <span className="text-xs font-black text-emerald-700 block mt-0.5">
                       {formatCurrency(rec.annual_opex_savings_inr)}
@@ -198,7 +223,7 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
                   </div>
                   <div>
                     <span className="text-[9px] uppercase font-bold text-blue-700 block font-sans">
-                      Avoided
+                      Pollution Cut
                     </span>
                     <span className="text-xs font-black text-blue-700 block mt-0.5">
                       {rec.annual_co2_reduction_tonnes} t/yr
@@ -210,7 +235,7 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 font-mono">
                     <Timer className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>{rec.payback_period_months} mo payback</span>
+                    <span>Pays back in {rec.payback_period_months} months</span>
                   </div>
 
                   <Button
@@ -226,12 +251,12 @@ export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
                     {isActive ? (
                       <>
                         <Check className="w-3.5 h-3.5" />
-                        Active
+                        In Plan
                       </>
                     ) : (
                       <>
                         <Plus className="w-3.5 h-3.5" />
-                        Simulate
+                        Add to Plan
                       </>
                     )}
                   </Button>

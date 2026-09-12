@@ -27,26 +27,26 @@ interface ChatAssistantProps {
 
 const PROMPT_CHIPS = [
   {
-    label: 'Plant Inefficiencies',
-    query: 'Critique our plant operational inefficiencies and identify top emission leaks',
+    label: 'Plant Leaks & Waste',
+    query: 'Where is our factory losing heat, power, and money?',
   },
   {
-    label: 'Top Hotspot',
-    query: 'Where is our biggest carbon emission coming from and what is the root cause?',
+    label: 'Biggest Pollution Spot',
+    query: 'What is our biggest pollution source and how do we fix it?',
   },
   {
-    label: 'Fastest Payback ROI',
-    query: 'Which circular interventions offer the fastest payback period and highest ROI?',
+    label: 'Fastest Payback Upgrades',
+    query: 'Which clean energy upgrades pay for themselves fastest?',
   },
   {
-    label: 'SEBI BRSR Compliance',
-    query: 'What are our SEBI BRSR Core Principle 6 compliance and disclosure obligations?',
+    label: 'Govt Green Compliance',
+    query: 'How do our factory numbers look for government green reporting?',
   },
 ]
 
 const createWelcomeMessage = (result: AuditResult | null): ChatMessage => {
   const facName = result?.facility_name || 'your facility'
-  const emissions = result ? `${result.total_emissions_co2e_tonnes.toFixed(1)} tCO2e/month` : 'Active'
+  const emissions = result ? `${result.total_emissions_co2e_tonnes.toFixed(1)} tonnes CO2/month` : 'Active'
   const hotspot = result?.hotspots[0]?.stage_name || 'Analyzing'
   const hotspotPct = result?.hotspots[0]?.percentage_of_total
     ? ` (${result.hotspots[0].percentage_of_total.toFixed(0)}%)`
@@ -57,12 +57,12 @@ const createWelcomeMessage = (result: AuditResult | null): ChatMessage => {
     id: 'welcome',
     role: 'assistant',
     content:
-      `Hello! I am your **CarbonLens AI Adviser**.\n\n` +
-      `Live operational telemetry for **${facName}**:\n` +
-      `- **Gross Emissions**: ${emissions}\n` +
-      `- **Top Hotspot**: ${hotspot}${hotspotPct}\n` +
-      `- **Circularity Score**: ${circ}\n\n` +
-      `How can I help optimize your plant today? Ask any question or select a prompt above.`,
+      `Hello! I am your **CarbonLens AI Plant Assistant**.\n\n` +
+      `Current factory telemetry for **${facName}**:\n` +
+      `- **Monthly Smoke & CO2**: ${emissions}\n` +
+      `- **Biggest Pollution Spot**: ${hotspot}${hotspotPct}\n` +
+      `- **Recycling Score**: ${circ}\n\n` +
+      `Ask me anything in plain English about saving fuel, cutting electric bills, or upgrading equipment!`,
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   }
 }

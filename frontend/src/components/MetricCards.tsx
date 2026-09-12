@@ -82,7 +82,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
                     {industry_type}
                   </Badge>
                   <Badge variant="hotspot" className="text-[10px]">
-                    {hotspots.length} Priority Hotspots
+                    {hotspots.length} Big Pollution Spots
                   </Badge>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
@@ -94,12 +94,12 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
             {/* Quick Status Badges */}
             <div className="flex items-center gap-2 text-xs self-start md:self-auto">
               <div className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl flex items-center gap-2">
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">Grid Factor:</span>
-                <span className="font-mono font-bold text-slate-700 text-xs">0.81 kg/kWh</span>
+                <span className="text-[10px] text-slate-400 font-semibold uppercase">State Grid Power:</span>
+                <span className="font-mono font-bold text-slate-700 text-xs">0.81 kg CO2/unit</span>
               </div>
               <div className="bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 text-emerald-800 font-bold text-xs">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>BRSR Core Aligned</span>
+                <span>Meets Govt Green Standards</span>
               </div>
             </div>
           </CardContent>
@@ -113,7 +113,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
             <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Gross Footprint
+                  Total Monthly Smoke & CO2
                 </span>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -122,7 +122,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
                     </button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    Combined GHG Protocol Scope 1 + Scope 2 + Scope 3 monthly footprint.
+                    Total greenhouse gas smoke produced by this factory each month from burning fuel, electricity, and raw materials.
                   </TooltipContent>
                 </Tooltip>
               </div>
@@ -132,7 +132,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
                   <span className="text-2xl sm:text-3xl font-black text-slate-950 font-mono tracking-tight">
                     {total_emissions_co2e_tonnes.toFixed(1)}
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">tCO2e / mo</span>
+                  <span className="text-xs font-semibold text-slate-500">tonnes CO2 / mo</span>
                 </div>
                 
                 {/* Visual Scope Split Bar */}
@@ -141,23 +141,23 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
                     <div
                       style={{ width: `${scope1_percentage}%` }}
                       className="bg-orange-500 transition-all"
-                      title={`Scope 1: ${scope1_percentage}%`}
+                      title={`Boiler Fuel: ${scope1_percentage}%`}
                     />
                     <div
                       style={{ width: `${scope2_percentage}%` }}
                       className="bg-amber-500 transition-all"
-                      title={`Scope 2: ${scope2_percentage}%`}
+                      title={`Grid Power: ${scope2_percentage}%`}
                     />
                     <div
                       style={{ width: `${scope3_percentage}%` }}
                       className="bg-blue-500 transition-all"
-                      title={`Scope 3: ${scope3_percentage}%`}
+                      title={`Raw Materials: ${scope3_percentage}%`}
                     />
                   </div>
                   <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                    <span className="text-orange-600 font-semibold">S1: {scope1_percentage}%</span>
-                    <span className="text-amber-600 font-semibold">S2: {scope2_percentage}%</span>
-                    <span className="text-blue-600 font-semibold">S3: {scope3_percentage}%</span>
+                    <span className="text-orange-600 font-semibold">S1 Fuel: {scope1_percentage}%</span>
+                    <span className="text-amber-600 font-semibold">S2 Power: {scope2_percentage}%</span>
+                    <span className="text-blue-600 font-semibold">S3 Materials: {scope3_percentage}%</span>
                   </div>
                 </div>
               </div>
@@ -169,7 +169,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
             <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Thermal & Electric
+                  Boiler Fuel vs. Electricity
                 </span>
                 <div className="flex items-center gap-1">
                   <Flame className="w-3.5 h-3.5 text-orange-500" />
@@ -180,24 +180,24 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
               <div>
                 <div className="grid grid-cols-2 gap-2 text-left">
                   <div className="bg-orange-50/70 border border-orange-200/60 p-2.5 rounded-xl">
-                    <span className="text-[10px] text-orange-700 font-bold block uppercase">Direct Fuel (S1)</span>
+                    <span className="text-[10px] text-orange-700 font-bold block uppercase">Boiler Fuel (S1)</span>
                     <span className="text-base sm:text-lg font-black text-orange-950 font-mono">
                       {(scope1_total_kg / 1000).toFixed(1)}
                     </span>
-                    <span className="text-[10px] text-orange-600 block">tonnes CO2e</span>
+                    <span className="text-[10px] text-orange-600 block">tonnes CO2</span>
                   </div>
                   <div className="bg-amber-50/70 border border-amber-200/60 p-2.5 rounded-xl">
-                    <span className="text-[10px] text-amber-700 font-bold block uppercase">Grid Draw (S2)</span>
+                    <span className="text-[10px] text-amber-700 font-bold block uppercase">Grid Power (S2)</span>
                     <span className="text-base sm:text-lg font-black text-amber-950 font-mono">
                       {(scope2_total_kg / 1000).toFixed(1)}
                     </span>
-                    <span className="text-[10px] text-amber-600 block">tonnes CO2e</span>
+                    <span className="text-[10px] text-amber-600 block">tonnes CO2</span>
                   </div>
                 </div>
 
                 <div className="mt-2.5 text-right">
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    Scope 3: {(scope3_total_kg / 1000).toFixed(1)} t
+                  <span className="text-[10px] text-slate-500 font-mono">
+                    Raw Materials & Waste (S3): {(scope3_total_kg / 1000).toFixed(1)} t
                   </span>
                 </div>
               </div>
@@ -209,7 +209,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
             <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Circularity Index
+                  Material Recycling Score
                 </span>
                 <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200">
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -225,15 +225,15 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
                     <span className="text-xs text-slate-400 font-medium">/ 100</span>
                   </div>
                   <Badge variant={circularity_index < 25 ? 'destructive' : 'success'} className="text-[10px]">
-                    {circularity_index < 25 ? 'Linear Model' : 'Moderate Loop'}
+                    {circularity_index < 25 ? 'Needs Recycling' : 'Partial Reuse Loop'}
                   </Badge>
                 </div>
 
                 <div className="mt-3">
                   <Progress value={circularity_index} className="h-2" />
                   <div className="flex justify-between text-[10px] text-slate-400 mt-1">
-                    <span>Baseline Linear (0)</span>
-                    <span className="text-emerald-600 font-semibold">Target (80+)</span>
+                    <span>Zero Recycling (0)</span>
+                    <span className="text-emerald-600 font-semibold">Ideal Target (80+)</span>
                   </div>
                 </div>
               </div>
@@ -245,7 +245,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
             <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Carbon Intensity
+                  Pollution per Kg of Product
                 </span>
                 <Scale className="w-3.5 h-3.5 text-slate-400" />
               </div>
@@ -255,11 +255,11 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
                   <span className="text-2xl sm:text-3xl font-black text-slate-950 font-mono">
                     {emission_intensity_kg_per_unit.toFixed(2)}
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">kg CO2e / unit</span>
+                  <span className="text-xs font-semibold text-slate-500">kg CO2 / kg product</span>
                 </div>
 
                 <div className="mt-3 bg-slate-50 border border-slate-100 p-2.5 rounded-xl flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium">Production Output</span>
+                  <span className="text-slate-500 font-medium">Finished Goods Output</span>
                   <span className="font-mono font-bold text-slate-800">
                     {auditResult.total_production_output_kg.toLocaleString()} kg/mo
                   </span>

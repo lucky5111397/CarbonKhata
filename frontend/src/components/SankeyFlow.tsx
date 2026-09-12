@@ -57,16 +57,16 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
             </div>
             <div>
               <CardTitle className="text-base sm:text-lg">
-                Resource & Carbon Flow Mapping
+                Where Energy & Materials Flow
               </CardTitle>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Trace how inputs convert to commercial outputs versus environmental leak-points
+                Follow how fuel, electricity, and raw materials get turned into real product vs. what gets lost or wasted
               </p>
             </div>
           </div>
 
           <Badge variant="outline" className="text-xs self-start sm:self-auto">
-            Linear vs. Circular Balance
+            Waste vs. Recycling
           </Badge>
         </CardContent>
       </Card>
@@ -77,8 +77,8 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
         {/* Tier 1: Inflow */}
         <Card className="space-y-3 p-4 sm:p-5">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between pb-2 border-b border-slate-100">
-            <span>1. Resource Inflow</span>
-            <span className="text-[10px] text-slate-400 font-mono">Scope 1-3</span>
+            <span>1. What Goes In</span>
+            <span className="text-[10px] text-slate-400 font-mono">Energy & Materials</span>
           </div>
 
           <div className="space-y-2.5">
@@ -92,13 +92,13 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Flame className="w-3.5 h-3.5 text-orange-500" /> Direct Fuels
+                  <Flame className="w-3.5 h-3.5 text-orange-500" /> Boiler & Heating Fuels
                 </span>
                 <span className="font-mono font-bold text-orange-600">
                   {scope1Tonnes} t
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 mt-0.5">Combustion energy (Scope 1)</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Fuels burned on-site (coal, gas, oil)</p>
             </div>
 
             <div
@@ -111,13 +111,13 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-amber-500" /> Purchased Grid
+                  <Zap className="w-3.5 h-3.5 text-amber-500" /> Electricity from Grid
                 </span>
                 <span className="font-mono font-bold text-amber-600">
                   {scope2Tonnes} t
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 mt-0.5">CEA regional power (Scope 2)</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Power lines & monthly electric bill</p>
             </div>
 
             <div
@@ -130,13 +130,13 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Box className="w-3.5 h-3.5 text-blue-500" /> Embedded Feedstocks
+                  <Box className="w-3.5 h-3.5 text-blue-500" /> Raw Materials & Supplies
                 </span>
                 <span className="font-mono font-bold text-blue-600">
                   {scope3Tonnes} t
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 mt-0.5">Raw materials & chemicals (Scope 3)</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Cotton, scrap iron, chemicals, packaging</p>
             </div>
           </div>
         </Card>
@@ -144,7 +144,7 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
         {/* Tier 2: Transformation Nodes */}
         <Card className="space-y-3 p-4 sm:p-5">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between pb-2 border-b border-slate-100">
-            <span>2. Conversion Cell</span>
+            <span>2. Factory Machines & Stages</span>
             <span className="text-[10px] text-slate-400 font-mono">
               {auditResult.stage_breakdowns.length} Stages
             </span>
@@ -176,7 +176,7 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[10px] mt-1">
-                    <span className="text-slate-400 capitalize">{stage.category}</span>
+                    <span className="text-slate-400 capitalize">{stage.category} Stage</span>
                     <Badge
                       variant={isHotspot ? 'hotspot' : 'outline'}
                       className="text-[9px] py-0 px-1.5"
@@ -193,8 +193,8 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
         {/* Tier 3: Partitioning */}
         <Card className="space-y-3 p-4 sm:p-5">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between pb-2 border-b border-slate-100">
-            <span>3. Partitioning Destination</span>
-            <span className="text-[10px] text-slate-400 font-mono">Output vs. Leak</span>
+            <span>3. What Comes Out</span>
+            <span className="text-[10px] text-slate-400 font-mono">Product vs. Lost Waste</span>
           </div>
 
           <div className="space-y-2.5">
@@ -208,14 +208,14 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-emerald-950 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Commercial Goods
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Finished Goods (Sold)
                 </span>
                 <span className="font-mono font-bold text-emerald-700">
                   {totalOutputTonnes} t
                 </span>
               </div>
               <p className="text-[10px] text-emerald-800/80 mt-0.5">
-                Yielded finished manufacturing output
+                Good quality products ready for customers
               </p>
             </div>
 
@@ -229,14 +229,14 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-rose-950 flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600" /> Atmospheric Emissions
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600" /> Smoke & Heat Lost to Air
                 </span>
                 <span className="font-mono font-bold text-rose-700">
                   {totalTonnes} t
                 </span>
               </div>
               <p className="text-[10px] text-rose-800/80 mt-0.5">
-                Thermal exhaust stacks & electrical losses
+                Hot chimney smoke and electrical heat losses
               </p>
             </div>
 
@@ -250,14 +250,14 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-amber-950 flex items-center gap-1.5">
-                  <Recycle className="w-3.5 h-3.5 text-amber-600" /> Circular Recovery Potential
+                  <Recycle className="w-3.5 h-3.5 text-amber-600" /> Recycling Opportunity
                 </span>
                 <span className="font-mono font-bold text-amber-700">
                   {auditResult.circularity_index}%
                 </span>
               </div>
               <p className="text-[10px] text-amber-800/80 mt-0.5">
-                Recoverable heat, condensate, and scrap
+                Hot water, chimney heat, and scrap ready to reuse
               </p>
             </div>
           </div>
@@ -284,13 +284,13 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
                   Interactive Node Inspector
                 </span>
                 <h3 className="text-sm sm:text-base font-bold text-slate-950">
-                  {selectedNode === 'fuel' && 'Direct Fuel Combustion (Scope 1)'}
-                  {selectedNode === 'grid' && 'Central Grid Electricity Inflow (Scope 2)'}
-                  {selectedNode === 'feedstocks' && 'Embedded Raw Materials & Chemical Feedstocks (Scope 3)'}
-                  {selectedNode === 'product' && 'Finished Commercial Product Output'}
-                  {selectedNode === 'stack' && 'Atmospheric Thermal & Combustion Losses'}
-                  {selectedNode === 'effluent' && 'Circular Resource & Material Recovery Potential'}
-                  {selectedStage && `${selectedStage.stage_name} (${selectedStage.category.toUpperCase()})`}
+                  {selectedNode === 'fuel' && 'Boiler & Heating Fuels (Scope 1)'}
+                  {selectedNode === 'grid' && 'Electricity from the Grid (Scope 2)'}
+                  {selectedNode === 'feedstocks' && 'Raw Materials & Factory Supplies (Scope 3)'}
+                  {selectedNode === 'product' && 'Finished Commercial Products'}
+                  {selectedNode === 'stack' && 'Hot Chimney Smoke & Heat Loss'}
+                  {selectedNode === 'effluent' && 'Recycling & Reuse Opportunity'}
+                  {selectedStage && `${selectedStage.stage_name} (${selectedStage.category.toUpperCase()} STAGE)`}
                 </h3>
               </div>
             </div>
@@ -302,7 +302,7 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
                 className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 self-start sm:self-auto rounded-xl shadow-xs"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>View Recommended Interventions</span>
+                <span>View Solutions & Savings</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             )}
@@ -312,21 +312,21 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
           {selectedNode === 'fuel' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
               <div className="bg-orange-50/60 border border-orange-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-orange-800 uppercase block">Total Direct GHG</span>
-                <span className="text-xl font-black text-orange-950 font-mono">{scope1Tonnes} tonnes CO2e/mo</span>
-                <p className="text-[11px] text-orange-700/90">{auditResult.scope1_percentage}% of facility gross footprint</p>
+                <span className="text-[10px] font-bold text-orange-800 uppercase block">Total Smoke from Burning Fuel</span>
+                <span className="text-xl font-black text-orange-950 font-mono">{scope1Tonnes} tonnes CO2/mo</span>
+                <p className="text-[11px] text-orange-700/90">{auditResult.scope1_percentage}% of total factory smoke</p>
               </div>
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Combustion Sources</span>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Fuels Burned</span>
                 <p className="text-slate-800 font-semibold">
                   {Array.from(new Set(auditInput.stages.map((s) => s.fuel_type).filter((f) => f && f !== 'none'))).join(', ') || 'Solid/Liquid Fuels'}
                 </p>
-                <p className="text-[11px] text-slate-500">Unrecovered exhaust stack enthalpy and radiant losses</p>
+                <p className="text-[11px] text-slate-500">Hot smoke escaping up chimney and heat leaking from pipes</p>
               </div>
               <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Decarbonization Pathway</span>
-                <p className="font-semibold text-emerald-950">Flue Gas Economizer + Biomass Substitution</p>
-                <p className="text-[11px] text-emerald-700">Estimated abatement: up to 65% Scope 1 reduction</p>
+                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Best Way to Cut this Waste</span>
+                <p className="font-semibold text-emerald-950">Chimney Heat Saver + Clean Crop Pellets</p>
+                <p className="text-[11px] text-emerald-700">Cuts up to 65% of boiler smoke and fuel bills</p>
               </div>
             </div>
           )}
@@ -334,19 +334,19 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
           {selectedNode === 'grid' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
               <div className="bg-amber-50/60 border border-amber-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-amber-800 uppercase block">Purchased Electricity GHG</span>
-                <span className="text-xl font-black text-amber-950 font-mono">{scope2Tonnes} tonnes CO2e/mo</span>
-                <p className="text-[11px] text-amber-700/90">{auditResult.scope2_percentage}% of facility gross footprint</p>
+                <span className="text-[10px] font-bold text-amber-800 uppercase block">Electricity Smoke & Pollution</span>
+                <span className="text-xl font-black text-amber-950 font-mono">{scope2Tonnes} tonnes CO2/mo</span>
+                <p className="text-[11px] text-amber-700/90">{auditResult.scope2_percentage}% of total factory smoke</p>
               </div>
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Grid Emission Factor</span>
-                <span className="font-mono font-bold text-slate-900 block text-base">0.81 kg CO2e / kWh</span>
-                <p className="text-[11px] text-slate-500">{auditResult.grid_region} Central Electricity Authority</p>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Power Grid Cleanliness</span>
+                <span className="font-mono font-bold text-slate-900 block text-base">0.81 kg CO2 per unit</span>
+                <p className="text-[11px] text-slate-500">{auditResult.grid_region} regional electricity grid</p>
               </div>
               <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Decarbonization Pathway</span>
-                <p className="font-semibold text-emerald-950">IE4 Motors + Captive Rooftop Solar PV</p>
-                <p className="text-[11px] text-emerald-700">Estimated payback: sub-28 months</p>
+                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Best Way to Cut this Waste</span>
+                <p className="font-semibold text-emerald-950">Smart Energy-Saving Motors + Rooftop Solar Panels</p>
+                <p className="text-[11px] text-emerald-700">Pays for itself in under 28 months</p>
               </div>
             </div>
           )}
@@ -354,21 +354,21 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
           {selectedNode === 'feedstocks' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
               <div className="bg-blue-50/60 border border-blue-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-blue-800 uppercase block">Embedded Supply Chain GHG</span>
-                <span className="text-xl font-black text-blue-950 font-mono">{scope3Tonnes} tonnes CO2e/mo</span>
-                <p className="text-[11px] text-blue-700/90">{auditResult.scope3_percentage}% of facility gross footprint</p>
+                <span className="text-[10px] font-bold text-blue-800 uppercase block">Raw Material Footprint</span>
+                <span className="text-xl font-black text-blue-950 font-mono">{scope3Tonnes} tonnes CO2/mo</span>
+                <p className="text-[11px] text-blue-700/90">{auditResult.scope3_percentage}% of total factory smoke</p>
               </div>
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Raw Materials Inflow</span>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Materials Used</span>
                 <p className="text-slate-800 font-semibold truncate">
                   {Array.from(new Set(auditInput.stages.flatMap((s) => s.raw_materials.map((m) => m.name)))).slice(0, 4).join(', ') || 'Industrial feedstocks'}
                 </p>
-                <p className="text-[11px] text-slate-500">Cradle-to-gate virgin extraction embodied footprint</p>
+                <p className="text-[11px] text-slate-500">Pollution created when miners or suppliers made these raw items</p>
               </div>
               <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Decarbonization Pathway</span>
-                <p className="font-semibold text-emerald-950">Secondary Scrap Briquetting & Solvent Recycling</p>
-                <p className="text-[11px] text-emerald-700">Substitutes up to 35% virgin materials</p>
+                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Best Way to Cut this Waste</span>
+                <p className="font-semibold text-emerald-950">Crush & Melt Scrap Metal + Filter & Reuse Chemicals</p>
+                <p className="text-[11px] text-emerald-700">Replaces up to 35% of expensive new raw materials</p>
               </div>
             </div>
           )}
@@ -376,7 +376,7 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
           {selectedStage && (
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 text-xs">
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Stage Total GHG</span>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Total Machine Smoke</span>
                 <span className="text-xl font-black text-slate-900 font-mono">{(selectedStage.total_co2e_kg / 1000).toFixed(1)} t</span>
                 <div className="flex items-center gap-1.5 mt-1">
                   <Badge variant={selectedStage.is_pareto_hotspot ? 'hotspot' : 'outline'} className="text-[10px]">
@@ -387,11 +387,11 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
               </div>
 
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Scope Breakdown</span>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Smoke Breakdown</span>
                 <div className="space-y-0.5 font-mono text-[11px]">
-                  <p className="text-orange-600">S1 Fuel: {(selectedStage.scope1_co2e_kg / 1000).toFixed(1)} t</p>
-                  <p className="text-amber-600">S2 Grid: {(selectedStage.scope2_co2e_kg / 1000).toFixed(1)} t</p>
-                  <p className="text-blue-600">S3 Mat: {(selectedStage.scope3_co2e_kg / 1000).toFixed(1)} t</p>
+                  <p className="text-orange-600">Fuel: {(selectedStage.scope1_co2e_kg / 1000).toFixed(1)} t</p>
+                  <p className="text-amber-600">Power: {(selectedStage.scope2_co2e_kg / 1000).toFixed(1)} t</p>
+                  <p className="text-blue-600">Materials: {(selectedStage.scope3_co2e_kg / 1000).toFixed(1)} t</p>
                 </div>
               </div>
 
@@ -407,9 +407,17 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
               </div>
 
               <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Diagnostic Finding</span>
-                <p className="font-semibold text-emerald-950 capitalize">{selectedStage.leak_point_type.replace(/_/g, ' ')}</p>
-                <p className="text-[10px] text-emerald-700">Ranked priority equipment for circular retrofitting</p>
+                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Main Problem Found</span>
+                <p className="font-semibold text-emerald-950 capitalize">
+                  {selectedStage.leak_point_type === 'thermal_combustion_inefficiency'
+                    ? 'Heat Leaking from Chimney'
+                    : selectedStage.leak_point_type === 'grid_electricity_overdraw'
+                    ? 'High Power Consumption'
+                    : selectedStage.leak_point_type === 'embedded_material_waste_stream'
+                    ? 'Wasting Raw Materials'
+                    : 'Normal Operation'}
+                </p>
+                <p className="text-[10px] text-emerald-700">High-priority machine to upgrade for fast savings</p>
               </div>
             </div>
           )}
@@ -417,19 +425,19 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
           {selectedNode === 'product' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
               <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Commercial Goods Output</span>
+                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Finished Goods Shipped</span>
                 <span className="text-xl font-black text-emerald-950 font-mono">{totalOutputTonnes} tonnes/mo</span>
-                <p className="text-[11px] text-emerald-700">Finished goods shipped to downstream buyers</p>
+                <p className="text-[11px] text-emerald-700">High quality products sent to customers</p>
               </div>
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Specific Carbon Intensity</span>
-                <span className="font-mono font-bold text-slate-900 block text-base">{auditResult.emission_intensity_kg_per_unit.toFixed(2)} kg CO2e / kg</span>
-                <p className="text-[11px] text-slate-500">Benchmark target: &lt; 0.40 kg CO2e / kg</p>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Pollution per Kg of Product</span>
+                <span className="font-mono font-bold text-slate-900 block text-base">{auditResult.emission_intensity_kg_per_unit.toFixed(2)} kg CO2 / kg</span>
+                <p className="text-[11px] text-slate-500">Industry goal: Under 0.40 kg CO2 per kg product</p>
               </div>
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Supply Chain Advantage</span>
-                <p className="font-semibold text-slate-900">CBAM & Global Export Ready</p>
-                <p className="text-[11px] text-slate-500">Verified carbon accounting enhances export price premium</p>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Export & Customer Advantage</span>
+                <p className="font-semibold text-slate-900">Green Certified & Export Ready</p>
+                <p className="text-[11px] text-slate-500">Helps qualify for premium global buyers and avoids carbon import taxes</p>
               </div>
             </div>
           )}
@@ -437,19 +445,19 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
           {selectedNode === 'stack' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
               <div className="bg-rose-50/60 border border-rose-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-rose-800 uppercase block">Total Atmospheric Discharges</span>
-                <span className="text-xl font-black text-rose-950 font-mono">{totalTonnes} tCO2e/mo</span>
-                <p className="text-[11px] text-rose-700">Exhaust stack gas, boiler emissions, and grid losses</p>
+                <span className="text-[10px] font-bold text-rose-800 uppercase block">Total Smoke Released to Air</span>
+                <span className="text-xl font-black text-rose-950 font-mono">{totalTonnes} tonnes CO2/mo</span>
+                <p className="text-[11px] text-rose-700">Smoke from burning coal/gas plus lost power line heat</p>
               </div>
               <div className="bg-amber-50/60 border border-amber-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-amber-800 uppercase block">Recoverable Heat Enthalpy</span>
-                <span className="font-mono font-bold text-amber-950 block text-base">~{(parseFloat(totalTonnes) * 0.22).toFixed(1)} tCO2e / mo</span>
-                <p className="text-[11px] text-amber-700">Achievable via shell-and-tube heat exchangers</p>
+                <span className="text-[10px] font-bold text-amber-800 uppercase block">Heat You Can Trap & Reuse</span>
+                <span className="font-mono font-bold text-amber-950 block text-base">~{(parseFloat(totalTonnes) * 0.22).toFixed(1)} tonnes CO2 / mo</span>
+                <p className="text-[11px] text-amber-700">Caught using heat pipes to warm water for free</p>
               </div>
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Compliance Impact</span>
-                <p className="font-semibold text-slate-900">CPCB & SPCB Emission Standard</p>
-                <p className="text-[11px] text-slate-500">Decreases particulate load and flue gas temperature</p>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Govt Pollution Compliance</span>
+                <p className="font-semibold text-slate-900">Meets State Pollution Board Limits</p>
+                <p className="text-[11px] text-slate-500">Cuts air pollution fines and cools down chimney fumes</p>
               </div>
             </div>
           )}
@@ -457,19 +465,19 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
           {selectedNode === 'effluent' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
               <div className="bg-amber-50/60 border border-amber-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-amber-800 uppercase block">Circularity Index Baseline</span>
+                <span className="text-[10px] font-bold text-amber-800 uppercase block">Current Factory Recycling Score</span>
                 <span className="text-xl font-black text-amber-950 font-mono">{auditResult.circularity_index} / 100</span>
-                <p className="text-[11px] text-amber-700">Linear material throughput model</p>
+                <p className="text-[11px] text-amber-700">Currently mostly one-time use and throw away</p>
               </div>
               <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Simulated Loop Ceiling</span>
+                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Potential Score with Upgrades</span>
                 <span className="font-mono font-bold text-emerald-950 block text-base">82 - 94 / 100</span>
-                <p className="text-[11px] text-emerald-700">Target with full Zero Liquid Discharge & scrap reuse</p>
+                <p className="text-[11px] text-emerald-700">Achieved by filtering water and recycling metal scrap</p>
               </div>
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Resource Conservation</span>
-                <p className="font-semibold text-slate-900">Water, Steam, and Chemical Savings</p>
-                <p className="text-[11px] text-slate-500">Recovers up to 85% process water and caustic soda</p>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">What You Save</span>
+                <p className="font-semibold text-slate-900">Save Water, Fuel, and Chemicals</p>
+                <p className="text-[11px] text-slate-500">Recovers up to 85% of factory water and washing chemicals</p>
               </div>
             </div>
           )}

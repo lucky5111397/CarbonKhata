@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="frontend/public/CarbonLens.png" alt="CarbonLens AI Logo" width="120" style="border-radius: 24px; margin-bottom: 12px;" />
 
@@ -28,52 +28,31 @@
 
 ## Executive Overview
 
-Small and Medium Enterprises (SMEs) drive 40% of India's manufacturing output and account for over 30% of national industrial greenhouse gas emissions. However, mid-tier plant managers and foundry operators face three structural roadblocks:
+Small and Medium Factories (SMEs) drive 40% of India's manufacturing output and account for over 30% of industrial greenhouse gas emissions. However, everyday factory owners and plant managers face three big challenges:
 
-1. **The Telemetry Affordability Gap**: Small facilities cannot deploy million-dollar IoT sensor networks or maintain dedicated ESG audit teams.
-2. **Aggregated "Black Box" Carbon Calculators**: Generic corporate sustainability tools report high-level footprint numbers without isolating which furnace, boiler, motor, or waste line causes the emissions.
-3. **Uncosted Circularity**: Plant owners hesitate to implement sustainability measures without definitive financial evidence: capital expenditure (CapEx), operational expense (OpEx) savings, and payback horizon in months.
+1. **High Cost of Monitoring**: Small factories cannot afford expensive IoT sensor systems or high-priced environmental consulting firms.
+2. **Confusing "Black Box" Calculators**: Standard carbon calculators only spit out a single high-level number without showing which specific boiler, furnace, motor, or waste pipe is causing the pollution.
+3. **No Clear Financial Bottom Line**: Plant owners hesitate to invest in green technology without knowing the practical economics: how much the equipment costs, how much money it saves on monthly bills, and how quickly it pays for itself.
 
-**CarbonLens AI** bridges this gap by turning existing utility invoices, fuel bills, and production manifests into a process-level digital twin. It identifies the critical 20% of leak-points responsible for ~80% of plant emissions, evaluates financially modeled circular interventions, simulates operational sensitivity, and compiles audit-ready SEBI BRSR Core Principle 6 and ISO 14064-1 compliance filings.
+**CarbonLens AI** solves this by taking simple utility bills, fuel purchases, and production spreadsheets and turning them into an easy-to-understand factory map. It pinpoints the top 20% of machines causing 80% of factory pollution and waste, suggests clean money-saving upgrades with exact setup costs and payback timelines, lets owners test "what-if" scenarios, and automatically compiles official government-ready green audit reports (SEBI BRSR Core and ISO 14064).
 
 ---
 
 ## Visual Architecture & Data Flow
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                        CarbonLens AI Architecture                                       |
-+---------------------------------------------------------------------------------------------------------+
-|                                                                                                         |
-|   +------------------------------------+             +----------------------------------------------+   |
-|   |         React 19 Frontend          |             |             FastAPI Backend                  |   |
-|   |  - Vite, Tailwind CSS, Radix UI    |             |  - Python 3.11+, Pydantic v2                 |   |
-|   |  - Recharts Pareto Analytics       | <=== HTTP ===> |  - Scope 1-3 Emission Engine                |   |
-|   |  - Sankey Material/Energy Flow     |             |  - Marginal Abatement Cost Engine            |   |
-|   |  - Real-Time Simulation Sliders    |             |  - Scenario Simulator & Sensitivity Analysis  |   |
-|   |  - Telemetry AI Chat Assistant     |             |  - Telemetry Context AI Adviser              |   |
-|   +------------------------------------+             +----------------------------------------------+   |
-|                     |                                                       |                           |
-|                     v                                                       v                           |
-|   +------------------------------------+             +----------------------------------------------+   |
-|   |          Data Portability          |             |              Compliance Standards            |   |
-|   |  - Bidirectional Operational CSV   |             |  - SEBI BRSR Core (Principle 6)              |   |
-|   |  - BRSR GHG Inventory CSV Export   |             |  - ISO 14064-1:2018 Specification            |   |
-|   |  - ISO 14064 JSON Audit Manifest   |             |  - CEA West Grid Baseline (0.81 kg CO2/kWh)  |   |
-|   +------------------------------------+             +----------------------------------------------+   |
-|                                                                                                         |
-+---------------------------------------------------------------------------------------------------------+
-```
+<p align="center">
+  <img src="docs/architecture.png" alt="CarbonLens AI Architecture - Standards Aligned. Data Ready. AI Powered." width="100%" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);" />
+</p>
 
 ---
 
 ## Core Capabilities
 
-* **Pareto 80/20 Emission Leak-Point Identification**: Automatically sorts every manufacturing stage by gross CO2 equivalent output, classifying leak severity into Critical, Warning, and Moderate bands with specific root cause diagnostic labels.
-* **Interactive Energy & Material Flow Inspector**: Maps three-tier industrial thermodynamics (primary inputs, manufacturing stages, output streams). Clicking any node displays live enthalpy metrics, mass balance numbers, and direct shortcuts to relevant circular interventions.
-* **What-If Sensitivity Simulation Studio**: Models real-time sensitivity across continuous variables (Solar PV Offset, Circular Scrap Blend, Combustion Heat Recuperation) and dynamically recalculates avoided emissions, blended payback, and new circularity score.
-* **Grounded AI Decarbonization Adviser**: Conversational assistant grounded in real plant telemetry, fuel consumption rates, and equipment stages with interactive action chips that toggle interventions or launch compliance reports.
-* **Enterprise Data Portability & Reporting**: Bidirectional CSV engine for full spreadsheet round-trip, printable SEBI BRSR Core Principle 6 reports with custom print styles, and 1-click ISO 14064-1 JSON audit manifests.
+* **Find the Biggest Smoke & Pollution Points (80/20 Rule)**: Automatically finds which machines and boilers produce the most smoke and waste so factory owners know exactly where to take action first.
+* **Visual Factory Energy & Material Flow**: Shows a clear diagram of what comes into the factory (fuel, electricity, raw materials), how machines use it, and what goes out (finished goods, chimney smoke, scrap waste). Clicking any machine reveals where energy and materials are lost, with 1-click upgrade ideas.
+* **What-If Savings & Upgrade Simulator**: Interactive sliders let plant owners test upgrades before spending money (like putting up rooftop solar panels, recycling scrap metal, or trapping chimney heat) to instantly see saved money, reduced pollution, and payback time.
+* **Factory AI Assistant**: An AI chat helper that understands the factory's exact numbers, answers questions in plain English, and guides owners to cut costs and meet green regulations.
+* **Official Reports & Easy Spreadsheet Upload**: Download official green compliance reports (SEBI BRSR Core and ISO 14064) ready for government audits or banks, and easily upload or download simple CSV spreadsheets.
 
 ---
 
@@ -142,64 +121,64 @@ Every intervention in CarbonLens AI is mapped to equipment stages with localized
   </thead>
   <tbody>
     <tr>
-      <td><b>Biomass Fuel Substitution</b></td>
-      <td>Convert coal boilers to automated agro-residue pellet burners</td>
+      <td><b>Clean Crop-Waste Pellets (Replace Coal)</b></td>
+      <td>Burns clean agricultural crop waste pellets instead of dirty coal to produce boiler steam</td>
       <td>INR 18,50,000</td>
       <td>INR 11,20,000</td>
       <td><b>19.8 months</b></td>
       <td><img src="frontend/public/assets/solution-biomass.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
-      <td><b>Effluent & Water ZLD</b></td>
-      <td>Membrane ultrafiltration and closed-loop RO water recovery</td>
+      <td><b>Clean Water & Chemical Filter Recycler</b></td>
+      <td>Filters wastewater and recovers valuable chemicals so clean water can be pumped back into production</td>
       <td>INR 24,00,000</td>
       <td>INR 14,80,000</td>
       <td><b>19.5 months</b></td>
       <td><img src="frontend/public/assets/solution-water.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
-      <td><b>Scrap Re-Melting</b></td>
-      <td>Briquetting machine for loose machining turnings into furnace charge</td>
+      <td><b>Scrap Metal Crusher & Re-Melter</b></td>
+      <td>Crushes loose metal chips and turnings into dense metal pucks to melt directly in the furnace</td>
       <td>INR 16,00,000</td>
       <td>INR 18,50,000</td>
       <td><b>10.4 months</b></td>
       <td><img src="frontend/public/assets/solution-scrap.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
-      <td><b>Flue Gas Economizer</b></td>
-      <td>Shell-and-tube heat recuperator for boiler feedwater preheating</td>
+      <td><b>Chimney Heat Saver (Boiler Economizer)</b></td>
+      <td>Captures escaping hot chimney smoke to preheat water, cutting coal and fuel consumption</td>
       <td>INR 7,50,000</td>
       <td>INR 6,80,000</td>
       <td><b>13.2 months</b></td>
       <td><img src="frontend/public/assets/solution-heat.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
-      <td><b>Fractional Solvent Recovery</b></td>
-      <td>Vacuum distillation column for chemical solvent recycling</td>
+      <td><b>Chemical & Solvent Recycler</b></td>
+      <td>Distills and boils spent solvent vapors to yield 92% pure reusable liquid solvents</td>
       <td>INR 28,00,000</td>
       <td>INR 22,40,000</td>
       <td><b>15.0 months</b></td>
       <td><img src="frontend/public/assets/solution-solvent.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
-      <td><b>IE4 Motors & VFDs</b></td>
-      <td>Super-premium efficiency electric motors with variable speed drives</td>
+      <td><b>Smart Energy-Saving Motors & Controllers</b></td>
+      <td>Replaces old electric motors with smart variable-speed drives to cut power waste</td>
       <td>INR 8,20,000</td>
       <td>INR 5,90,000</td>
       <td><b>16.7 months</b></td>
       <td><img src="frontend/public/assets/solution-vfd.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
-      <td><b>Captive Rooftop Solar PV</b></td>
-      <td>150 kW on-grid solar photovoltaic array for baseline peak offset</td>
+      <td><b>Factory Rooftop Solar Panels</b></td>
+      <td>150 kW rooftop solar array providing free, clean electricity and cutting grid electric bills</td>
       <td>INR 42,00,000</td>
       <td>INR 16,80,000</td>
       <td><b>30.0 months</b></td>
       <td><img src="frontend/public/assets/solution-solar.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
-      <td><b>Steam Condensate Return</b></td>
-      <td>Closed-loop high-pressure condensate recovery system with traps</td>
+      <td><b>Hot Steam & Water Recycler</b></td>
+      <td>Catches boiling condensed steam water from machines and returns it straight back into the boiler</td>
       <td>INR 6,20,000</td>
       <td>INR 5,40,000</td>
       <td><b>13.8 months</b></td>
@@ -266,39 +245,38 @@ npm run dev
 
 For judges evaluating CarbonLens AI during HackOut'26:
 
-1. **Step 1: Industrial Preset Selection**
+1. **Step 1: Choose a Factory Preset**
    - Click the preset selector in the top navigation bar.
    - Switch between **Surat Textile Mill**, **Rajkot Foundry**, **Ankleshwar Chemical**, and **Anand Dairy**.
-   - Observe how the facility card, photo thumbnail, gross emissions, and Scope 1-3 breakdown dynamically update.
-2. **Step 2: Pareto 80/20 Hotspot Discovery**
-   - Navigate to the **Hotspots** tab.
-   - Review the Pareto chart showing the vital 20% of equipment responsible for ~80% of emissions.
-   - Inspect the equipment diagnostic table for leak points, severity levels, and root causes.
-3. **Step 3: Sankey Flow Inspection**
-   - Navigate to the **Flow** tab.
-   - Click on any conversion node (e.g., **Stack Losses** or **Boiler Steam Generation**).
-   - Review the detailed **Operational Flow Inspector** card detailing enthalpy and mass balance with a 1-click shortcut to relevant circular solutions.
-4. **Step 4: Real-Time What-If Sensitivity Simulation**
-   - Navigate to the **Simulator** tab.
-   - Move the **Solar PV Offset** slider to 40% and the **Secondary Scrap Blend** slider to 20%.
-   - Observe the live recalculation of emissions avoided, circularity index increase, one-time CapEx, and payback period.
-   - Click the **Reset** button to restore baseline parameters.
-5. **Step 5: Telemetry AI Adviser Interaction**
-   - Click the floating **Adviser** button at the bottom right.
-   - Select prompt chip **Plant Inefficiencies** or **SEBI BRSR Compliance**.
-   - Click the suggested action chip **Generate BRSR Audit PDF** or an intervention shortcut directly from the chat.
-6. **Step 6: SEBI BRSR Audit & Data Portability**
-   - Open the **Compliance Report** modal.
-   - Click **JSON Manifest** to download the structured ISO 14064-1 audit file.
-   - Click **Print / Save as PDF** to preview the clean, multi-page print stylesheet.
-   - Use the **Export Data** dropdown to download operational CSVs and re-import them via the **Audit Wizard**.
+   - Watch how the factory photo, monthly smoke and carbon emissions, and fuel vs. electricity breakdown update instantly.
+2. **Step 2: Find the Biggest Pollution Points (80/20 Rule)**
+   - Click the **Hotspots** tab.
+   - Look at the chart showing the top 20% of machines causing ~80% of all pollution.
+   - Check the table to see why each machine is leaking heat, power, or raw material.
+3. **Step 3: Track Where Energy & Materials Flow**
+   - Click the **Flow** tab.
+   - Click on any machine or waste box (such as **Chimney Heat Loss** or **Boiler Steam Generation**).
+   - See an inspection card explaining where energy or materials are lost, plus a 1-click shortcut to clean solutions.
+4. **Step 4: Test Upgrades in the What-If Simulator**
+   - Click the **Simulator** tab.
+   - Slide **Add Rooftop Solar Panels** to 40% and **Reuse Factory Scrap & Waste** to 20%.
+   - Watch how much smoke is cut, how much higher the Recycling Score goes, the setup cost, and how fast the investment pays for itself.
+   - Click **Reset Simulator** anytime to go back to original numbers.
+5. **Step 5: Ask the Factory AI Assistant**
+   - Click the floating **AI Assistant** button at the bottom right.
+   - Try prompt chips like **Plant Leaks & Waste** or **Fastest Payback Upgrades**.
+   - Click action buttons directly inside the chat to test upgrades or open compliance reports.
+6. **Step 6: Generate Government-Ready Reports & Export Data**
+   - Open the **Audit Report** from the top bar.
+   - Click **JSON Manifest** for an instant ISO 14064-1 data export, or click **Print / Save as PDF** to generate an official SEBI BRSR Principle 6 filing.
+   - Use the **Export Data** button to download spreadsheet CSVs and upload your own factory data in seconds.
 
 ---
 
-## Technical Specifications & Deep Dives
+## Technical Specifications
 
 <details>
-<summary><b>1. Mathematical Formulations & Emission Factors (Click to expand)</b></summary>
+<summary><b>1. Mathematical Formulations & Emission Factors </b></summary>
 
 <br/>
 
@@ -324,7 +302,7 @@ $$\text{Circularity Index} = \left( \frac{\text{Mass of Circular Inputs} + \text
 </details>
 
 <details>
-<summary><b>2. Granular Technology Stack & Standards (Click to expand)</b></summary>
+<summary><b>2. Granular Technology Stack & Standards </b></summary>
 
 <br/>
 
@@ -354,7 +332,7 @@ Data Standards:
 </details>
 
 <details>
-<summary><b>3. Complete Repository Directory Tree (Click to expand)</b></summary>
+<summary><b>3. Complete Repository Directory Tree </b></summary>
 
 <br/>
 
@@ -421,7 +399,7 @@ Data Standards:
 </details>
 
 <details>
-<summary><b>4. REST API Specification & Endpoint Contracts (Click to expand)</b></summary>
+<summary><b>4. REST API Specification & Endpoint Contracts </b></summary>
 
 <br/>
 
@@ -438,7 +416,7 @@ Data Standards:
 </details>
 
 <details>
-<summary><b>5. Automated Test Suite & Quality Verification (Click to expand)</b></summary>
+<summary><b>5. Automated Test Suite & Quality Verification </b></summary>
 
 <br/>
 

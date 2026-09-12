@@ -91,16 +91,16 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
             </div>
             <div>
               <CardTitle className="text-base sm:text-lg">
-                What-If Circular Transition Simulator
+                What-If Savings & Upgrade Simulator
               </CardTitle>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Model capital allocation, carbon reduction, and payback timeline before procurement
+                Test different clean energy upgrades, see how much money you save, and check how fast it pays for itself
               </p>
             </div>
           </div>
 
           <Badge variant="success" className="text-xs py-1 px-2.5 self-start sm:self-auto">
-            {activeInterventionIds.length} of {recommendations.length} Interventions Active
+            {activeInterventionIds.length} of {recommendations.length} Upgrades Selected
           </Badge>
         </CardContent>
       </Card>
@@ -112,7 +112,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
         <Card className="border-emerald-200 bg-emerald-50/20">
           <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-              Emissions Avoided
+              Smoke & Pollution Cut
             </span>
             <div>
               <div className="flex items-baseline gap-1">
@@ -121,7 +121,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
                 </span>
               </div>
               <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                {baselineTonnes.toFixed(1)}t → {simulatedTonnes.toFixed(1)}t /mo
+                {baselineTonnes.toFixed(1)}t → {simulatedTonnes.toFixed(1)}t smoke/mo
               </p>
             </div>
           </CardContent>
@@ -131,7 +131,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
         <Card className="border-blue-200 bg-blue-50/20">
           <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-blue-800">
-              Circularity Index
+              Material Recycling Score
             </span>
             <div>
               <div className="flex items-baseline gap-1">
@@ -141,7 +141,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
                 <span className="text-xs text-slate-400 font-mono">/ 100</span>
               </div>
               <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                +{Math.max(0, Math.round(newCircularity - auditResult.circularity_index))} pts loop gain
+                +{Math.max(0, Math.round(newCircularity - auditResult.circularity_index))} pts recycling boost
               </p>
             </div>
           </CardContent>
@@ -151,14 +151,14 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
         <Card>
           <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Total Investment
+              One-Time Setup Cost
             </span>
             <div>
               <span className="text-xl sm:text-2xl font-black text-slate-900 font-mono">
                 {formatCurrency(totalCapex)}
               </span>
               <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                One-time retrofit CapEx
+                Total equipment & installation cost
               </p>
             </div>
           </CardContent>
@@ -168,17 +168,17 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
         <Card>
           <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Blended Payback
+              Payback Timeline
             </span>
             <div>
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">
                   {paybackMonths}
                 </span>
-                <span className="text-xs text-slate-500">months</span>
+                <span className="text-xs text-slate-500">months to break even</span>
               </div>
               <p className="text-[10px] text-emerald-600 font-mono font-semibold mt-1">
-                {formatCurrency(totalSavings)}/yr savings
+                {formatCurrency(totalSavings)}/yr saved on bills
               </p>
             </div>
           </CardContent>
@@ -193,9 +193,9 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
         <Card>
           <CardHeader className="p-4 sm:p-5 pb-2 flex flex-row items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-sm sm:text-base">Facility Tuning Controls</CardTitle>
+              <CardTitle className="text-sm sm:text-base">Factory Adjustments</CardTitle>
               <p className="text-[11px] text-slate-400">
-                Drag sliders to model real-time sensitivity and energy mix changes
+                Move the sliders to see what happens if you add solar panels, reuse scrap, or trap waste heat
               </p>
             </div>
             <button
@@ -214,10 +214,10 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
               <div className="flex justify-between items-center text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-slate-700">
                   <Sun className="w-3.5 h-3.5 text-amber-500" />
-                  Rooftop Solar PV Offset
+                  Add Rooftop Solar Panels
                 </span>
                 <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
-                  {solarOffsetPct}% grid offset
+                  {solarOffsetPct}% electricity from sun
                 </span>
               </div>
               <Slider
@@ -233,10 +233,10 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
               <div className="flex justify-between items-center text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-slate-700">
                   <Layers className="w-3.5 h-3.5 text-blue-500" />
-                  Secondary Circular Scrap Blend
+                  Reuse Factory Scrap & Waste
                 </span>
                 <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
-                  {scrapBlendPct}% circular ratio
+                  {scrapBlendPct}% scrap reused
                 </span>
               </div>
               <Slider
@@ -252,10 +252,10 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
               <div className="flex justify-between items-center text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-slate-700">
                   <Flame className="w-3.5 h-3.5 text-orange-500" />
-                  Combustion Heat Recovery
+                  Trap Chimney Waste Heat
                 </span>
                 <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
-                  +{thermalTuningPct}% efficiency
+                  +{thermalTuningPct}% heat saved
                 </span>
               </div>
               <Slider
@@ -271,9 +271,9 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
         {/* Selected Interventions Checklist */}
         <Card>
           <CardHeader className="p-4 sm:p-5 pb-2">
-            <CardTitle className="text-sm sm:text-base">Included Interventions</CardTitle>
+            <CardTitle className="text-sm sm:text-base">Selected Solutions & Upgrades</CardTitle>
             <p className="text-[11px] text-slate-400">
-              Toggle specific circular packages to recalculate blended ROI
+              Check or uncheck upgrades to see how overall cost and savings change
             </p>
           </CardHeader>
 

@@ -144,13 +144,13 @@ export async function generateRecommendations(auditInput: AuditInput): Promise<C
         id: `FALLBACK-INT-0${i + 1}`,
         target_stage_id: hs.stage_id,
         target_stage_name: hs.stage_name,
-        title: isThermal ? 'Flue Gas Heat Economizer & Preheater' : isElec ? 'IE4 Motor Upgrades with VFDs & Solar PPA' : 'Closed-Loop Effluent Solvent & Water Recycling',
+        title: isThermal ? 'Chimney Heat Saver (Boiler Economizer)' : isElec ? 'Smart Energy-Saving Motors & Solar Panels' : 'Clean Water & Chemical Filter Recycler',
         intervention_type: isThermal ? 'heat_recovery' : isElec ? 'renewable_energy' : 'water_closed_loop',
         description: isThermal 
-          ? 'Recover waste thermal heat from boiler exhaust stacks to preheat boiler feed water, directly reducing coal/fuel burn.'
+          ? 'Captures hot smoke escaping from the boiler chimney and uses it to preheat incoming water. This drastically cuts down the coal or gas you have to burn.'
           : isElec
-          ? 'Replace low-efficiency motors with IE4 drives and install captive rooftop solar PV to offset peak grid draw.'
-          : 'Introduce secondary membrane separation to recover process water and chemicals back into batch operations.',
+          ? 'Replaces old electricity-guzzling motors with ultra-efficient smart motors and adds factory rooftop solar panels to cut electricity bills.'
+          : 'Filters dirty factory discharge water and catches reusable chemicals so you can pump clean water back into your production instead of wasting it.',
         estimated_capex_inr: capex,
         annual_opex_savings_inr: savings,
         annual_co2_reduction_kg: co2Tonnes * 1000,
