@@ -9,7 +9,7 @@ import type {
   TariffSchedule,
   QuickEstimateRequest,
 } from '../types/audit';
-import type { ChatRequest, ChatResponse } from '../types/chat';
+import type { ChatRequest, ChatResponse, AIStatusResponse } from '../types/chat';
 
 const RAW_API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
 const API_BASE_URL = RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`;
@@ -286,7 +286,26 @@ export async function sendChatMessage(request: ChatRequest): Promise<ChatRespons
         'Where is our biggest carbon emission coming from?',
         'How to reduce emissions with fastest ROI?',
         'What are our SEBI BRSR compliance obligations?'
-      ]
+      ],
+      engine: 'expert_heuristics',
+      model_name: 'Industrial Expert Policy Engine',
+    };
+  }
+}
+
+export async function getAIStatus(): Promise<AIStatusResponse> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/chat/status`);
+    if (!response.ok) throw new Error('Status failed');
+    return await response.json();
+  } catch {
+    return {
+      status: 'active',
+      live_gemini: false,
+      chat_model: 'Industrial Expert Policy Engine',
+      vision_ocr: 'Standard Heuristic Parser',
+      pareto_ai: 'Mathematical 80/20 Optimization Engine',
+      circular_ai: 'Industrial Symbiosis Recommender',
     };
   }
 }

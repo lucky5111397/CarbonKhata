@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import type { AuditInput, AuditResult, CircularIntervention } from '@/types/audit'
-import type { ChatMessage } from '@/types/chat'
-import { sendChatMessage } from '@/services/api'
+import type { ChatMessage, AIStatusResponse } from '@/types/chat'
+import { sendChatMessage, getAIStatus } from '@/services/api'
 import {
   X,
   Send,
@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Bot,
   User,
+  Cpu,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -64,6 +65,8 @@ const createWelcomeMessage = (result: AuditResult | null): ChatMessage => {
       `- **Recycling Score**: ${circ}\n\n` +
       `Ask me anything in plain English about saving fuel, cutting electric bills, or upgrading equipment!`,
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    engine: 'expert_heuristics',
+    model_name: 'Industrial Expert Policy Engine',
   }
 }
 
@@ -79,6 +82,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
   const [isOpen, setIsOpen] = useState(false)
   const [inputMessage, setInputMessage] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [aiStatus, setAiStatus] = useState<AIStatusResponse | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([createWelcomeMessage(auditResult)])
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -87,6 +91,10 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
+
+  useEffect(() => {
+    getAIStatus().then(setAiStatus)
+  }, [])
 
   useEffect(() => {
     if (auditResult) {
@@ -136,6 +144,8 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
         content: response.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         suggested_actions: response.suggested_actions || [],
+        engine: response.engine || (aiStatus?.live_gemini ? 'gemini_2_5_flash' : 'expert_heuristics'),
+        model_name: response.model_name || (aiStatus?.live_gemini ? 'Gemini 2.5 Flash' : 'Industrial Expert Policy Engine'),
       }
 
       setMessages((prev) => [...prev, botMsg])
@@ -318,9 +328,17 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-bold text-sm tracking-tight text-slate-900">EcoSpot AI Adviser</span>
-                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-emerald-50 text-emerald-700 border-emerald-200">
-                    ONLINE
-                  </Badge>
+                  {aiStatus?.live_gemini ? (
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-purple-50 text-purple-700 border-purple-200 flex items-center gap-1 font-semibold">
+                      <Sparkles className="w-2.5 h-2.5 text-purple-600" />
+                      Gemini 2.5 Live
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1 font-semibold">
+                      <Cpu className="w-2.5 h-2.5 text-emerald-600" />
+                      Expert System Active
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-[10px] text-slate-500 truncate max-w-[220px]">
                   {auditResult?.facility_name || 'Industrial Telemetry Active'}
@@ -386,6 +404,15 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
                       <>
                         <Bot className="w-3 h-3 text-emerald-600" />
                         <span className="font-semibold text-slate-700">EcoSpot AI</span>
+                        {msg.engine === 'gemini_2_5_flash' ? (
+                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-md bg-purple-50 text-purple-700 border border-purple-200 inline-flex items-center gap-1 font-semibold">
+                            <Sparkles className="w-2.5 h-2.5 text-purple-600" /> Gemini 2.5
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-md bg-slate-100 text-slate-600 border border-slate-200 inline-flex items-center gap-1 font-medium">
+                            <Cpu className="w-2.5 h-2.5 text-slate-500" /> Policy Engine
+                          </span>
+                        )}
                       </>
                     )}
                     <span>•</span>

@@ -118,6 +118,8 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     suggested_actions: List[str] = Field(default_factory=list)
+    engine: str = "expert_heuristics"
+    model_name: str = "Industrial Expert Policy Engine"
 
 class ParsedBillResponse(BaseModel):
     document_type: str = "electricity_bill"

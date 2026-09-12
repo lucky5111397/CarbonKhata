@@ -231,7 +231,9 @@ def _call_gemini_api(api_key: str, request: ChatRequest, context_prompt: str) ->
                         "Simulate this scenario in What-If tab",
                         "View costed recommendations",
                         "Export BRSR compliance report"
-                    ]
+                    ],
+                    engine="gemini_2_5_flash",
+                    model_name="Gemini 2.5 Flash",
                 )
     except Exception:
         pass

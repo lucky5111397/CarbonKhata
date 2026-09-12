@@ -6,6 +6,8 @@ export interface ChatMessage {
   content: string
   timestamp: string
   suggested_actions?: string[]
+  engine?: string
+  model_name?: string
 }
 
 export interface ChatRequest {
@@ -18,4 +20,15 @@ export interface ChatRequest {
 export interface ChatResponse {
   reply: string
   suggested_actions?: string[]
+  engine?: string
+  model_name?: string
+}
+
+export interface AIStatusResponse {
+  status: string
+  live_gemini: boolean
+  chat_model: string
+  vision_ocr: string
+  pareto_ai: string
+  circular_ai: string
 }

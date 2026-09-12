@@ -1216,9 +1216,21 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           {parsedBill.tariff_category}
                         </Badge>
                       </div>
-                      <span className="text-[11px] font-mono text-emerald-700 font-semibold">
-                        Confidence: {(parsedBill.confidence_score * 100).toFixed(0)}%
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {parsedBill.extraction_source === 'gemini_multimodal' ? (
+                          <Badge variant="outline" className="text-[9px] bg-purple-50 text-purple-700 border-purple-200 font-mono gap-1">
+                            <Sparkles className="w-2.5 h-2.5 text-purple-600" />
+                            Gemini 2.5 Vision OCR
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[9px] bg-blue-50 text-blue-700 border-blue-200 font-mono">
+                            Heuristic OCR Parser
+                          </Badge>
+                        )}
+                        <span className="text-[11px] font-mono text-emerald-700 font-semibold">
+                          Confidence: {(parsedBill.confidence_score * 100).toFixed(0)}%
+                        </span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
