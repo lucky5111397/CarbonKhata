@@ -578,6 +578,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
         {mode === 'quick' && (
           <form
             onSubmit={handleQuickSubmit}
+            noValidate
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
             <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4 text-xs bg-white">
@@ -728,7 +729,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       <input
                         type="number"
                         min="0"
-                        step="1000"
+                        step="any"
                         value={powerInputType === 'inr' ? (powerInr || '') : (powerKwh || '')}
                         onChange={(e) => {
                           const val = parseFloat(e.target.value) || 0
@@ -851,7 +852,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           <input
                             type="number"
                             min="0"
-                            step="1000"
+                            step="any"
                             value={fuelInputType === 'inr' ? (fuelInr || '') : (fuelQty || '')}
                             onChange={(e) => {
                               const val = parseFloat(e.target.value) || 0
@@ -988,9 +989,9 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                     <div className="relative">
                       <input
                         type="number"
-                        min={shiftInputType === 'shifts' ? 0.5 : 1}
+                        min="0.1"
                         max={shiftInputType === 'shifts' ? 3 : 24}
-                        step={shiftInputType === 'shifts' ? 0.5 : 1}
+                        step="any"
                         value={
                           shiftHours === 0
                             ? ''
@@ -1301,6 +1302,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
         {mode === 'advanced' && (
           <form
             onSubmit={handleAdvancedSubmit}
+            noValidate
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4 text-xs bg-slate-50/40">
