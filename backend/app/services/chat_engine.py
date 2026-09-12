@@ -156,6 +156,24 @@ def _generate_expert_response(user_query: str, request: ChatRequest) -> ChatResp
         actions = ["Open BRSR Report", "Download CSV Audit"]
         return ChatResponse(reply=reply, suggested_actions=actions)
 
+    # 6. Gujarat Subsidies, Tariffs & Government Schemes
+    if any(w in q for w in ["subsidy", "incentive", "scheme", "policy", "gujarat", "tariff", "gerc", "dgvcl", "torrent", "cost per unit"]):
+        reply = (
+            f"### Gujarat Industrial Schemes & Tariffs for {fac_name}\n\n"
+            f"1. **Gujarat Industrial Policy 2020 (Green Incentive)**:\n"
+            f"   - Capital subsidy up to 35% (max INR 50 Lakhs) for adopting clean technologies like waste heat economizers and biomass boilers.\n"
+            f"   - Up to 50% subsidy for Zero Liquid Discharge (ZLD) effluent plants.\n\n"
+            f"2. **Industrial Electricity Tariffs (GERC HTP-I Benchmark)**:\n"
+            f"   - Base Energy Charge: Rs 5.10 / kWh\n"
+            f"   - Fuel Surcharge Adjustment (FSA): Rs 2.85 / kWh\n"
+            f"   - Effective Industrial Rate: **~Rs 8.42 / kWh** (including 15% state electricity duty).\n"
+            f"   - Plants maintaining power factor above 0.95 receive a 0.5% incentive rebate from DGVCL/Torrent Power.\n\n"
+            f"3. **BEE & EESL Energy Star Motor Replacements**:\n"
+            f"   - Replacing older standard motors with IE3/IE4 super-premium motors qualifies for special soft loans and energy efficiency grants."
+        )
+        actions = ["Calculate Tariff Savings in Simulator", "Open Clean Solutions", "Inspect BRSR Report"]
+        return ChatResponse(reply=reply, suggested_actions=actions)
+
     return ChatResponse(
         reply=f"Hello! For **{fac_name}**, we have identified the top pollution spots and cost-saving equipment upgrades. How can I help you optimize your factory today?",
         suggested_actions=["What is our biggest pollution spot?", "Which upgrades pay back fastest?", "Show government compliance report"]
@@ -170,6 +188,7 @@ def _call_gemini_api(api_key: str, request: ChatRequest, context_prompt: str) ->
             "Explain all engineering and environmental concepts in simple, everyday, plain English so factory managers without a chemical or engineering degree immediately understand. "
             "Never use dense jargon like 'flue gas enthalpy', 'marginal abatement cost', or 'biogenic net neutrality' without explaining it in simple terms like 'hot smoke escaping up the chimney', 'payback speed', or 'crop-waste pellets'. "
             "Never use em dashes. Use hyphens, colons, or bullet points instead. "
+            "Reference official Gujarat industrial tariffs (GERC HTP-I effective rate ~Rs 8.42/kWh), Gujarat Industrial Policy 2020 subsidies (up to 35% capital subsidy), and BEE standards where relevant. "
             "Be direct, concise, and reference the provided facility telemetry accurately.\n\n"
             f"Current Facility Telemetry:\n{context_prompt}"
         )

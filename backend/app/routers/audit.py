@@ -1,8 +1,10 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile, File
 from typing import Dict, Any
-from ..models.schemas import AuditInput, AuditResult
+from ..models.schemas import AuditInput, AuditResult, ParsedBillResponse, TariffSchedule
 from ..models.data_presets import PRESET_AUDITS
 from ..services.emission_engine import run_audit
+from ..services.bill_extractor import parse_utility_document
+from ..services.tariff_service import get_tariff_schedule
 
 router = APIRouter(prefix="/audit", tags=["Audit & Hotspots"])
 
@@ -11,6 +13,18 @@ def calculate_audit(audit_input: AuditInput) -> AuditResult:
     if not audit_input.stages:
         raise HTTPException(status_code=400, detail="At least one process stage is required.")
     return run_audit(audit_input)
+
+@router.post("/parse-bill", response_model=ParsedBillResponse)
+async def parse_bill(file: UploadFile = File(...)) -> ParsedBillResponse:
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    filename = file.filename or "utility_bill.txt"
+    return parse_utility_document(content, filename)
+
+@router.get("/tariffs", response_model=TariffSchedule)
+def get_tariffs(category: str = "HTP-I") -> TariffSchedule:
+    return get_tariff_schedule(category)
 
 @router.get("/presets")
 def list_presets() -> Dict[str, Any]:
@@ -31,3 +45,4 @@ def get_preset(preset_key: str) -> AuditInput:
     if normalized not in PRESET_AUDITS:
         raise HTTPException(status_code=404, detail=f"Preset '{preset_key}' not found.")
     return PRESET_AUDITS[normalized]
+

@@ -1,0 +1,5 @@
+Stage_ID,Stage_Name,Category,Fuel_Type,Fuel_Amount,Fuel_Unit,Electricity_kWh,Raw_Materials,Waste_Streams,Monthly_Output_kg
+stg-demo-01,"Boiler Steam Generation",thermal,coal,18500,kg,3200,"treated_water:45000","Flue Gas Stack Loss:3200;Boiler Ash:1200",25000
+stg-demo-02,"High-Temperature Dyeing Bath",chemical,none,0,kg,11400,"raw_cotton:22000;reactive_dye:650;caustic_soda:1200","Spent Dye Effluent:28000",20000
+stg-demo-03,"Stenter Finishing & Curing",thermal,natural_gas,2400,m3,5800,"general:150","Hot Exhaust Air:800",19500
+stg-demo-04,"Effluent Treatment Plant (ETP)",chemical,none,0,kg,7200,"","Hazardous ETP Sludge:3400",19000

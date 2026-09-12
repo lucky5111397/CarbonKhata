@@ -13,6 +13,7 @@ import {
   Flame,
   Check,
   RotateCcw,
+  Zap,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -104,6 +105,35 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
           </Badge>
         </CardContent>
       </Card>
+
+      {/* Gujarat DISCOM Real Tariff Context Banner */}
+      <div className="p-3.5 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+            <Zap className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-xs sm:text-sm text-slate-100">
+                Official Gujarat DISCOM Industrial Tariff Benchmark (GERC HTP-I)
+              </span>
+              <span className="text-[9px] text-emerald-400 border border-emerald-500/40 bg-emerald-950/60 px-1.5 py-0.5 rounded-md font-mono">
+                Rs 8.42 / kWh Delivered
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Base Power: Rs 5.10 + FSA: Rs 2.85 + 15% State Electricity Duty. Every 1,000 kWh saved reduces your monthly DGVCL/Torrent bill by ~Rs 8,420.
+            </p>
+          </div>
+        </div>
+
+        <div className="text-left sm:text-right shrink-0 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700/60">
+          <span className="text-[10px] text-slate-400 block">Monthly Bill Deduction</span>
+          <span className="font-mono font-bold text-sm text-emerald-400">
+            {formatCurrency(totalSavings / 12)} / month
+          </span>
+        </div>
+      </div>
 
       {/* Before vs. After KPI Readout Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">

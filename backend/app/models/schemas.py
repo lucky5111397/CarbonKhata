@@ -119,3 +119,37 @@ class ChatResponse(BaseModel):
     reply: str
     suggested_actions: List[str] = Field(default_factory=list)
 
+class ParsedBillResponse(BaseModel):
+    document_type: str = "electricity_bill"
+    issuer: str
+    consumer_name: str
+    consumer_number: str
+    billing_period: str
+    tariff_category: str
+    active_energy_kwh: float = 0.0
+    maximum_demand_kva: float = 0.0
+    power_factor: float = 0.98
+    fuel_type: Optional[str] = "none"
+    fuel_amount: float = 0.0
+    fuel_unit: str = "kg"
+    energy_charge_inr: float = 0.0
+    fsa_charge_inr: float = 0.0
+    demand_charge_inr: float = 0.0
+    total_bill_amount_inr: float = 0.0
+    effective_rate_per_kwh: float = 0.0
+    extraction_source: str = "heuristic_regex"
+    confidence_score: float = 0.95
+    notes: List[str] = Field(default_factory=list)
+    suggested_stages: List[ProcessStage] = Field(default_factory=list)
+
+class TariffSchedule(BaseModel):
+    regulatory_body: str = "GERC (Gujarat Electricity Regulatory Commission)"
+    category: str = "HTP-I (High Tension Industrial Continuous)"
+    base_energy_rate_inr_per_kwh: float = 5.10
+    fsa_rate_inr_per_kwh: float = 2.85
+    demand_charge_inr_per_kva_month: float = 200.0
+    effective_rate_inr_per_kwh: float = 8.42
+    green_tariff_concession_inr: float = 0.50
+    solar_net_metering_settlement_inr_per_kwh: float = 2.25
+    notes: List[str] = Field(default_factory=list)
+

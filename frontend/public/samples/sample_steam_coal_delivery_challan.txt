@@ -1,0 +1,46 @@
+================================================================================
+GUJARAT INDUSTRIAL FUEL SUPPLY LOGISTICS CORP
+HAZIRA PORT BULK IMPORT TERMINAL, SURAT, GUJARAT
+GSTIN: 24AAACG8819Q1ZT | GPCB AUTHORIZATION: GPCB/HAZ/HAZ-8891
+TAX INVOICE & BULK FUEL DELIVERY CHALLAN
+================================================================================
+
+INVOICE & DISPATCH DETAILS:
+--------------------------------------------------------------------------------
+Invoice No          : GICSL-2026-AUG-881
+Dispatch Date       : 04-08-2026
+Carrier Truck No    : GJ-05-BX-4912
+Transporter Name    : Surat Freight Lines Pvt Ltd
+Weighbridge Ticket  : WB-HAZ-2026-9912
+
+CONSIGNEE / FACTORY DETAILS:
+--------------------------------------------------------------------------------
+Company Name        : SURAT TEXWEAVE DYEING MILL PVT LTD
+Delivery Address    : Plot No 412, Road No 4, GIDC Pandesara, Surat - 394221
+Contact Person      : Boiler Maintenance Engineer / Stores In-Charge
+GPCB Unit Consent   : GPCB/SUR/IND-TEXTILE-1102
+
+FUEL SPECIFICATION & WEIGHMENT:
+--------------------------------------------------------------------------------
+Commodity           : Industrial Steam Coal (Imported Low-Ash Washed Blend)
+Gross Calorific Val : 5,500 kcal / kg
+Moisture Content    : 11.2%
+Ash Content         : 8.5%
+Gross Weight        : 32,500.00 kg
+Tare Weight (Truck) : 14,000.00 kg
+--------------------------------------------------------------------------------
+NET DELIVERED WEIGHT: 18,500.00 kg (18.50 Metric Tonnes)
+--------------------------------------------------------------------------------
+
+COMMERCIAL VALUATION:
+--------------------------------------------------------------------------------
+Base Price per MT   : Rs. 9,200.00 / Metric Tonne
+Fuel Value (Net)    : 18.50 MT x Rs. 9,200.00             = Rs. 1,70,200.00
+Clean Energy Cess   : 18.50 MT x Rs. 400.00 / MT          = Rs.    7,400.00
+GST (5.0% on Fuel)  : Rs. 8,880.00
+--------------------------------------------------------------------------------
+NET INVOICE TOTAL   : Rs. 1,86,480.00
+--------------------------------------------------------------------------------
+Scope 1 GHG Baseline: 18,500 kg @ 2.42 kg CO2/kg = 44.77 Tonnes CO2e
+Alternative Fuel    : Biomass pellets can replace 100% with Rs 11.2L annual savings.
+================================================================================

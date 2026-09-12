@@ -110,3 +110,39 @@ export interface SimulationResult {
   simulated_circularity_index: number;
   applied_interventions: CircularIntervention[];
 }
+
+export interface ParsedBillResponse {
+  document_type: string;
+  issuer: string;
+  consumer_name: string;
+  consumer_number: string;
+  billing_period: string;
+  tariff_category: string;
+  active_energy_kwh: number;
+  maximum_demand_kva: number;
+  power_factor: number;
+  fuel_type?: string;
+  fuel_amount: number;
+  fuel_unit: string;
+  energy_charge_inr: number;
+  fsa_charge_inr: number;
+  demand_charge_inr: number;
+  total_bill_amount_inr: number;
+  effective_rate_per_kwh: number;
+  extraction_source: string;
+  confidence_score: number;
+  notes: string[];
+  suggested_stages: ProcessStage[];
+}
+
+export interface TariffSchedule {
+  regulatory_body: string;
+  category: string;
+  base_energy_rate_inr_per_kwh: number;
+  fsa_rate_inr_per_kwh: number;
+  demand_charge_inr_per_kva_month: number;
+  effective_rate_inr_per_kwh: number;
+  green_tariff_concession_inr: number;
+  solar_net_metering_settlement_inr_per_kwh: number;
+  notes: string[];
+}

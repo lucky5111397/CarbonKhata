@@ -1,0 +1,45 @@
+================================================================================
+DAKSHIN GUJARAT VIJ COMPANY LIMITED (DGVCL)
+(A Government of Gujarat Undertaking)
+SURAT INDUSTRIAL CIRCLE - GIDC PANDESARA DIVISION
+HIGH TENSION (HT) INDUSTRIAL POWER SUPPLY ASSESSMENT BILL
+================================================================================
+
+CONSUMER DETAILS:
+--------------------------------------------------------------------------------
+Consumer Name       : SURAT TEXWEAVE DYEING MILL PVT LTD
+Consumer No / HT ID : HT-29481/09-08
+Factory Address     : Plot No 412, Road No 4, GIDC Pandesara, Surat - 394221
+Tariff Category     : HTP-I (High Tension Continuous Process Industry)
+Supply Voltage      : 11,000 Volts (11 kV)
+Billing Cycle Month : August 2026
+Bill Issue Date     : 05-09-2026
+Payment Due Date    : 22-09-2026
+
+METERING & DEMAND TELEMETRY:
+--------------------------------------------------------------------------------
+Meter Serial No     : DGVCL-HT-883912
+Current Meter Read  : 148,920.00
+Previous Meter Read : 121,320.00
+Meter Multiplying F : 1.00
+Active Energy Units : 27,600.00 kWh
+Contract Demand     : 500.00 kVA
+Actual Maximum Demand: 440.00 kVA
+Billing Demand      : 440.00 kVA (88.0% of Contract Demand)
+Average Power Factor: 0.98 (Lead/Lag Compensated)
+
+ASSESSMENT OF CHARGES (GERC APPROVED TARIFF):
+--------------------------------------------------------------------------------
+1. Energy Charges      : 27,600 kWh @ Rs 5.10 / kWh       = Rs. 1,40,760.00
+2. Fuel Surcharge (FSA): 27,600 kWh @ Rs 2.85 / kWh       = Rs.   78,660.00
+3. Demand Charges      : 440 kVA @ Rs 200.00 / kVA/month  = Rs.   88,000.00
+--------------------------------------------------------------------------------
+Subtotal Energy Assessment                               = Rs. 3,07,420.00
+4. Gujarat State Electricity Duty (15.0% on Subtotal)     = Rs.   46,113.00
+5. High Power Factor Rebate (0.5% on Energy Charges)     = Rs.    -703.80
+--------------------------------------------------------------------------------
+NET TOTAL PAYABLE AMOUNT                                  = Rs. 3,52,829.20
+--------------------------------------------------------------------------------
+EFFECTIVE DELIVERED POWER COST: Rs. 8.42 per kWh
+Green Tariff Premium Option: Opt for 100% RE at Rs 0.50/kWh extra under GERC.
+================================================================================
