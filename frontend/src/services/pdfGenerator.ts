@@ -1,6 +1,19 @@
 import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
+import autoTablePlugin from 'jspdf-autotable'
 import type { AuditResult, CircularIntervention } from '@/types/audit'
+
+// Safe helper to invoke autoTable regardless of how it was bundled by Vite/Rollup
+function runAutoTable(doc: jsPDF, options: any) {
+  if (typeof autoTablePlugin === 'function') {
+    autoTablePlugin(doc, options)
+  } else if (typeof (autoTablePlugin as any)?.default === 'function') {
+    ;(autoTablePlugin as any).default(doc, options)
+  } else if (typeof (doc as any)?.autoTable === 'function') {
+    ;(doc as any).autoTable(options)
+  } else {
+    throw new Error('PDF autoTable plugin is not initialized')
+  }
+}
 
 export function generateAuditPDF(
   auditResult: AuditResult,
@@ -14,8 +27,14 @@ export function generateAuditPDF(
 
   // Format currency in Indian numbering (INR 12,34,567)
   const formatCurrency = (val: number) => {
-    return 'INR ' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(val)
+    return 'INR ' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(val || 0)
   }
+
+  const facilityName = auditResult?.facility_name || 'Industrial SME Facility'
+  const industryType = auditResult?.industry_type || 'Manufacturing'
+  const location = auditResult?.location || 'Gujarat, India'
+  const reportingPeriod = auditResult?.reporting_period || 'Current Fiscal Month'
+  const facilityCode = facilityName.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'CLN'
 
   // Header Title
   doc.setFont('helvetica', 'bold')
@@ -43,7 +62,6 @@ export function generateAuditPDF(
   doc.text('Framework: SEBI BRSR Core (Principle 6) | ISO 14064-1:2018 Specification', 14, 32)
 
   // Right-aligned metadata
-  const facilityCode = auditResult.facility_name.substring(0, 3).toUpperCase()
   doc.setFontSize(7.5)
   doc.setTextColor(100, 116, 139)
   doc.text(`Report Ref: CLN-2026-${facilityCode}-09`, 196, 18, { align: 'right' })
@@ -56,7 +74,7 @@ export function generateAuditPDF(
   doc.line(14, 35, 196, 35)
 
   // Facility Snapshot Box
-  autoTable(doc, {
+  runAutoTable(doc, {
     startY: 38,
     margin: { left: 14, right: 14 },
     theme: 'plain',
@@ -75,21 +93,30 @@ export function generateAuditPDF(
       { content: 'REPORTING PERIOD', styles: { fontStyle: 'bold', textColor: [100, 116, 139] } },
     ]],
     body: [[
-      { content: auditResult.facility_name, styles: { fontStyle: 'bold' } },
-      { content: `${auditResult.industry_type.charAt(0).toUpperCase() + auditResult.industry_type.slice(1)} Manufacturing`, styles: { fontStyle: 'bold' } },
-      { content: auditResult.location, styles: { fontStyle: 'bold' } },
-      { content: auditResult.reporting_period, styles: { fontStyle: 'bold' } },
+      { content: facilityName, styles: { fontStyle: 'bold' } },
+      { content: `${industryType.charAt(0).toUpperCase() + industryType.slice(1)} Manufacturing`, styles: { fontStyle: 'bold' } },
+      { content: location, styles: { fontStyle: 'bold' } },
+      { content: reportingPeriod, styles: { fontStyle: 'bold' } },
     ]],
   })
 
   // Table 1: GHG Inventory Assertion
-  const table1StartY = (doc as any).lastAutoTable.finalY + 8
+  const table1StartY = ((doc as any).lastAutoTable?.finalY || 55) + 8
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9.5)
   doc.setTextColor(15, 23, 42)
   doc.text('1. EXECUTIVE GHG INVENTORY ASSERTION', 14, table1StartY)
 
-  autoTable(doc, {
+  const s1Kg = auditResult?.scope1_total_kg ?? 0
+  const s2Kg = auditResult?.scope2_total_kg ?? 0
+  const s3Kg = auditResult?.scope3_total_kg ?? 0
+  const s1Pct = auditResult?.scope1_percentage ?? 0
+  const s2Pct = auditResult?.scope2_percentage ?? 0
+  const s3Pct = auditResult?.scope3_percentage ?? 0
+  const totalKg = auditResult?.total_emissions_co2e_kg ?? (s1Kg + s2Kg + s3Kg)
+  const totalTonnes = auditResult?.total_emissions_co2e_tonnes ?? (totalKg / 1000)
+
+  runAutoTable(doc, {
     startY: table1StartY + 3,
     margin: { left: 14, right: 14 },
     theme: 'grid',
@@ -120,51 +147,52 @@ export function generateAuditPDF(
       [
         'Scope 1: Boiler & Furnace Fuel (Direct Combustion)',
         'Process boilers, furnaces, thermal fluid heaters',
-        auditResult.scope1_total_kg.toLocaleString(),
-        (auditResult.scope1_total_kg / 1000).toFixed(2),
-        `${auditResult.scope1_percentage}%`,
+        s1Kg.toLocaleString(),
+        (s1Kg / 1000).toFixed(2),
+        `${s1Pct}%`,
       ],
       [
         'Scope 2: Grid Electricity / Power',
         'Induction motors, pumps, air compressors, chillers',
-        auditResult.scope2_total_kg.toLocaleString(),
-        (auditResult.scope2_total_kg / 1000).toFixed(2),
-        `${auditResult.scope2_percentage}%`,
+        s2Kg.toLocaleString(),
+        (s2Kg / 1000).toFixed(2),
+        `${s2Pct}%`,
       ],
       [
         'Scope 3: Raw Materials & Waste',
         'Purchased feedstocks, chemicals, solid waste streams',
-        auditResult.scope3_total_kg.toLocaleString(),
-        (auditResult.scope3_total_kg / 1000).toFixed(2),
-        `${auditResult.scope3_percentage}%`,
+        s3Kg.toLocaleString(),
+        (s3Kg / 1000).toFixed(2),
+        `${s3Pct}%`,
       ],
       [
         'Total Factory Carbon Footprint (Scope 1 + 2 + 3)',
         'Comprehensive factory emissions inventory',
-        auditResult.total_emissions_co2e_kg.toLocaleString(),
-        auditResult.total_emissions_co2e_tonnes.toFixed(2),
+        totalKg.toLocaleString(),
+        totalTonnes.toFixed(2),
         '100.0%',
       ],
     ],
   })
 
   // Table 2: Clean Energy & Waste Saving Solutions
-  const table2StartY = (doc as any).lastAutoTable.finalY + 8
+  const table2StartY = ((doc as any).lastAutoTable?.finalY || 110) + 8
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9.5)
   doc.setTextColor(15, 23, 42)
   doc.text('2. COSTED CLEAN ENERGY & WASTE SAVING SOLUTIONS', 14, table2StartY)
 
-  const solutionsRows = recommendations.map((r) => [
-    r.title,
-    r.target_stage_name,
-    formatCurrency(r.estimated_capex_inr),
-    formatCurrency(r.annual_opex_savings_inr),
-    r.payback_period_months.toString(),
-    r.annual_co2_reduction_tonnes.toString(),
+  const recs = recommendations || []
+  const solutionsRows = recs.map((r) => [
+    r.title || 'Clean Energy Solution',
+    r.target_stage_name || 'Production Line',
+    formatCurrency(r.estimated_capex_inr || 0),
+    formatCurrency(r.annual_opex_savings_inr || 0),
+    (r.payback_period_months ?? 0).toString(),
+    (r.annual_co2_reduction_tonnes ?? 0).toString(),
   ])
 
-  autoTable(doc, {
+  runAutoTable(doc, {
     startY: table2StartY + 3,
     margin: { left: 14, right: 14 },
     theme: 'grid',
@@ -198,7 +226,7 @@ export function generateAuditPDF(
   })
 
   // Signoff & Verification
-  const signoffY = (doc as any).lastAutoTable.finalY + 8
+  const signoffY = ((doc as any).lastAutoTable?.finalY || 180) + 8
   doc.setDrawColor(226, 232, 240)
   doc.setLineWidth(0.3)
   doc.line(14, signoffY, 196, signoffY)
@@ -218,9 +246,27 @@ export function downloadAuditPDF(
   recommendations: CircularIntervention[]
 ): void {
   const doc = generateAuditPDF(auditResult, recommendations)
-  const safeName = auditResult.facility_name.toLowerCase().replace(/[^a-z0-9]/g, '_')
+  const safeName = (auditResult?.facility_name || 'facility').toLowerCase().replace(/[^a-z0-9]/g, '_')
   const fileName = `carbonlens_brsr_audit_${safeName}_${new Date().toISOString().slice(0, 10)}.pdf`
-  doc.save(fileName)
+
+  try {
+    // Generate native blob for 100% reliable browser download
+    const blob = doc.output('blob')
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    setTimeout(() => {
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    }, 2000)
+  } catch (err) {
+    console.warn('Blob download fallback to doc.save():', err)
+    doc.save(fileName)
+  }
 }
 
 export function printAuditPDF(
@@ -228,7 +274,8 @@ export function printAuditPDF(
   recommendations: CircularIntervention[]
 ): void {
   const doc = generateAuditPDF(auditResult, recommendations)
-  const blobUrl = String(doc.output('bloburl'))
+  const blob = doc.output('blob')
+  const blobUrl = URL.createObjectURL(blob)
 
   const iframe = document.createElement('iframe')
   iframe.style.position = 'fixed'

@@ -28,8 +28,9 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
     setIsExportingPDF(true)
     try {
       downloadAuditPDF(auditResult, recommendations)
-    } catch (err) {
+    } catch (err: any) {
       console.error('PDF export error:', err)
+      alert('Could not download PDF: ' + (err?.message || 'Unknown error'))
     } finally {
       setTimeout(() => {
         setIsExportingPDF(false)
