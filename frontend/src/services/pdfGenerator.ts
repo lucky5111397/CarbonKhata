@@ -34,22 +34,22 @@ export function generateAuditPDF(
   const industryType = auditResult?.industry_type || 'Manufacturing'
   const location = auditResult?.location || 'Gujarat, India'
   const reportingPeriod = auditResult?.reporting_period || 'Current Fiscal Month'
-  const facilityCode = facilityName.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'CLN'
+  const facilityCode = facilityName.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'ESP'
 
   // Header Title
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(22)
   doc.setTextColor(15, 23, 42) // slate-950
-  doc.text('CarbonLens', 14, 20)
+  doc.text('EcoSpot', 14, 20)
 
   // Status Badge
   doc.setFillColor(236, 253, 245) // emerald-50
   doc.setDrawColor(167, 243, 208) // emerald-200
-  doc.roundedRect(62, 13, 38, 8, 2, 2, 'FD')
+  doc.roundedRect(52, 13, 38, 8, 2, 2, 'FD')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(4, 120, 87) // emerald-700
-  doc.text('VERIFIED AUDIT', 66, 18.5)
+  doc.text('VERIFIED AUDIT', 56, 18.5)
 
   // Subtitle
   doc.setFont('helvetica', 'normal')
@@ -64,7 +64,7 @@ export function generateAuditPDF(
   // Right-aligned metadata
   doc.setFontSize(7.5)
   doc.setTextColor(100, 116, 139)
-  doc.text(`Report Ref: CLN-2026-${facilityCode}-09`, 196, 18, { align: 'right' })
+  doc.text(`Report Ref: ESP-2026-${facilityCode}-09`, 196, 18, { align: 'right' })
   doc.text('Audit Date: 12 September 2026', 196, 23, { align: 'right' })
   doc.text('Grid Region: Central Electricity Authority (West)', 196, 28, { align: 'right' })
 
@@ -234,7 +234,7 @@ export function generateAuditPDF(
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   doc.setTextColor(100, 116, 139)
-  doc.text('Auditor System: CarbonLens AI Engine v1.0.0', 14, signoffY + 5)
+  doc.text('Auditor System: EcoSpot AI Engine v1.0.0', 14, signoffY + 5)
   doc.setTextColor(4, 120, 87)
   doc.text('Verification Status: Audit-Ready for Independent Third-Party Verification (ISO 14064-1)', 85, signoffY + 5)
 
@@ -247,7 +247,7 @@ export function downloadAuditPDF(
 ): void {
   const doc = generateAuditPDF(auditResult, recommendations)
   const safeName = (auditResult?.facility_name || 'facility').toLowerCase().replace(/[^a-z0-9]/g, '_')
-  const fileName = `carbonlens_brsr_audit_${safeName}_${new Date().toISOString().slice(0, 10)}.pdf`
+  const fileName = `ecospot_brsr_audit_${safeName}_${new Date().toISOString().slice(0, 10)}.pdf`
 
   try {
     // Generate native blob for 100% reliable browser download

@@ -8,10 +8,10 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.png', 'CarbonLens.png', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'EcoSpot.png', 'CarbonLens.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'CarbonLens AI : Industrial Decarbonization & Circularity',
-        short_name: 'CarbonLens',
+        name: 'EcoSpot : Industrial Decarbonization & Circularity',
+        short_name: 'EcoSpot',
         description: 'Industrial Emission Leak-Point Detector & Circular Alternative Recommender for SMEs',
         theme_color: '#059669',
         background_color: '#ffffff',

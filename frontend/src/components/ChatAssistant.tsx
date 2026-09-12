@@ -57,7 +57,7 @@ const createWelcomeMessage = (result: AuditResult | null): ChatMessage => {
     id: 'welcome',
     role: 'assistant',
     content:
-      `Hello! I am your **CarbonLens AI Plant Assistant**.\n\n` +
+      `Hello! I am your **EcoSpot AI Plant Assistant**.\n\n` +
       `Current factory telemetry for **${facName}**:\n` +
       `- **Monthly Smoke & CO2**: ${emissions}\n` +
       `- **Biggest Pollution Spot**: ${hotspot}${hotspotPct}\n` +
@@ -286,12 +286,12 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
           <button
             onClick={() => setIsOpen(true)}
             className="group flex items-center gap-2 bg-white hover:bg-emerald-50/50 text-slate-900 px-3.5 py-2 rounded-full shadow-lg hover:shadow-xl border border-slate-200/90 hover:border-emerald-300 transition-all hover:scale-105 active:scale-95"
-            title="Ask CarbonLens AI Adviser"
+            title="Ask EcoSpot AI Adviser"
           >
             <div className="relative">
               <img
-                src="/CarbonLens.png"
-                alt="CarbonLens AI"
+                src="/EcoSpot.png"
+                alt="EcoSpot AI"
                 className="w-6 h-6 object-contain rounded-md"
               />
               <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-500 rounded-full ring-2 ring-white animate-pulse" />
@@ -311,13 +311,13 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
           <div className="p-4 bg-white text-slate-900 flex items-center justify-between border-b border-slate-200 shrink-0">
             <div className="flex items-center gap-2.5">
               <img
-                src="/CarbonLens.png"
-                alt="CarbonLens Logo"
+                src="/EcoSpot.png"
+                alt="EcoSpot Logo"
                 className="w-8 h-8 object-contain rounded-lg shrink-0"
               />
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-sm tracking-tight text-slate-900">CarbonLens AI Adviser</span>
+                  <span className="font-bold text-sm tracking-tight text-slate-900">EcoSpot AI Adviser</span>
                   <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-emerald-50 text-emerald-700 border-emerald-200">
                     ONLINE
                   </Badge>
@@ -385,7 +385,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
                     ) : (
                       <>
                         <Bot className="w-3 h-3 text-emerald-600" />
-                        <span className="font-semibold text-slate-700">CarbonLens AI</span>
+                        <span className="font-semibold text-slate-700">EcoSpot AI</span>
                       </>
                     )}
                     <span>•</span>
@@ -430,7 +430,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
               <div className="flex items-center gap-2 p-3 bg-white border border-slate-200 rounded-2xl w-fit shadow-xs">
                 <Bot className="w-3.5 h-3.5 text-emerald-600 animate-spin" />
                 <span className="text-xs text-slate-500 font-medium">
-                  CarbonLens AI is reasoning over plant telemetry...
+                  EcoSpot AI is reasoning over plant telemetry...
                 </span>
               </div>
             )}

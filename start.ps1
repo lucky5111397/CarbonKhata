@@ -1,5 +1,5 @@
 Write-Host "==========================================================" -ForegroundColor Green
-Write-Host "   CarbonLens AI - HackOut'26 DA-IICT Runner              " -ForegroundColor Cyan
+Write-Host "   EcoSpot - HackOut'26 DA-IICT Runner                    " -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Green
 
 Write-Host "`n[1/2] Starting FastAPI Backend on http://127.0.0.1:8000..." -ForegroundColor Yellow

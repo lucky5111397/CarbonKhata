@@ -269,7 +269,7 @@ export async function sendChatMessage(request: ChatRequest): Promise<ChatRespons
     const totalCO2 = request.audit_result?.total_emissions_co2e_tonnes?.toFixed(1) || '202.6';
 
     return {
-      reply: `### CarbonLens Industrial Decarbonization Advisor\n\nI am currently analyzing **${fac}**:\n- **Gross Footprint**: ${totalCO2} tCO2e/month\n- **Primary Hotspot**: ${topHotspot} (High thermal combustion loss)\n- **Circularity Index**: ${request.audit_result?.circularity_index || 34.5}/100\n\n**Recommended Next Step**: Transition boiler burners to biomass pellets and install flue gas heat recovery economizers to achieve a sub-24 month payback.`,
+      reply: `### EcoSpot Industrial Decarbonization Advisor\n\nI am currently analyzing **${fac}**:\n- **Gross Footprint**: ${totalCO2} tCO2e/month\n- **Primary Hotspot**: ${topHotspot} (High thermal combustion loss)\n- **Circularity Index**: ${request.audit_result?.circularity_index || 34.5}/100\n\n**Recommended Next Step**: Transition boiler burners to biomass pellets and install flue gas heat recovery economizers to achieve a sub-24 month payback.`,
       suggested_actions: [
         'Critique plant operational inefficiencies',
         'Where is our biggest carbon emission coming from?',

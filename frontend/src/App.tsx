@@ -260,7 +260,7 @@ export function App() {
       />
 
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-400 mb-14 sm:mb-0">
-        CarbonLens AI (HackOut'26 DA-IICT) : Industrial Decarbonization & Circularity
+        EcoSpot (HackOut'26 DA-IICT) : Industrial Decarbonization & Circularity
       </footer>
       </div>
     </div>

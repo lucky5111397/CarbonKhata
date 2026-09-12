@@ -68,8 +68,8 @@ export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
                   className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-slate-200 shadow-sm"
                 />
                 <img
-                  src="/CarbonLens.png"
-                  alt="CarbonLens"
+                  src="/EcoSpot.png"
+                  alt="EcoSpot"
                   className="w-5 h-5 rounded-md object-contain border border-white p-0.5 bg-white shadow-xs absolute -bottom-1 -right-1"
                 />
               </div>

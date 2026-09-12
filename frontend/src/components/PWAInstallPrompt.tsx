@@ -55,13 +55,13 @@ export const PWAInstallPrompt: React.FC = () => {
     <div className="bg-emerald-50/90 border border-emerald-200/80 backdrop-blur-sm rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm transition-all">
       <div className="flex items-center gap-3">
         <img
-          src="/CarbonLens.png"
-          alt="CarbonLens Logo"
+          src="/EcoSpot.png"
+          alt="EcoSpot Logo"
           className="w-9 h-9 object-contain rounded-xl shadow-xs shrink-0"
         />
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-900">Install CarbonLens AI App</span>
+            <span className="text-xs font-bold text-slate-900">Install EcoSpot App</span>
             <Badge variant="success" className="text-[10px] px-1.5 py-0">
               <Wifi className="w-3 h-3 mr-1" />
               Offline Ready PWA

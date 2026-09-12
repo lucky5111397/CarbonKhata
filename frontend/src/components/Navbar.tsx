@@ -78,14 +78,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Logo & Brand */}
           <div className="flex items-center gap-2.5">
             <img
-              src="/CarbonLens.png"
-              alt="CarbonLens Logo"
+              src="/EcoSpot.png"
+              alt="EcoSpot Logo"
               className="w-9 h-9 sm:w-10 sm:h-10 object-contain rounded-xl shadow-xs shrink-0"
             />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-sm sm:text-base tracking-tight text-slate-950">
-                  CarbonLens
+                  EcoSpot
                 </span>
                 <span className="lg:hidden text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md capitalize">
                   {activeTab === 'pareto' ? 'Hotspots' : activeTab === 'recommendations' ? 'Solutions' : activeTab}

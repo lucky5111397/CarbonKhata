@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="frontend/public/CarbonLens.png" alt="CarbonLens AI Logo" width="120" style="border-radius: 24px; margin-bottom: 12px;" />
+<img src="frontend/public/EcoSpot.png" alt="EcoSpot Logo" width="120" style="border-radius: 24px; margin-bottom: 12px;" />
 
-# CarbonLens AI
+# EcoSpot
 
 ### Industrial Decarbonization, Emission Leak-Point Detection & Circularity Platform
 **Developed for HackOut'26 at Dhirubhai Ambani Institute of Information and Communication Technology (DA-IICT)**
@@ -16,7 +16,7 @@
 
 <br/>
 
-<img src="frontend/public/assets/hero-circular.png" alt="CarbonLens Industrial Plant Banner" width="100%" style="border-radius: 16px; margin-top: 16px; border: 1px solid #e2e8f0;" />
+<img src="frontend/public/assets/hero-circular.png" alt="EcoSpot Industrial Plant Banner" width="100%" style="border-radius: 16px; margin-top: 16px; border: 1px solid #e2e8f0;" />
 
 <p align="center">
   <b>Transforming industrial utility bills and shop-floor manifests into process-level digital twins, verified Scope 1-3 inventories, and costed circular retrofits.</b>
@@ -34,14 +34,14 @@ Small and Medium Factories (SMEs) drive 40% of India's manufacturing output and 
 2. **Confusing "Black Box" Calculators**: Standard carbon calculators only spit out a single high-level number without showing which specific boiler, furnace, motor, or waste pipe is causing the pollution.
 3. **No Clear Financial Bottom Line**: Plant owners hesitate to invest in green technology without knowing the practical economics: how much the equipment costs, how much money it saves on monthly bills, and how quickly it pays for itself.
 
-**CarbonLens AI** solves this by taking simple utility bills, fuel purchases, and production spreadsheets and turning them into an easy-to-understand factory map. It pinpoints the top 20% of machines causing 80% of factory pollution and waste, suggests clean money-saving upgrades with exact setup costs and payback timelines, lets owners test "what-if" scenarios, and automatically compiles official government-ready green audit reports (SEBI BRSR Core and ISO 14064).
+**EcoSpot** solves this by taking simple utility bills, fuel purchases, and production spreadsheets and turning them into an easy-to-understand factory map. It pinpoints the top 20% of machines causing 80% of factory pollution and waste, suggests clean money-saving upgrades with exact setup costs and payback timelines, lets owners test "what-if" scenarios, and automatically compiles official government-ready green audit reports (SEBI BRSR Core and ISO 14064).
 
 ---
 
 ## Visual Architecture & Data Flow
 
 <p align="center">
-  <img src="docs/architecture.png" alt="CarbonLens AI Architecture - Standards Aligned. Data Ready. AI Powered." width="100%" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);" />
+  <img src="docs/architecture.png" alt="EcoSpot Architecture - Standards Aligned. Data Ready. AI Powered." width="100%" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);" />
 </p>
 
 ---
@@ -58,7 +58,7 @@ Small and Medium Factories (SMEs) drive 40% of India's manufacturing output and 
 
 ## Industrial Sector Demonstration Presets
 
-CarbonLens AI includes four calibrated SME factory datasets representing major manufacturing clusters across Gujarat:
+EcoSpot includes four calibrated SME factory datasets representing major manufacturing clusters across Gujarat:
 
 <table>
   <thead>
@@ -106,7 +106,7 @@ CarbonLens AI includes four calibrated SME factory datasets representing major m
 
 ## Costed Circular Solutions Engine
 
-Every intervention in CarbonLens AI is mapped to equipment stages with localized Indian rupee (INR) capital costs, annual operational savings, payback velocity, and abatement potential:
+Every intervention in EcoSpot is mapped to equipment stages with localized Indian rupee (INR) capital costs, annual operational savings, payback velocity, and abatement potential:
 
 <table>
   <thead>
@@ -243,7 +243,7 @@ npm run dev
 
 ## Hackathon Evaluation Walkthrough
 
-For judges evaluating CarbonLens AI during HackOut'26:
+For judges evaluating EcoSpot during HackOut'26:
 
 1. **Step 1: Choose a Factory Preset**
    - Click the preset selector in the top navigation bar.
@@ -448,10 +448,10 @@ Production compilation outputs static assets with zero TypeScript diagnostics, b
 
 ## License & Attribution
 
-* **Project**: CarbonLens AI
+* **Project**: EcoSpot
 * **Hackathon**: HackOut'26 at Dhirubhai Ambani Institute of Information and Communication Technology (DA-IICT), Gandhinagar, Gujarat.
 * **License**: Open-source under the [MIT License](LICENSE).
 
 <div align="center">
-  <sub>CarbonLens AI : Grounded Industrial Decarbonization & Circularity for Indian SMEs</sub>
+  <sub>EcoSpot : Grounded Industrial Decarbonization & Circularity for Indian SMEs</sub>
 </div>

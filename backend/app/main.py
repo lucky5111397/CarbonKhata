@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .routers import audit, recommend, simulate, chat
 
 app = FastAPI(
-    title="CarbonLens AI API",
+    title="EcoSpot API",
     description="Industrial Emission Leak-Point Detector and Circular Alternative Recommender",
     version="1.0.0",
 )
@@ -23,12 +23,12 @@ app.include_router(chat.router, prefix="/api")
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy", "service": "CarbonLens AI Backend", "version": "1.0.0"}
+    return {"status": "healthy", "service": "EcoSpot Backend", "version": "1.0.0"}
 
 @app.get("/")
 def root():
     return {
-        "message": "CarbonLens AI : Industrial Emission Leak-Point Detector and Circular Recommender",
+        "message": "EcoSpot : Industrial Emission Leak-Point Detector and Circular Recommender",
         "documentation": "/docs",
         "endpoints": ["/api/audit/calculate", "/api/audit/presets", "/api/recommend/generate", "/api/simulate/scenario"],
     }

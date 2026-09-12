@@ -93,7 +93,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `carbonlens_brsr_audit_${auditResult.facility_name.toLowerCase().replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.json`
+    a.download = `ecospot_brsr_audit_${auditResult.facility_name.toLowerCase().replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.json`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -110,7 +110,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[92vh] p-0 overflow-hidden border border-slate-200">
+      <DialogContent className="max-w-4xl max-h-[92vh] p-0 overflow-hidden border border-slate-200 bg-white">
         {/* Top Controls Bar */}
         <div className="print:hidden bg-slate-50 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
           <div className="flex items-center gap-2">
@@ -148,6 +148,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             </Button>
             <Button
               size="sm"
+              variant="outline"
               onClick={handlePrint}
               className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-xs"
               title="Print directly or save as PDF via system dialog"
@@ -167,14 +168,14 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           <div className="border-b-2 border-slate-900 pb-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 print-avoid-break">
             <div className="flex items-start gap-3">
               <img
-                src="/CarbonLens.png"
-                alt="CarbonLens Logo"
+                src="/EcoSpot.png"
+                alt="EcoSpot Logo"
                 className="w-12 h-12 object-contain shrink-0"
               />
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-2xl font-black tracking-tight text-slate-950">
-                    CarbonLens
+                    EcoSpot
                   </span>
                   <Badge variant="success" className="text-xs font-mono font-bold">
                     VERIFIED AUDIT
@@ -191,7 +192,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
 
             <div className="text-left sm:text-right text-[11px] text-slate-600 space-y-0.5">
               <div>
-                <span className="font-semibold">Report Ref:</span> CLN-2026-
+                <span className="font-semibold">Report Ref:</span> ESP-2026-
                 {auditResult.facility_name.substring(0, 3).toUpperCase()}-09
               </div>
               <div>
@@ -372,7 +373,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 print-avoid-break">
             <div>
               <span>Auditor System: </span>
-              <span className="font-semibold text-slate-800">CarbonLens AI Engine v1.0.0</span>
+              <span className="font-semibold text-slate-800">EcoSpot AI Engine v1.0.0</span>
             </div>
             <div>
               <span>Verification Status: </span>
