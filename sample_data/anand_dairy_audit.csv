@@ -1,0 +1,4 @@
+Stage_ID,Stage_Name,Category,Fuel_Type,Fuel_Amount,Fuel_Unit,Electricity_kWh,Raw_Materials,Waste_Streams,Monthly_Output_kg
+stg-fod-01,Chilling & Ammonia Refrigeration,electrical,none,0,kg,26000,milk_raw:60000,,55000
+stg-fod-02,Spray Drying & Milk Powder Tower,thermal,natural_gas,7800,m3,11500,,Warm Exhaust Air Loss:2200,18000
+stg-fod-03,Clean-In-Place (CIP) Sanitation,chemical,diesel,950,liters,4100,caustic_soda:800,Organic Dairy Washwater:35000,18000

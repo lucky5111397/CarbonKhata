@@ -1,0 +1,4 @@
+Stage_ID,Stage_Name,Category,Fuel_Type,Fuel_Amount,Fuel_Unit,Electricity_kWh,Raw_Materials,Waste_Streams,Monthly_Output_kg
+stg-fnd-01,Induction Melting Furnace,electrical,none,0,kg,38500,pig_iron:28000;virgin_steel:12000,Furnace Slag & Dross:4200,35000
+stg-fnd-02,Sand Core Molding & Pouring,mechanical,diesel,600,liters,4200,general:15000,Spent Resin Sand:3800,34000
+stg-fnd-03,Shot Blasting & Fettling,mechanical,none,0,kg,6800,,Metal Swarf & Burrs:1400,32500

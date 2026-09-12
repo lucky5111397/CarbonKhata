@@ -1,0 +1,322 @@
+import React, { useState, useEffect } from 'react'
+import type {
+  AuditInput,
+  AuditResult,
+  CircularIntervention,
+  SimulationResult,
+} from '@/types/audit'
+import { simulateScenario } from '@/services/api'
+import {
+  Sliders,
+  Sun,
+  Layers,
+  Flame,
+  Check,
+  RotateCcw,
+} from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Slider } from '@/components/ui/slider'
+
+interface WhatIfSimulatorProps {
+  auditInput: AuditInput
+  auditResult: AuditResult
+  recommendations: CircularIntervention[]
+  activeInterventionIds: string[]
+  onToggleIntervention: (id: string) => void
+}
+
+export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
+  auditInput,
+  auditResult,
+  recommendations,
+  activeInterventionIds,
+  onToggleIntervention,
+}) => {
+  const [solarOffsetPct, setSolarOffsetPct] = useState<number>(30)
+  const [scrapBlendPct, setScrapBlendPct] = useState<number>(25)
+  const [thermalTuningPct, setThermalTuningPct] = useState<number>(15)
+  const [simResult, setSimResult] = useState<SimulationResult | null>(null)
+
+  useEffect(() => {
+    async function runSim() {
+      try {
+        const res = await simulateScenario({
+          audit_input: auditInput,
+          active_intervention_ids: activeInterventionIds,
+          solar_offset_pct: solarOffsetPct,
+          scrap_blend_pct: scrapBlendPct,
+          thermal_tuning_pct: thermalTuningPct,
+        })
+        setSimResult(res)
+      } catch (err) {
+        console.error('Simulation error:', err)
+      }
+    }
+    runSim()
+  }, [auditInput, activeInterventionIds, solarOffsetPct, scrapBlendPct, thermalTuningPct])
+
+  const handleResetDefaults = () => {
+    setSolarOffsetPct(30)
+    setScrapBlendPct(25)
+    setThermalTuningPct(15)
+  }
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(amount)
+  }
+
+  const baselineTonnes = auditResult.total_emissions_co2e_tonnes
+  const simulatedTonnes = simResult ? simResult.simulated_co2e_tonnes : baselineTonnes
+  const reductionPct = simResult ? simResult.reduction_percentage : 0
+  const totalCapex = simResult ? simResult.total_capex_inr : 0
+  const totalSavings = simResult ? simResult.total_annual_savings_inr : 0
+  const paybackMonths = simResult ? simResult.overall_payback_months : 0
+  const newCircularity = simResult
+    ? simResult.simulated_circularity_index
+    : auditResult.circularity_index
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      {/* Header Banner */}
+      <Card>
+        <CardContent className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+              <Sliders className="w-4 h-4" />
+            </div>
+            <div>
+              <CardTitle className="text-base sm:text-lg">
+                What-If Circular Transition Simulator
+              </CardTitle>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Model capital allocation, carbon reduction, and payback timeline before procurement
+              </p>
+            </div>
+          </div>
+
+          <Badge variant="success" className="text-xs py-1 px-2.5 self-start sm:self-auto">
+            {activeInterventionIds.length} of {recommendations.length} Interventions Active
+          </Badge>
+        </CardContent>
+      </Card>
+
+      {/* Before vs. After KPI Readout Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        
+        {/* Metric 1: Carbon Reduction */}
+        <Card className="border-emerald-200 bg-emerald-50/20">
+          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+              Emissions Avoided
+            </span>
+            <div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-2xl sm:text-3xl font-black text-emerald-600 font-mono">
+                  -{reductionPct}%
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-1 font-mono">
+                {baselineTonnes.toFixed(1)}t → {simulatedTonnes.toFixed(1)}t /mo
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Metric 2: New Circularity Score */}
+        <Card className="border-blue-200 bg-blue-50/20">
+          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-800">
+              Circularity Index
+            </span>
+            <div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-2xl sm:text-3xl font-black text-blue-600 font-mono">
+                  {newCircularity}
+                </span>
+                <span className="text-xs text-slate-400 font-mono">/ 100</span>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-1 font-mono">
+                +{Math.max(0, Math.round(newCircularity - auditResult.circularity_index))} pts loop gain
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Metric 3: Total CapEx */}
+        <Card>
+          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Total Investment
+            </span>
+            <div>
+              <span className="text-xl sm:text-2xl font-black text-slate-900 font-mono">
+                {formatCurrency(totalCapex)}
+              </span>
+              <p className="text-[10px] text-slate-500 mt-1 font-mono">
+                One-time retrofit CapEx
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Metric 4: Blended Payback */}
+        <Card>
+          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Blended Payback
+            </span>
+            <div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">
+                  {paybackMonths}
+                </span>
+                <span className="text-xs text-slate-500">months</span>
+              </div>
+              <p className="text-[10px] text-emerald-600 font-mono font-semibold mt-1">
+                {formatCurrency(totalSavings)}/yr savings
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+      </div>
+
+      {/* Interactive Controls & Active Interventions */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        
+        {/* Interactive Sliders Card */}
+        <Card>
+          <CardHeader className="p-4 sm:p-5 pb-2 flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm sm:text-base">Facility Tuning Controls</CardTitle>
+              <p className="text-[11px] text-slate-400">
+                Drag sliders to model real-time sensitivity and energy mix changes
+              </p>
+            </div>
+            <button
+              onClick={handleResetDefaults}
+              className="text-xs font-semibold text-slate-600 hover:text-emerald-700 flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-xl hover:bg-slate-100 transition-colors shrink-0 shadow-xs"
+              title="Reset sliders to defaults"
+            >
+              <RotateCcw className="w-3 h-3 text-slate-500" />
+              <span>Reset</span>
+            </button>
+          </CardHeader>
+
+          <CardContent className="p-4 sm:p-5 pt-2 space-y-5">
+            {/* Slider 1: Captive Solar */}
+            <div className="space-y-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+                  <Sun className="w-3.5 h-3.5 text-amber-500" />
+                  Rooftop Solar PV Offset
+                </span>
+                <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
+                  {solarOffsetPct}% grid offset
+                </span>
+              </div>
+              <Slider
+                value={[solarOffsetPct]}
+                max={100}
+                step={5}
+                onValueChange={(val) => setSolarOffsetPct(val[0])}
+              />
+            </div>
+
+            {/* Slider 2: Scrap Blend */}
+            <div className="space-y-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+                  <Layers className="w-3.5 h-3.5 text-blue-500" />
+                  Secondary Circular Scrap Blend
+                </span>
+                <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
+                  {scrapBlendPct}% circular ratio
+                </span>
+              </div>
+              <Slider
+                value={[scrapBlendPct]}
+                max={50}
+                step={5}
+                onValueChange={(val) => setScrapBlendPct(val[0])}
+              />
+            </div>
+
+            {/* Slider 3: Thermal Tuning */}
+            <div className="space-y-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+                  <Flame className="w-3.5 h-3.5 text-orange-500" />
+                  Combustion Heat Recovery
+                </span>
+                <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
+                  +{thermalTuningPct}% efficiency
+                </span>
+              </div>
+              <Slider
+                value={[thermalTuningPct]}
+                max={30}
+                step={5}
+                onValueChange={(val) => setThermalTuningPct(val[0])}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Selected Interventions Checklist */}
+        <Card>
+          <CardHeader className="p-4 sm:p-5 pb-2">
+            <CardTitle className="text-sm sm:text-base">Included Interventions</CardTitle>
+            <p className="text-[11px] text-slate-400">
+              Toggle specific circular packages to recalculate blended ROI
+            </p>
+          </CardHeader>
+
+          <CardContent className="p-4 sm:p-5 pt-2 space-y-2">
+            {recommendations.map((rec) => {
+              const isActive = activeInterventionIds.includes(rec.id)
+
+              return (
+                <button
+                  key={rec.id}
+                  onClick={() => onToggleIntervention(rec.id)}
+                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-left text-xs transition-all ${
+                    isActive
+                      ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950 font-medium shadow-sm'
+                      : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate mr-2">
+                    <div
+                      className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
+                        isActive
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {isActive && <Check className="w-3 h-3" />}
+                    </div>
+                    <span className="truncate">{rec.title}</span>
+                  </div>
+
+                  <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
+                    <span className="text-slate-400 font-sans">{rec.payback_period_months}mo</span>
+                    <span className="font-bold text-emerald-700">
+                      {formatCurrency(rec.annual_opex_savings_inr)}/yr
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </CardContent>
+        </Card>
+
+      </div>
+    </div>
+  )
+}

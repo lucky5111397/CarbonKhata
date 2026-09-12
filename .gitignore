@@ -1,0 +1,43 @@
+﻿# Dependencies
+node_modules/
+**/node_modules/
+backend/venv/
+venv/
+.env
+.env.local
+.env.*.local
+
+# Python artifacts
+*.pyc
+*.pyo
+*.pyd
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+**/.pytest_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Build outputs
+dist/
+frontend/dist/
+build/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# Agent & planning temporary artifacts
+.planning/
+scratch/
