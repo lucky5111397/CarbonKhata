@@ -1,10 +1,13 @@
 import os
 import re
 import json
+import logging
 import urllib.request
 import urllib.error
 from typing import List, Optional
 from ..models.schemas import ChatRequest, ChatResponse, AuditResult, AuditInput
+
+logger = logging.getLogger(__name__)
 
 def _build_context_prompt(audit_input: Optional[AuditInput], audit_result: Optional[AuditResult]) -> str:
     if not audit_result:
@@ -175,6 +178,25 @@ def _generate_expert_response(user_query: str, request: ChatRequest) -> ChatResp
         actions = ["Calculate Tariff Savings in Simulator", "Open Clean Solutions", "Inspect BRSR Report"]
         return ChatResponse(reply=reply, suggested_actions=actions)
 
+    # 7. Greenhouse Gas Reuse, Carbon Capture & Circularity
+    if any(w in q for w in ["reuse", "reused", "capture", "greenhouse gas", "green house gas", "ghg", "co2", "circular", "recycle"]):
+        top_fuel = (request.audit_input.boiler_fuel_type if request.audit_input and hasattr(request.audit_input, 'boiler_fuel_type') else "boiler fuel")
+        top_hs_name = res.hotspots[0].stage_name if res and res.hotspots else "Boiler Steam Generation"
+        reply = (
+            f"### Greenhouse Gas Reuse & Carbon Utilization for {fac_name}\n\n"
+            f"In manufacturing, greenhouse gases (principally CO2 smoke emitted from burning {top_fuel}) cannot simply be 'reused' like scrap metal or process water. Instead, modern industrial decarbonization addresses them through three proven pathways:\n\n"
+            f"1. **Direct Flue Gas Heat Recovery (Waste Heat Economizer)**:\n"
+            f"   - While the carbon gas itself is discharged, the high-temperature thermal energy carried inside chimney smoke is captured through shell-and-tube exchangers to preheat boiler feed water or dry incoming materials.\n"
+            f"   - **Payback**: Typically 12 to 18 months, cutting fuel expenditure by 8% to 15%.\n\n"
+            f"2. **Point-Source Carbon Capture & Utilization (CCU)**:\n"
+            f"   - Post-combustion amine scrubbers absorb CO2 from stack gas. The captured gas is purified and compressed for industrial reuse in carbonated beverages, urea fertilizer production, or accelerated curing of precast concrete blocks.\n\n"
+            f"3. **Fuel Substitution at Source (Highest SME Feasibility)**:\n"
+            f"   - For Indian textile and chemical plants, replacing fossil fuels with certified biomass pellets or rooftop solar PV eliminates carbon emissions at the source far cheaper than chemical capture equipment.\n\n"
+            f"For {fac_name}, capturing waste heat from your primary hotspot (`{top_hs_name}`) offers the fastest immediate financial return."
+        )
+        actions = ["Review Waste Heat Economizer", "Simulate Biomass Pellets", "Open What-If Simulator"]
+        return ChatResponse(reply=reply, suggested_actions=actions)
+
     return ChatResponse(
         reply=f"Hello! For **{fac_name}**, we have identified the top pollution spots and cost-saving equipment upgrades. How can I help you optimize your factory today?",
         suggested_actions=["What is our biggest pollution spot?", "Which upgrades pay back fastest?", "Show government compliance report"]
@@ -182,6 +204,7 @@ def _generate_expert_response(user_query: str, request: ChatRequest) -> ChatResp
 
 def _clean_ollama_text(text: str) -> str:
     cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    cleaned = re.sub(r"<think>.*", "", cleaned, flags=re.DOTALL)
     cleaned = cleaned.replace("—", "-").strip()
     return cleaned
 
@@ -210,9 +233,11 @@ def _call_ollama_api(request: ChatRequest, context_prompt: str) -> Optional[Chat
         "model": model,
         "messages": messages,
         "stream": False,
+        "think": False,
         "options": {
             "temperature": 0.3,
-            "num_predict": 450,
+            "num_ctx": 4096,
+            "num_predict": 500,
         }
     }
 
@@ -224,9 +249,12 @@ def _call_ollama_api(request: ChatRequest, context_prompt: str) -> Optional[Chat
             headers={"Content-Type": "application/json"},
             method="POST"
         )
-        with urllib.request.urlopen(req, timeout=35) as resp:
+        with urllib.request.urlopen(req, timeout=45) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            content = data.get("message", {}).get("content", "").strip()
+            msg = data.get("message", {})
+            content = msg.get("content", "").strip()
+            if not content:
+                content = msg.get("thinking", "").strip()
             content = _clean_ollama_text(content)
             if content:
                 return ChatResponse(
@@ -239,8 +267,8 @@ def _call_ollama_api(request: ChatRequest, context_prompt: str) -> Optional[Chat
                     engine="ollama_qwen3",
                     model_name=f"Ollama {model}",
                 )
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("Ollama API call error: %s", e)
     return None
 
 def _call_gemini_api(api_key: str, request: ChatRequest, context_prompt: str) -> Optional[ChatResponse]:
