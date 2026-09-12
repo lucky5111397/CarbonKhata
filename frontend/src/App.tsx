@@ -75,6 +75,7 @@ export function App() {
   }
 
   const handleSaveAudit = (updated: AuditInput) => {
+    setCurrentPresetKey('custom')
     setAuditInput(updated)
   }
 
@@ -123,6 +124,8 @@ export function App() {
       <div className="relative z-10 flex flex-col min-h-screen">
         <Navbar
           currentPreset={currentPresetKey}
+          facilityName={auditInput.facility_name}
+          facilityLocation={auditInput.location}
           onSelectPreset={handleSelectPreset}
           onOpenReport={() => setIsReportOpen(true)}
           onOpenWizard={() => setIsWizardOpen(true)}

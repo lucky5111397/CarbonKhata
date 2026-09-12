@@ -1,12 +1,17 @@
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from typing import Dict, Any
-from ..models.schemas import AuditInput, AuditResult, ParsedBillResponse, TariffSchedule
+from ..models.schemas import AuditInput, AuditResult, ParsedBillResponse, TariffSchedule, QuickEstimateRequest
 from ..models.data_presets import PRESET_AUDITS
 from ..services.emission_engine import run_audit
 from ..services.bill_extractor import parse_utility_document
 from ..services.tariff_service import get_tariff_schedule
+from ..services.quick_estimator import estimate_plant_stages
 
 router = APIRouter(prefix="/audit", tags=["Audit & Hotspots"])
+
+@router.post("/quick-estimate", response_model=AuditInput)
+def quick_estimate(request: QuickEstimateRequest) -> AuditInput:
+    return estimate_plant_stages(request)
 
 @router.post("/calculate", response_model=AuditResult)
 def calculate_audit(audit_input: AuditInput) -> AuditResult:

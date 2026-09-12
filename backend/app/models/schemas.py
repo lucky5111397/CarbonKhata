@@ -153,3 +153,16 @@ class TariffSchedule(BaseModel):
     solar_net_metering_settlement_inr_per_kwh: float = 2.25
     notes: List[str] = Field(default_factory=list)
 
+class QuickEstimateRequest(BaseModel):
+    facility_name: str = "Gujarat Industrial Facility"
+    industry_type: str = "textile"
+    location: str = "Gujarat, India"
+    monthly_electricity_bill_inr: Optional[float] = None
+    monthly_electricity_kwh: Optional[float] = None
+    fuel_type: str = "none"
+    monthly_fuel_spend_inr: Optional[float] = None
+    monthly_fuel_amount: Optional[float] = None
+    fuel_unit: Optional[str] = None
+    monthly_production_output_kg: float = 50000.0
+    shift_hours_per_day: float = 16.0
+

@@ -12,6 +12,7 @@ import {
   Flame,
   GitFork,
   LayoutDashboard,
+  Plus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,6 +25,8 @@ import {
 
 interface NavbarProps {
   currentPreset: string
+  facilityName?: string
+  facilityLocation?: string
   onSelectPreset: (key: string) => void
   onOpenReport: () => void
   onOpenWizard: () => void
@@ -43,6 +46,8 @@ const PRESET_OPTIONS = [
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentPreset,
+  facilityName,
+  facilityLocation,
   onSelectPreset,
   onOpenReport,
   onOpenWizard,
@@ -65,11 +70,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   }
 
   const currentOption =
-    PRESET_OPTIONS.find((p) => p.key === currentPreset) || {
-      key: 'custom',
-      label: 'Custom Factory Audit',
-      region: 'Imported CSV',
-    }
+    currentPreset === 'custom'
+      ? {
+          key: 'custom',
+          label: facilityName || 'Custom Factory',
+          region: facilityLocation || 'Active Telemetry',
+        }
+      : PRESET_OPTIONS.find((p) => p.key === currentPreset) || {
+          key: 'custom',
+          label: facilityName || 'Custom Factory',
+          region: facilityLocation || 'Active Telemetry',
+        }
 
   return (
     <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-md sticky top-0 z-40 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
@@ -211,6 +222,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                       )}
                     </button>
                   ))}
+
+                  <div className="pt-1.5 mt-1 border-t border-slate-100">
+                    <button
+                      onClick={() => {
+                        setIsPresetDropdownOpen(false)
+                        onOpenWizard()
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                        <Plus className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0 text-left">
+                        <div className="text-slate-900 font-bold">Add / Onboard Factory</div>
+                        <div className="text-[10px] text-emerald-600 font-normal">Quick 3-step setup or bill OCR</div>
+                      </div>
+                    </button>
+                  </div>
                 </div>
               </>
             )}
@@ -218,6 +247,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Actions & Report Trigger */}
           <div className="hidden sm:flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={onOpenWizard}
+              className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs gap-1.5 shadow-xs"
+              title="Onboard a new company or update machinery parameters"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Setup Factory
+            </Button>
+
             <input
               type="file"
               ref={fileInputRef}
@@ -356,6 +395,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
                     <Button
+                      className="w-full justify-start gap-2 h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs"
+                      onClick={() => {
+                        onOpenWizard()
+                        setIsMobileSheetOpen(false)
+                      }}
+                    >
+                      <Plus className="w-4 h-4" />
+                      Setup / Onboard Factory
+                    </Button>
+                    <Button
                       variant="outline"
                       className="w-full justify-start gap-2 h-10"
                       onClick={() => {
@@ -386,17 +435,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <Download className="w-4 h-4 text-slate-500" />
                       Export BRSR GHG Inventory (CSV)
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      className="w-full justify-start gap-2 h-10"
-                      onClick={() => {
-                        onOpenWizard()
-                        setIsMobileSheetOpen(false)
-                      }}
-                    >
-                      <Sliders className="w-4 h-4 text-slate-500" />
-                      Stage Configuration Wizard
                     </Button>
                   </div>
                 </div>

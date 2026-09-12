@@ -146,3 +146,17 @@ export interface TariffSchedule {
   solar_net_metering_settlement_inr_per_kwh: number;
   notes: string[];
 }
+
+export interface QuickEstimateRequest {
+  facility_name: string;
+  industry_type: string;
+  location?: string;
+  monthly_electricity_bill_inr?: number | null;
+  monthly_electricity_kwh?: number | null;
+  fuel_type?: string;
+  monthly_fuel_spend_inr?: number | null;
+  monthly_fuel_amount?: number | null;
+  fuel_unit?: string | null;
+  monthly_production_output_kg?: number;
+  shift_hours_per_day?: number;
+}

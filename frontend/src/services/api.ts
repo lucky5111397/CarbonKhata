@@ -7,6 +7,7 @@ import type {
   StageEmissionBreakdown,
   ParsedBillResponse,
   TariffSchedule,
+  QuickEstimateRequest,
 } from '../types/audit';
 import type { ChatRequest, ChatResponse } from '../types/chat';
 
@@ -415,6 +416,100 @@ export async function getTariffSchedule(category: string = 'HTP-I'): Promise<Tar
       notes: [
         'Applicable across DGVCL, Torrent Power, PGVCL, UGVCL, MGVCL industrial high-tension connections.',
         'Effective rate includes base energy, FSA, and 15% state electricity duty.'
+      ],
+    };
+  }
+}
+
+export async function generateQuickEstimate(params: QuickEstimateRequest): Promise<AuditInput> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/audit/quick-estimate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) throw new Error('Failed to generate quick estimate from server');
+    return await res.json();
+  } catch (err) {
+    console.warn('Backend quick-estimate unavailable, running calibrated client fallback:', err);
+    const kwh = params.monthly_electricity_kwh && params.monthly_electricity_kwh > 0
+      ? params.monthly_electricity_kwh
+      : params.monthly_electricity_bill_inr
+        ? Math.round(params.monthly_electricity_bill_inr / 8.42)
+        : 38500;
+    
+    const fType = (params.fuel_type || 'none').toLowerCase();
+    const prices: Record<string, number> = { coal: 7.5, natural_gas: 52, diesel: 92, biomass: 6 };
+    const fAmount = fType === 'none' ? 0 : (
+      params.monthly_fuel_amount && params.monthly_fuel_amount > 0
+        ? params.monthly_fuel_amount
+        : params.monthly_fuel_spend_inr
+          ? Math.round(params.monthly_fuel_spend_inr / (prices[fType] || 7.5))
+          : (fType === 'coal' ? 18000 : 2500)
+    );
+    const fUnit = fType === 'natural_gas' ? 'm3' : fType === 'diesel' ? 'L' : 'kg';
+    const prodKg = params.monthly_production_output_kg || 50000;
+    const hours = Math.round((params.shift_hours_per_day || 16) * 26);
+
+    return {
+      facility_name: params.facility_name || 'Gujarat Industrial Facility',
+      industry_type: params.industry_type || 'textile',
+      location: params.location || 'Gujarat, India',
+      reporting_period: 'Monthly Baseline',
+      grid_region: 'INDIA_WEST',
+      stages: [
+        {
+          id: 'stg-quick-01',
+          name: 'Boiler & Primary Utilities',
+          category: 'thermal',
+          fuel_type: fType,
+          fuel_consumption_amount: fAmount,
+          fuel_unit: fUnit,
+          electricity_kwh: Math.round(kwh * 0.2),
+          raw_materials: [{ name: 'Water Feedstock', amount_kg: Math.round(prodKg * 1.5), cost_per_kg_inr: 0.08 }],
+          waste_streams: [{ name: 'Stack Flue Exhaust', amount_kg: Math.round(prodKg * 0.1), waste_type: 'thermal_loss', treatment_method: 'vented' }],
+          operating_hours_per_month: hours,
+          monthly_production_output_kg: prodKg,
+        },
+        {
+          id: 'stg-quick-02',
+          name: 'Main Processing & Drive Machinery',
+          category: params.industry_type === 'chemical' ? 'chemical' : params.industry_type === 'foundry' ? 'thermal' : 'mechanical',
+          fuel_type: 'none',
+          fuel_consumption_amount: 0,
+          fuel_unit: 'kg',
+          electricity_kwh: Math.round(kwh * 0.5),
+          raw_materials: [{ name: 'Primary Raw Materials', amount_kg: Math.round(prodKg * 1.1), cost_per_kg_inr: 120 }],
+          waste_streams: [{ name: 'Process Effluent Stream', amount_kg: Math.round(prodKg * 0.2), waste_type: 'chemical_effluent', treatment_method: 'discharged' }],
+          operating_hours_per_month: hours,
+          monthly_production_output_kg: prodKg,
+        },
+        {
+          id: 'stg-quick-03',
+          name: 'Finishing & Product Conditioning',
+          category: 'thermal',
+          fuel_type: 'none',
+          fuel_consumption_amount: 0,
+          fuel_unit: 'kg',
+          electricity_kwh: Math.round(kwh * 0.2),
+          raw_materials: [{ name: 'Finishing Chemicals', amount_kg: Math.round(prodKg * 0.03), cost_per_kg_inr: 80 }],
+          waste_streams: [{ name: 'Vent Heat & Offcuts', amount_kg: Math.round(prodKg * 0.04), waste_type: 'scrap', treatment_method: 'recycled' }],
+          operating_hours_per_month: hours,
+          monthly_production_output_kg: prodKg,
+        },
+        {
+          id: 'stg-quick-04',
+          name: 'Effluent & Environmental Auxiliaries',
+          category: 'effluent',
+          fuel_type: 'none',
+          fuel_consumption_amount: 0,
+          fuel_unit: 'kg',
+          electricity_kwh: Math.round(kwh * 0.1),
+          raw_materials: [{ name: 'Treatment Neutralizers', amount_kg: Math.round(prodKg * 0.02), cost_per_kg_inr: 15 }],
+          waste_streams: [{ name: 'ETP Settled Sludge', amount_kg: Math.round(prodKg * 0.05), waste_type: 'sludge', treatment_method: 'landfill' }],
+          operating_hours_per_month: hours,
+          monthly_production_output_kg: prodKg,
+        },
       ],
     };
   }
