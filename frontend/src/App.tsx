@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { PRESET_AUDITS } from './data/presetAudits'
 import type { AuditInput, AuditResult, CircularIntervention } from './types/audit'
 import { calculateAudit, generateRecommendations } from './services/api'
-import { parseAuditCSV, exportAuditCSV, exportOperationalCSV } from './services/csvParser'
+import { exportAuditCSV, exportOperationalCSV } from './services/csvParser'
 import { Navbar } from './components/Navbar'
 import { BottomNav } from './components/BottomNav'
 import { PWAInstallPrompt } from './components/PWAInstallPrompt'
@@ -79,25 +79,6 @@ export function App() {
     setAuditInput(updated)
   }
 
-  const handleUploadCSV = (file: File) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const text = e.target?.result as string
-        const parsed = parseAuditCSV(
-          text,
-          file.name.replace('.csv', ''),
-          'uploaded_custom'
-        )
-        setCurrentPresetKey('custom')
-        setAuditInput(parsed)
-      } catch (err: any) {
-        alert(err.message || 'Error reading CSV file')
-      }
-    }
-    reader.readAsText(file)
-  }
-
   const handleExportCSV = () => {
     if (auditResult) {
       exportAuditCSV(auditResult)
@@ -129,7 +110,6 @@ export function App() {
           onSelectPreset={handleSelectPreset}
           onOpenReport={() => setIsReportOpen(true)}
           onOpenWizard={() => setIsWizardOpen(true)}
-          onUploadCSV={handleUploadCSV}
           onExportCSV={handleExportCSV}
           onExportOperationalCSV={handleExportOperationalCSV}
           activeTab={activeTab}

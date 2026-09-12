@@ -1,9 +1,8 @@
-import React, { useRef, useState } from 'react'
+import React, { useState } from 'react'
 import {
   Factory,
   FileText,
   Sliders,
-  Upload,
   Download,
   Menu,
   Check,
@@ -30,7 +29,6 @@ interface NavbarProps {
   onSelectPreset: (key: string) => void
   onOpenReport: () => void
   onOpenWizard: () => void
-  onUploadCSV: (file: File) => void
   onExportCSV: () => void
   onExportOperationalCSV?: () => void
   activeTab: 'overview' | 'pareto' | 'flow' | 'recommendations' | 'simulator'
@@ -51,23 +49,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectPreset,
   onOpenReport,
   onOpenWizard,
-  onUploadCSV,
   onExportCSV,
   onExportOperationalCSV,
   activeTab,
   setActiveTab,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [isPresetDropdownOpen, setIsPresetDropdownOpen] = useState(false)
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false)
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false)
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      onUploadCSV(e.target.files[0])
-      setIsMobileSheetOpen(false)
-    }
-  }
 
   const currentOption =
     currentPreset === 'custom'
@@ -257,24 +246,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               Setup Factory
             </Button>
 
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              accept=".csv"
-              className="hidden"
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => fileInputRef.current?.click()}
-              className="h-8 gap-1.5 text-slate-600"
-              title="Import factory operational CSV"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Import CSV
-            </Button>
-
             <div className="relative">
               <Button
                 variant="outline"
@@ -403,16 +374,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <Plus className="w-4 h-4" />
                       Setup / Onboard Factory
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full justify-start gap-2 h-10"
-                      onClick={() => {
-                        fileInputRef.current?.click()
-                      }}
-                    >
-                      <Upload className="w-4 h-4 text-slate-500" />
-                      Import Custom Audit CSV
                     </Button>
                     <Button
                       variant="outline"

@@ -1,13 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react'
 import type { AuditInput, ProcessStage, ParsedBillResponse, QuickEstimateRequest } from '@/types/audit'
-import { parseAuditCSV } from '@/services/csvParser'
 import { parseUtilityBill, generateQuickEstimate } from '@/services/api'
 import {
   Plus,
   Trash2,
   Check,
   Upload,
-  FileSpreadsheet,
   Download,
   Sparkles,
   CheckCircle2,
@@ -148,12 +146,10 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
   const [formData, setFormData] = useState<AuditInput>(
     JSON.parse(JSON.stringify(auditInput))
   )
-  const [csvError, setCsvError] = useState<string | null>(null)
   const [billError, setBillError] = useState<string | null>(null)
   const [isExtractingBill, setIsExtractingBill] = useState(false)
   const [parsedBill, setParsedBill] = useState<ParsedBillResponse | null>(null)
 
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const billInputRef = useRef<HTMLInputElement>(null)
 
   // Load persistent inputs on open or when auditInput changes
@@ -161,7 +157,6 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     if (!isOpen) return
 
     setFormData(JSON.parse(JSON.stringify(auditInput)))
-    setCsvError(null)
     setBillError(null)
     setParsedBill(null)
 
@@ -462,28 +457,6 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     setFormData({ ...formData, stages: updatedStages })
   }
 
-  const handleCSVUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setCsvError(null)
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0]
-      const reader = new FileReader()
-      reader.onload = (event) => {
-        try {
-          const content = event.target?.result as string
-          const parsed = parseAuditCSV(
-            content,
-            file.name.replace('.csv', ''),
-            formData.industry_type
-          )
-          setFormData(parsed)
-        } catch (err: any) {
-          setCsvError(err.message || 'Failed to parse CSV file.')
-        }
-      }
-      reader.readAsText(file)
-    }
-  }
-
   const handleBillUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setBillError(null)
     if (e.target.files && e.target.files[0]) {
@@ -594,7 +567,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
             >
               <Sliders className="w-3.5 h-3.5 text-slate-600 shrink-0" />
               <span className="sm:hidden">Machinery</span>
-              <span className="hidden sm:inline">Machinery & CSV</span>
+              <span className="hidden sm:inline">Machinery Stages</span>
             </button>
           </div>
         </DialogHeader>
@@ -1323,7 +1296,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
         )}
 
         {/* ========================================================================= */}
-        {/* MODE 3: ADVANCED PROCESS MACHINERY & CSV */}
+        {/* MODE 3: ADVANCED PROCESS MACHINERY STAGES */}
         {/* ========================================================================= */}
         {mode === 'advanced' && (
           <form
@@ -1331,57 +1304,6 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4 text-xs bg-slate-50/40">
-              {/* CSV Spreadsheet Upload Banner */}
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
-                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="font-bold text-slate-900 text-xs block truncate">
-                      Upload Custom Plant Spreadsheet (.csv)
-                    </span>
-                    <span className="text-slate-500 text-[11px] block truncate">
-                      Upload multi-stage CSV with custom machine power, fuel splits and waste streams
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => triggerDownload('/samples/sample_industrial_audit_template.csv', 'sample_industrial_audit_template.csv')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium"
-                  >
-                    <Download className="w-3 h-3 text-slate-500" />
-                    Template
-                  </button>
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleCSVUpload}
-                    accept=".csv"
-                    className="hidden"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="gap-1.5 h-8 border-slate-300 text-xs"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-slate-600" />
-                    Upload CSV
-                  </Button>
-                </div>
-              </div>
-
-              {csvError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
-                  {csvError}
-                </div>
-              )}
-
               {/* General Facility Info */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-xs">
                 <div>
