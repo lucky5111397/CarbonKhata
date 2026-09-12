@@ -517,9 +517,9 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[96vw] sm:w-[92vw] md:w-[90vw] max-w-4xl max-h-[90vh] p-0 overflow-hidden border border-slate-200 shadow-2xl flex flex-col rounded-2xl bg-white">
+      <DialogContent className="w-[96vw] sm:w-[92vw] md:w-[90vw] max-w-4xl max-h-[92vh] sm:max-h-[90vh] p-0 overflow-hidden border border-slate-200 shadow-2xl flex flex-col rounded-2xl bg-white">
         {/* Modal Header */}
-        <DialogHeader className="px-4 sm:px-6 py-3.5 pr-12 sm:pr-14 border-b border-slate-100 bg-white shrink-0">
+        <DialogHeader className="px-3.5 sm:px-6 py-3 sm:py-3.5 pr-12 sm:pr-14 border-b border-slate-100 bg-white shrink-0">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
@@ -534,52 +534,55 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                     GERC Calibrated
                   </Badge>
                 </div>
-                <p className="text-xs text-slate-500 truncate">
+                <p className="text-[11px] sm:text-xs text-slate-500 leading-tight">
                   Configure plant baseline telemetry or upload utility invoices
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Mode Selector Navigation */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl mt-3">
+          {/* Mode Selector Navigation - Responsive & Never Truncates */}
+          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl mt-2.5">
             <button
               type="button"
               onClick={() => setMode('quick')}
-              className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 py-1.5 px-1 sm:px-3 rounded-lg text-xs font-semibold transition-all ${
                 mode === 'quick'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Zap className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="truncate">Quick Setup</span>
+              <span className="sm:hidden">Quick</span>
+              <span className="hidden sm:inline">Quick Setup</span>
             </button>
 
             <button
               type="button"
               onClick={() => setMode('bill')}
-              className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 py-1.5 px-1 sm:px-3 rounded-lg text-xs font-semibold transition-all ${
                 mode === 'bill'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Upload className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <span className="truncate">Bill / OCR</span>
+              <span className="sm:hidden">Bill OCR</span>
+              <span className="hidden sm:inline">Bill / OCR</span>
             </button>
 
             <button
               type="button"
               onClick={() => setMode('advanced')}
-              className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 py-1.5 px-1 sm:px-3 rounded-lg text-xs font-semibold transition-all ${
                 mode === 'advanced'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Sliders className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-              <span className="truncate">Machinery & CSV</span>
+              <span className="sm:hidden">Machinery</span>
+              <span className="hidden sm:inline">Machinery & CSV</span>
             </button>
           </div>
         </DialogHeader>
@@ -592,7 +595,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
             onSubmit={handleQuickSubmit}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4 text-xs bg-white">
+            <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4 text-xs bg-white">
               {/* Section 1: Facility Profile & Sector */}
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -640,7 +643,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                   </div>
                 </div>
 
-                {/* Sector Selector Chips */}
+                {/* Sector Selector Chips - 1-col on mobile for 100% legibility, 5-col on desktop */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
@@ -656,7 +659,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                     {SECTORS.map((sec) => {
                       const Icon = sec.icon
                       const isSelected = quickSector === sec.key
@@ -665,28 +668,31 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           key={sec.key}
                           type="button"
                           onClick={() => handleSectorSelect(sec.key)}
-                          className={`p-2.5 rounded-xl border text-left transition-all relative flex flex-col justify-between ${
+                          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all relative flex flex-row sm:flex-col items-center sm:items-start justify-between sm:justify-between gap-3 sm:gap-2 ${
                             isSelected
                               ? 'bg-emerald-50/70 border-emerald-500 ring-1 ring-emerald-500 text-slate-900 shadow-xs'
                               : 'bg-slate-50/70 border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-100/70'
                           }`}
                         >
-                          <div className="flex items-center justify-between mb-2">
-                            <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                          <div className="flex items-center gap-3 sm:w-full sm:justify-between min-w-0">
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                               isSelected ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-600'
                             }`}>
-                              <Icon className="w-3.5 h-3.5" />
+                              <Icon className="w-4 h-4" />
                             </div>
-                            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
+                            <div className="min-w-0 sm:hidden">
+                              <div className="font-bold text-xs text-slate-900 leading-tight">{sec.name}</div>
+                              <div className="text-[11px] text-slate-500 mt-0.5">{sec.stagesText}</div>
+                            </div>
+                            {isSelected && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 hidden sm:block" />}
                           </div>
-                          <div>
-                            <div className="font-bold text-xs text-slate-900 leading-tight">
-                              {sec.name}
-                            </div>
-                            <div className="text-[10px] text-slate-500 line-clamp-1 mt-0.5 font-normal">
-                              {sec.stagesText}
-                            </div>
+
+                          <div className="hidden sm:block">
+                            <div className="font-bold text-xs text-slate-900 leading-tight">{sec.name}</div>
+                            <div className="text-[10px] text-slate-500 line-clamp-1 mt-0.5 font-normal">{sec.stagesText}</div>
                           </div>
+
+                          {isSelected && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 sm:hidden" />}
                         </button>
                       )
                     })}
@@ -751,7 +757,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       />
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-500">
                       <span>
                         {powerInputType === 'inr' ? (
                           <>
@@ -763,7 +769,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           </>
                         )}
                       </span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 self-end sm:self-auto">
                         {[100000, 250000, 500000, 1000000].map((amt) => (
                           <button
                             key={amt}
@@ -827,8 +833,8 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       )}
                     </div>
 
-                    {/* Fuel Type Chips */}
-                    <div className="grid grid-cols-5 gap-1">
+                    {/* Fuel Type Chips - 3-col on mobile for clean fit, 5-col on desktop */}
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 sm:gap-1">
                       {[
                         { key: 'coal', label: 'Coal' },
                         { key: 'natural_gas', label: 'Gas (PNG)' },
@@ -840,7 +846,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                           key={f.key}
                           type="button"
                           onClick={() => handleFuelTypeChange(f.key)}
-                          className={`py-1 px-1 rounded-lg text-[10px] font-semibold truncate transition-colors text-center border ${
+                          className={`py-1 px-1 rounded-lg text-[10px] sm:text-[11px] font-semibold truncate transition-colors text-center border ${
                             fuelType === f.key
                               ? 'bg-amber-100 border-amber-400 text-amber-900 shadow-2xs'
                               : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
