@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import urllib.request
 import urllib.error
@@ -179,6 +180,69 @@ def _generate_expert_response(user_query: str, request: ChatRequest) -> ChatResp
         suggested_actions=["What is our biggest pollution spot?", "Which upgrades pay back fastest?", "Show government compliance report"]
     )
 
+def _clean_ollama_text(text: str) -> str:
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    cleaned = cleaned.replace("—", "-").strip()
+    return cleaned
+
+def _call_ollama_api(request: ChatRequest, context_prompt: str) -> Optional[ChatResponse]:
+    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    model = os.getenv("OLLAMA_MODEL", "qwen3:8b")
+    
+    system_instruction = (
+        "You are EcoSpot AI, a friendly, pragmatic industrial decarbonization and energy-saving consultant for Indian factory owners and SMEs. "
+        "Explain all engineering and environmental concepts in simple, everyday, plain English so factory managers without a chemical or engineering degree immediately understand. "
+        "Never use dense jargon like 'flue gas enthalpy', 'marginal abatement cost', or 'biogenic net neutrality' without explaining it in simple terms like 'hot smoke escaping up the chimney', 'payback speed', or 'crop-waste pellets'. "
+        "Never use em dashes. Use hyphens, colons, or bullet points instead. "
+        "Reference official Gujarat industrial tariffs (GERC HTP-I effective rate ~Rs 8.42/kWh), Gujarat Industrial Policy 2020 subsidies (up to 35% capital subsidy), and BEE standards where relevant. "
+        "Be direct, concise, and reference the provided facility telemetry accurately.\n\n"
+        f"Current Facility Telemetry:\n{context_prompt}"
+    )
+
+    messages = [{"role": "system", "content": system_instruction}]
+    for msg in request.messages[-6:]:
+        messages.append({
+            "role": "user" if msg.role == "user" else "assistant",
+            "content": msg.content
+        })
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "options": {
+            "temperature": 0.3,
+            "num_predict": 450,
+        }
+    }
+
+    try:
+        url = f"{base_url}/api/chat"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=35) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            content = data.get("message", {}).get("content", "").strip()
+            content = _clean_ollama_text(content)
+            if content:
+                return ChatResponse(
+                    reply=content,
+                    suggested_actions=[
+                        "Simulate this scenario in What-If tab",
+                        "View costed recommendations",
+                        "Export BRSR compliance report"
+                    ],
+                    engine="ollama_qwen3",
+                    model_name=f"Ollama {model}",
+                )
+    except Exception:
+        pass
+    return None
+
 def _call_gemini_api(api_key: str, request: ChatRequest, context_prompt: str) -> Optional[ChatResponse]:
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
@@ -251,10 +315,17 @@ def process_chat(request: ChatRequest) -> ChatResponse:
         
     context_prompt = _build_context_prompt(request.audit_input, request.audit_result)
     
+    # 1. Primary engine: Local Ollama qwen3:8b
+    ollama_res = _call_ollama_api(request, context_prompt)
+    if ollama_res:
+        return ollama_res
+
+    # 2. Secondary engine: Gemini API if key is set
     gemini_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if gemini_key:
         api_res = _call_gemini_api(gemini_key, request, context_prompt)
         if api_res:
             return api_res
             
+    # 3. High-resilience deterministic expert policy fallback
     return _generate_expert_response(last_user_msg, request)

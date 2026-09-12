@@ -26,7 +26,10 @@ export interface ChatResponse {
 
 export interface AIStatusResponse {
   status: string
-  live_gemini: boolean
+  provider?: string
+  live_ollama?: boolean
+  ollama_model?: string
+  live_gemini?: boolean
   chat_model: string
   vision_ocr: string
   pareto_ai: string

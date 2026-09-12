@@ -144,8 +144,8 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
         content: response.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         suggested_actions: response.suggested_actions || [],
-        engine: response.engine || (aiStatus?.live_gemini ? 'gemini_2_5_flash' : 'expert_heuristics'),
-        model_name: response.model_name || (aiStatus?.live_gemini ? 'Gemini 2.5 Flash' : 'Industrial Expert Policy Engine'),
+        engine: response.engine || (aiStatus?.live_ollama ? 'ollama_qwen3' : aiStatus?.live_gemini ? 'gemini_2_5_flash' : 'expert_heuristics'),
+        model_name: response.model_name || (aiStatus?.live_ollama ? 'Ollama qwen3:8b' : aiStatus?.live_gemini ? 'Gemini 2.5 Flash' : 'Industrial Expert Policy Engine'),
       }
 
       setMessages((prev) => [...prev, botMsg])
@@ -328,14 +328,19 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-bold text-sm tracking-tight text-slate-900">EcoSpot AI Adviser</span>
-                  {aiStatus?.live_gemini ? (
-                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-purple-50 text-purple-700 border-purple-200 flex items-center gap-1 font-semibold">
+                  {aiStatus?.live_ollama ? (
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-emerald-50 text-emerald-800 border-emerald-300 flex items-center gap-1 font-semibold shadow-2xs">
+                      <Sparkles className="w-2.5 h-2.5 text-emerald-600" />
+                      {aiStatus.chat_model || 'Ollama qwen3:8b'}
+                    </Badge>
+                  ) : aiStatus?.live_gemini ? (
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-purple-50 text-purple-700 border-purple-200 flex items-center gap-1 font-semibold shadow-2xs">
                       <Sparkles className="w-2.5 h-2.5 text-purple-600" />
                       Gemini 2.5 Live
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1 font-semibold">
-                      <Cpu className="w-2.5 h-2.5 text-emerald-600" />
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-mono bg-slate-50 text-slate-700 border-slate-200 flex items-center gap-1 font-semibold">
+                      <Cpu className="w-2.5 h-2.5 text-slate-500" />
                       Expert System Active
                     </Badge>
                   )}
@@ -404,7 +409,11 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
                       <>
                         <Bot className="w-3 h-3 text-emerald-600" />
                         <span className="font-semibold text-slate-700">EcoSpot AI</span>
-                        {msg.engine === 'gemini_2_5_flash' ? (
+                        {msg.engine === 'ollama_qwen3' || msg.model_name?.toLowerCase().includes('qwen') ? (
+                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1 font-semibold">
+                            <Sparkles className="w-2.5 h-2.5 text-emerald-600" /> qwen3:8b
+                          </span>
+                        ) : msg.engine === 'gemini_2_5_flash' ? (
                           <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-md bg-purple-50 text-purple-700 border border-purple-200 inline-flex items-center gap-1 font-semibold">
                             <Sparkles className="w-2.5 h-2.5 text-purple-600" /> Gemini 2.5
                           </span>
