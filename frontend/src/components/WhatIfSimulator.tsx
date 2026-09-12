@@ -107,29 +107,29 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
       </Card>
 
       {/* Gujarat DISCOM Real Tariff Context Banner */}
-      <div className="p-3.5 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-emerald-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0 shadow-2xs">
             <Zap className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-xs sm:text-sm text-slate-100">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-xs sm:text-sm text-slate-900">
                 Official Gujarat DISCOM Industrial Tariff Benchmark (GERC HTP-I)
               </span>
-              <span className="text-[9px] text-emerald-400 border border-emerald-500/40 bg-emerald-950/60 px-1.5 py-0.5 rounded-md font-mono">
+              <span className="text-[10px] text-emerald-800 border border-emerald-300/80 bg-emerald-50/80 px-2 py-0.5 rounded-md font-mono font-semibold shrink-0">
                 Rs 8.42 / kWh Delivered
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
               Base Power: Rs 5.10 + FSA: Rs 2.85 + 15% State Electricity Duty. Every 1,000 kWh saved reduces your monthly DGVCL/Torrent bill by ~Rs 8,420.
             </p>
           </div>
         </div>
 
-        <div className="text-left sm:text-right shrink-0 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700/60">
-          <span className="text-[10px] text-slate-400 block">Monthly Bill Deduction</span>
-          <span className="font-mono font-bold text-sm text-emerald-400">
+        <div className="text-left sm:text-right shrink-0 bg-emerald-50/70 px-3.5 py-2 rounded-xl border border-emerald-200/80">
+          <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Monthly Bill Deduction</span>
+          <span className="font-mono font-extrabold text-sm sm:text-base text-emerald-700">
             {formatCurrency(totalSavings / 12)} / month
           </span>
         </div>

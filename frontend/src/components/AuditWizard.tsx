@@ -24,6 +24,9 @@ import {
   FlaskConical,
   UtensilsCrossed,
   Cog,
+  ChevronDown,
+  ChevronUp,
+  FileText,
 } from 'lucide-react'
 import {
   Dialog,
@@ -149,8 +152,18 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
   const [billError, setBillError] = useState<string | null>(null)
   const [isExtractingBill, setIsExtractingBill] = useState(false)
   const [parsedBill, setParsedBill] = useState<ParsedBillResponse | null>(null)
-
   const billInputRef = useRef<HTMLInputElement>(null)
+  const companionBillInputRef = useRef<HTMLInputElement>(null)
+
+  // Companion states for Bill / OCR mode (bridges Scope 1 & 2 gap)
+  const [companionFuelType, setCompanionFuelType] = useState<string>('coal')
+  const [companionFuelQty, setCompanionFuelQty] = useState<number>(18500)
+  const [companionFuelInr, setCompanionFuelInr] = useState<number>(138750)
+  const [companionPowerKwh, setCompanionPowerKwh] = useState<number>(27600)
+  const [companionPowerInr, setCompanionPowerInr] = useState<number>(232392)
+  const [companionSector, setCompanionSector] = useState<string>('textile')
+  const [companionOutputTonnes, setCompanionOutputTonnes] = useState<number>(50)
+  const [showRawSnippet, setShowRawSnippet] = useState<boolean>(false)
 
   // Load persistent inputs on open or when auditInput changes
   useEffect(() => {
@@ -465,6 +478,16 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
       try {
         const result = await parseUtilityBill(file)
         setParsedBill(result)
+        if (result.fuel_type && result.fuel_type !== 'none' && result.fuel_amount > 0) {
+          setCompanionFuelType(result.fuel_type)
+          setCompanionFuelQty(result.fuel_amount)
+          const price = FUEL_RATES[result.fuel_type]?.price || 7.5
+          setCompanionFuelInr(Math.round(result.fuel_amount * price))
+        }
+        if (result.active_energy_kwh > 0) {
+          setCompanionPowerKwh(result.active_energy_kwh)
+          setCompanionPowerInr(Math.round(result.total_bill_amount_inr || result.active_energy_kwh * GERC_KWH_RATE))
+        }
       } catch (err: any) {
         setBillError(err.message || 'Failed to extract utility bill data.')
       } finally {
@@ -473,16 +496,109 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
     }
   }
 
-  const handleApplyExtractedBill = () => {
-    if (!parsedBill) return
-    const updated: AuditInput = {
-      ...formData,
-      facility_name: parsedBill.consumer_name,
-      stages: parsedBill.suggested_stages,
+  const handleCompanionBillUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setBillError(null)
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0]
+      setIsExtractingBill(true)
+      try {
+        const result = await parseUtilityBill(file)
+        if (result.fuel_type && result.fuel_type !== 'none' && result.fuel_amount > 0) {
+          setCompanionFuelType(result.fuel_type)
+          setCompanionFuelQty(result.fuel_amount)
+          const price = FUEL_RATES[result.fuel_type]?.price || 7.5
+          setCompanionFuelInr(Math.round(result.fuel_amount * price))
+        }
+        if (result.active_energy_kwh > 0) {
+          setCompanionPowerKwh(result.active_energy_kwh)
+          setCompanionPowerInr(Math.round(result.total_bill_amount_inr || result.active_energy_kwh * GERC_KWH_RATE))
+        }
+      } catch (err: any) {
+        setBillError(err.message || 'Failed to extract companion document.')
+      } finally {
+        setIsExtractingBill(false)
+      }
     }
-    setFormData(updated)
-    onSaveAudit(updated)
-    onClose()
+  }
+
+  const handleCompanionFuelTypeChange = (newType: string) => {
+    setCompanionFuelType(newType)
+    const price = FUEL_RATES[newType]?.price || 0
+    if (newType === 'none') {
+      setCompanionFuelInr(0)
+      setCompanionFuelQty(0)
+    } else {
+      const defaultQty = newType === 'coal' ? 18500 : newType === 'natural_gas' ? 3500 : 2500
+      setCompanionFuelQty(defaultQty)
+      setCompanionFuelInr(Math.round(defaultQty * price))
+    }
+  }
+
+  const handleCompanionFuelQtyChange = (qty: number) => {
+    const safeQty = Math.max(0, isNaN(qty) ? 0 : qty)
+    setCompanionFuelQty(safeQty)
+    const price = FUEL_RATES[companionFuelType]?.price || 7.5
+    setCompanionFuelInr(Math.round(safeQty * price))
+  }
+
+  const handleCompanionFuelInrChange = (inr: number) => {
+    const safeInr = Math.max(0, isNaN(inr) ? 0 : inr)
+    setCompanionFuelInr(safeInr)
+    const price = FUEL_RATES[companionFuelType]?.price || 7.5
+    setCompanionFuelQty(price > 0 ? Math.round(safeInr / price) : 0)
+  }
+
+  const handleCompanionPowerKwhChange = (kwh: number) => {
+    const safeKwh = Math.max(0, isNaN(kwh) ? 0 : kwh)
+    setCompanionPowerKwh(safeKwh)
+    setCompanionPowerInr(Math.round(safeKwh * GERC_KWH_RATE))
+  }
+
+  const handleCompanionPowerInrChange = (inr: number) => {
+    const safeInr = Math.max(0, isNaN(inr) ? 0 : inr)
+    setCompanionPowerInr(safeInr)
+    setCompanionPowerKwh(Math.round(safeInr / GERC_KWH_RATE))
+  }
+
+  const handleApplyExtractedBill = async () => {
+    if (!parsedBill) return
+    setIsGeneratingQuick(true)
+    try {
+      const resolvedKwh = parsedBill.active_energy_kwh > 0 ? parsedBill.active_energy_kwh : companionPowerKwh
+      const resolvedPowerInr = (parsedBill.total_bill_amount_inr > 0 && parsedBill.active_energy_kwh > 0)
+        ? parsedBill.total_bill_amount_inr
+        : companionPowerInr
+
+      const req: QuickEstimateRequest = {
+        facility_name: (parsedBill.consumer_name && parsedBill.consumer_name !== 'Industrial Consumer')
+          ? parsedBill.consumer_name
+          : quickFacilityName,
+        industry_type: companionSector,
+        location: quickLocation,
+        monthly_electricity_kwh: resolvedKwh,
+        monthly_electricity_bill_inr: resolvedPowerInr,
+        fuel_type: companionFuelType,
+        monthly_fuel_amount: companionFuelType === 'none' ? 0 : companionFuelQty,
+        monthly_fuel_spend_inr: companionFuelType === 'none' ? 0 : companionFuelInr,
+        fuel_unit: FUEL_RATES[companionFuelType]?.unit || 'kg',
+        monthly_production_output_kg: companionOutputTonnes * 1000,
+        shift_hours_per_day: shiftHours,
+      }
+      const estimated = await generateQuickEstimate(req)
+      onSaveAudit(estimated)
+      onClose()
+    } catch {
+      const updated: AuditInput = {
+        ...formData,
+        facility_name: parsedBill.consumer_name,
+        stages: parsedBill.suggested_stages,
+      }
+      setFormData(updated)
+      onSaveAudit(updated)
+      onClose()
+    } finally {
+      setIsGeneratingQuick(false)
+    }
   }
 
   const triggerDownload = (url: string, filename: string) => {
@@ -1205,26 +1321,52 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
 
                 {/* Extracted Bill Review Card */}
                 {parsedBill && (
-                  <div className="p-4 rounded-xl bg-emerald-50/40 border border-emerald-300 shadow-sm space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-2.5">
-                      <div className="flex items-center gap-2">
+                  <div className="p-4 rounded-xl bg-white border border-emerald-200 shadow-xs space-y-4">
+                    {/* Header: Issuer, Category, Engine & Confidence */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                      <div className="flex flex-wrap items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                         <span className="font-bold text-slate-900 text-xs">
                           Extracted Telemetry: {parsedBill.issuer}
                         </span>
-                        <Badge variant="outline" className="text-[9px] bg-white text-slate-600">
+                        <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-700 border-slate-200">
                           {parsedBill.tariff_category}
                         </Badge>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        {parsedBill.extraction_source === 'gemini_multimodal' ? (
-                          <Badge variant="outline" className="text-[9px] bg-purple-50 text-purple-700 border-purple-200 font-mono gap-1">
-                            <Sparkles className="w-2.5 h-2.5 text-purple-600" />
-                            Gemini 2.5 Vision OCR
+                        {/* Scope pill */}
+                        {parsedBill.is_fuel_missing ? (
+                          <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">
+                            Scope 2 Grid Electricity
+                          </Badge>
+                        ) : parsedBill.is_power_missing ? (
+                          <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-800 border-amber-200">
+                            Scope 1 Thermal Fuel
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-[9px] bg-blue-50 text-blue-700 border-blue-200 font-mono">
-                            Heuristic OCR Parser
+                          <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-200">
+                            Scope 1 & 2 Combined
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {parsedBill.extraction_source === 'ollama_qwen3_8b' ? (
+                          <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-300 font-mono gap-1">
+                            <Sparkles className="w-2.5 h-2.5 text-emerald-600" />
+                            Ollama qwen3:8b AI Parsing
+                          </Badge>
+                        ) : parsedBill.extraction_source === 'pypdf_stream' ? (
+                          <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-800 border-blue-300 font-mono gap-1">
+                            <FileText className="w-2.5 h-2.5 text-blue-600" />
+                            pypdf Digital Extraction
+                          </Badge>
+                        ) : parsedBill.extraction_source === 'gemini_multimodal' ? (
+                          <Badge variant="outline" className="text-[10px] bg-purple-50 text-purple-700 border-purple-200 font-mono gap-1">
+                            <Sparkles className="w-2.5 h-2.5 text-purple-600" />
+                            Gemini Vision OCR
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-700 border-slate-200 font-mono">
+                            DISCOM Heuristic Parser
                           </Badge>
                         )}
                         <span className="text-[11px] font-mono text-emerald-700 font-semibold">
@@ -1233,54 +1375,279 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
-                      <div className="p-2 rounded-lg bg-white border border-slate-200">
-                        <span className="text-slate-400 block text-[10px]">Consumer</span>
-                        <span className="font-bold text-slate-900 truncate block">
+                    {/* Extracted Metrics Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                        <span className="text-slate-500 block text-[10px] font-medium">Consumer / Account</span>
+                        <span className="font-bold text-slate-900 truncate block mt-0.5">
                           {parsedBill.consumer_name}
                         </span>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-slate-200">
-                        <span className="text-slate-400 block text-[10px]">Active Energy</span>
-                        <span className="font-bold text-emerald-700 block font-mono">
-                          {parsedBill.active_energy_kwh.toLocaleString()} kWh
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                        <span className="text-slate-500 block text-[10px] font-medium">Active Energy</span>
+                        <span className="font-bold text-emerald-700 block font-mono mt-0.5">
+                          {parsedBill.active_energy_kwh > 0 ? `${parsedBill.active_energy_kwh.toLocaleString()} kWh` : 'Not in Document'}
                         </span>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-slate-200">
-                        <span className="text-slate-400 block text-[10px]">Maximum Demand</span>
-                        <span className="font-bold text-slate-900 block font-mono">
-                          {parsedBill.maximum_demand_kva} kVA (PF: {parsedBill.power_factor})
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                        <span className="text-slate-500 block text-[10px] font-medium">Billing Demand & PF</span>
+                        <span className="font-bold text-slate-900 block font-mono mt-0.5">
+                          {parsedBill.maximum_demand_kva > 0 ? `${parsedBill.maximum_demand_kva} kVA (PF: ${parsedBill.power_factor})` : 'Not in Document'}
                         </span>
                       </div>
-                      <div className="p-2 rounded-lg bg-white border border-slate-200">
-                        <span className="text-slate-400 block text-[10px]">Effective Tariff</span>
-                        <span className="font-bold text-slate-900 block font-mono">
-                          INR {parsedBill.effective_rate_per_kwh.toFixed(2)} / kWh
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                        <span className="text-slate-500 block text-[10px] font-medium">Effective Tariff</span>
+                        <span className="font-bold text-slate-900 block font-mono mt-0.5">
+                          {parsedBill.effective_rate_per_kwh > 0 ? `INR ${parsedBill.effective_rate_per_kwh.toFixed(2)} / kWh` : 'Standard GERC'}
                         </span>
                       </div>
                     </div>
 
+                    {/* Detected Fuel Delivery (if present in challan) */}
                     {parsedBill.fuel_amount > 0 && (
-                      <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-900">
-                        <Flame className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span>
-                          Detected On-Site Fuel Delivery: <b>{parsedBill.fuel_amount.toLocaleString()} {parsedBill.fuel_unit}</b> of {(parsedBill.fuel_type || 'fuel').toUpperCase()}
-                        </span>
+                      <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                        <Flame className="w-4 h-4 text-amber-600 shrink-0" />
+                        <div>
+                          <span className="font-semibold">Detected On-Site Fuel Delivery:</span>{' '}
+                          <span className="font-bold font-mono">{parsedBill.fuel_amount.toLocaleString()} {parsedBill.fuel_unit}</span> of {(parsedBill.fuel_type || 'fuel').toUpperCase()}
+                        </div>
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between pt-1">
+                    {/* Collapsible Verifiable Raw Extracted Text */}
+                    {parsedBill.raw_text_snippet && (
+                      <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50">
+                        <button
+                          type="button"
+                          onClick={() => setShowRawSnippet(!showRawSnippet)}
+                          className="w-full flex items-center justify-between p-2.5 text-left text-slate-700 hover:bg-slate-100 transition-colors text-[11px] font-semibold"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>View Verifiable Raw Document Text ({parsedBill.raw_text_snippet.length} chars)</span>
+                          </span>
+                          <span className="flex items-center gap-1 text-[10px] text-slate-500 font-normal">
+                            {showRawSnippet ? 'Hide' : 'Inspect Verbatim Text'}
+                            {showRawSnippet ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </span>
+                        </button>
+                        {showRawSnippet && (
+                          <div className="p-3 border-t border-slate-200 bg-slate-100/70 space-y-1.5">
+                            <pre className="p-2.5 bg-white text-slate-800 font-mono text-[10px] rounded max-h-44 overflow-y-auto whitespace-pre-wrap leading-relaxed border border-slate-300 selection:bg-emerald-100 selection:text-emerald-900">
+                              {parsedBill.raw_text_snippet}
+                            </pre>
+                            <p className="text-[10px] text-slate-500 italic">
+                              Extracted verbatim via digital stream parser and structured by local Ollama qwen3:8b.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Scope 1 / Scope 2 Bridging Form ("Complete the Plant Picture") */}
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                        <div className="space-y-0.5">
+                          <h4 className="font-bold text-xs text-amber-950">
+                            Industrial Boundary: Complete the Plant Picture
+                          </h4>
+                          <p className="text-[11px] text-amber-800 leading-relaxed">
+                            {parsedBill.is_fuel_missing
+                              ? 'An electricity bill accounts strictly for Scope 2 grid power. To compute total plant emissions (kg CO2e/kg product) and calibrate boiler optimization, please confirm your boiler fuel and monthly output.'
+                              : parsedBill.is_power_missing
+                              ? 'This fuel challan accounts for Scope 1 thermal fuel. To compute complete baseline emissions and electrical savings, please confirm your monthly grid power.'
+                              : 'Review and confirm your facility sector and monthly production output to complete the calibrated model.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Hidden companion file input */}
+                      <input
+                        type="file"
+                        ref={companionBillInputRef}
+                        onChange={handleCompanionBillUpload}
+                        accept=".pdf,.png,.jpg,.jpeg,.txt,.csv"
+                        className="hidden"
+                      />
+
+                      {/* Scope 1 Fuel Inputs (if electricity bill uploaded) */}
+                      {parsedBill.is_fuel_missing && (
+                        <div className="space-y-2.5 pt-2 border-t border-amber-200/80">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                              <Flame className="w-3.5 h-3.5 text-amber-600" />
+                              Boiler Thermal Fuel (Scope 1)
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isExtractingBill}
+                              onClick={() => companionBillInputRef.current?.click()}
+                              className="h-7 text-[11px] bg-white border-amber-300 hover:bg-amber-100/60 text-amber-900 gap-1.5 font-semibold shadow-2xs"
+                            >
+                              <Upload className="w-3 h-3" />
+                              Pair Fuel Delivery Challan
+                            </Button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                Primary Fuel Type
+                              </label>
+                              <select
+                                value={companionFuelType}
+                                onChange={(e) => handleCompanionFuelTypeChange(e.target.value)}
+                                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold focus:border-emerald-600 focus:outline-none"
+                              >
+                                {Object.entries(FUEL_RATES).map(([key, info]) => (
+                                  <option key={key} value={key}>
+                                    {info.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {companionFuelType !== 'none' && (
+                              <>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                    Monthly Quantity ({FUEL_RATES[companionFuelType]?.unit || 'kg'})
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={companionFuelQty}
+                                    onChange={(e) => handleCompanionFuelQtyChange(Number(e.target.value))}
+                                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold font-mono focus:border-emerald-600 focus:outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                    Estimated Fuel Spend (INR / month)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={companionFuelInr}
+                                    onChange={(e) => handleCompanionFuelInrChange(Number(e.target.value))}
+                                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold font-mono focus:border-emerald-600 focus:outline-none"
+                                  />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Scope 2 Grid Power Inputs (if fuel challan uploaded) */}
+                      {parsedBill.is_power_missing && (
+                        <div className="space-y-2.5 pt-2 border-t border-amber-200/80">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                              <Zap className="w-3.5 h-3.5 text-emerald-600" />
+                              Grid Electricity (Scope 2)
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isExtractingBill}
+                              onClick={() => companionBillInputRef.current?.click()}
+                              className="h-7 text-[11px] bg-white border-amber-300 hover:bg-amber-100/60 text-amber-900 gap-1.5 font-semibold shadow-2xs"
+                            >
+                              <Upload className="w-3 h-3" />
+                              Pair DGVCL Electricity Bill
+                            </Button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                Active Energy (kWh / month)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={companionPowerKwh}
+                                onChange={(e) => handleCompanionPowerKwhChange(Number(e.target.value))}
+                                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold font-mono focus:border-emerald-600 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                Electricity Bill (INR / month)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={companionPowerInr}
+                                onChange={(e) => handleCompanionPowerInrChange(Number(e.target.value))}
+                                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold font-mono focus:border-emerald-600 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Sector & Production Output Parameters */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-amber-200/80">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            Plant Sector (Machinery Template)
+                          </label>
+                          <select
+                            value={companionSector}
+                            onChange={(e) => setCompanionSector(e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold focus:border-emerald-600 focus:outline-none"
+                          >
+                            {SECTORS.map((s) => (
+                              <option key={s.key} value={s.key}>
+                                {s.name} ({s.stagesText})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            Finished Product Output (Tonnes / month)
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={companionOutputTonnes}
+                            onChange={(e) => setCompanionOutputTonnes(Math.max(1, Number(e.target.value)))}
+                            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold font-mono focus:border-emerald-600 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Synthesize & Apply Action */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
                       <p className="text-[11px] text-slate-500">
-                        Ready to populate <b>{parsedBill.suggested_stages.length} continuous stages</b> into your facility model.
+                        Synthesizes extracted telemetry with confirmed boiler fuel into continuous plant stages.
                       </p>
                       <Button
                         type="button"
                         size="sm"
+                        disabled={isGeneratingQuick}
                         onClick={handleApplyExtractedBill}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 gap-1.5 shadow-xs"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-4 gap-1.5 shadow-xs shrink-0"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        Apply Extracted Bill to Factory Audit
+                        {isGeneratingQuick ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Calibrating Factory Twin...
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            Synthesize Factory Digital Twin & Baseline Audit
+                          </>
+                        )}
                       </Button>
                     </div>
                   </div>

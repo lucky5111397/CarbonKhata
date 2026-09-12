@@ -133,6 +133,11 @@ export interface ParsedBillResponse {
   confidence_score: number;
   notes: string[];
   suggested_stages: ProcessStage[];
+  raw_text_snippet?: string;
+  missing_data_warnings?: string[];
+  is_fuel_missing?: boolean;
+  is_power_missing?: boolean;
+  is_production_missing?: boolean;
 }
 
 export interface TariffSchedule {

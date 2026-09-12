@@ -143,6 +143,11 @@ class ParsedBillResponse(BaseModel):
     confidence_score: float = 0.95
     notes: List[str] = Field(default_factory=list)
     suggested_stages: List[ProcessStage] = Field(default_factory=list)
+    raw_text_snippet: Optional[str] = None
+    missing_data_warnings: List[str] = Field(default_factory=list)
+    is_fuel_missing: bool = False
+    is_power_missing: bool = False
+    is_production_missing: bool = True
 
 class TariffSchedule(BaseModel):
     regulatory_body: str = "GERC (Gujarat Electricity Regulatory Commission)"
