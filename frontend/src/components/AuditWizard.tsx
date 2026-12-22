@@ -113,7 +113,7 @@ const FUEL_RATES: Record<string, { price: number; unit: string; label: string }>
 }
 
 const GERC_KWH_RATE = 8.42
-const STORAGE_KEY = 'ecospot_wizard_quick_inputs'
+const STORAGE_KEY = 'carbonkhata_wizard_quick_inputs'
 
 export const AuditWizard: React.FC<AuditWizardProps> = ({
   isOpen,

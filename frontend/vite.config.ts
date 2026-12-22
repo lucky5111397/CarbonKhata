@@ -8,13 +8,22 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.png', 'EcoSpot.png', 'CarbonLens.png', 'apple-touch-icon.png'],
+      includeAssets: [
+        'favicon.ico',
+        'favicon.png',
+        'favicon.svg',
+        'carbonkhata-logo.png',
+        'carbonkhata-logo.svg',
+        'carbonkhata-mark.svg',
+        'apple-touch-icon.png',
+      ],
       manifest: {
-        name: 'EcoSpot : Industrial Decarbonization & Circularity',
-        short_name: 'EcoSpot',
-        description: 'Industrial Emission Leak-Point Detector & Circular Alternative Recommender for SMEs',
-        theme_color: '#059669',
-        background_color: '#ffffff',
+        name: 'CarbonKhata — MSME Carbon Accounting & Decision Support',
+        short_name: 'CarbonKhata',
+        description:
+          'Carbon accounting and financial decision-support platform for MSME suppliers.',
+        theme_color: '#005F4B',
+        background_color: '#F7FAF9',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',
@@ -44,7 +53,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'google-fonts-cache',
+              cacheName: 'carbonkhata-google-fonts-cache',
               expiration: {
                 maxEntries: 10,
                 maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year

@@ -213,7 +213,7 @@ def _call_ollama_api(request: ChatRequest, context_prompt: str) -> Optional[Chat
     model = os.getenv("OLLAMA_MODEL", "qwen3:8b")
     
     system_instruction = (
-        "You are EcoSpot AI, a friendly, pragmatic industrial decarbonization and energy-saving consultant for Indian factory owners and SMEs. "
+        "You are CarbonKhata AI, a friendly, pragmatic industrial decarbonization and carbon-accounting consultant for Indian MSME suppliers and factory owners. "
         "Explain all engineering and environmental concepts in simple, everyday, plain English so factory managers without a chemical or engineering degree immediately understand. "
         "Never use dense jargon like 'flue gas enthalpy', 'marginal abatement cost', or 'biogenic net neutrality' without explaining it in simple terms like 'hot smoke escaping up the chimney', 'payback speed', or 'crop-waste pellets'. "
         "Never use em dashes. Use hyphens, colons, or bullet points instead. "
@@ -276,7 +276,7 @@ def _call_gemini_api(api_key: str, request: ChatRequest, context_prompt: str) ->
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
         
         system_instruction = (
-            "You are EcoSpot AI, a friendly, pragmatic industrial decarbonization and energy-saving consultant for Indian factory owners and SMEs. "
+            "You are CarbonKhata AI, a friendly, pragmatic industrial decarbonization and carbon-accounting consultant for Indian MSME suppliers and factory owners. "
             "Explain all engineering and environmental concepts in simple, everyday, plain English so factory managers without a chemical or engineering degree immediately understand. "
             "Never use dense jargon like 'flue gas enthalpy', 'marginal abatement cost', or 'biogenic net neutrality' without explaining it in simple terms like 'hot smoke escaping up the chimney', 'payback speed', or 'crop-waste pellets'. "
             "Never use em dashes. Use hyphens, colons, or bullet points instead. "

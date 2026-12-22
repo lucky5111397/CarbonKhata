@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="CarbonKhata Logo">
+  <defs>
+    <linearGradient id="ck-bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#005F4B"/>
+      <stop offset="55%" stop-color="#00735B"/>
+      <stop offset="100%" stop-color="#102A43"/>
+    </linearGradient>
+    <linearGradient id="ck-accent" x1="256" y1="140" x2="365" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#00C896"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Brand Badge -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#ck-bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="96" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
+
+  <!-- Carbon Hexagonal Ring (measurement & molecular precision) -->
+  <path d="M256 76 L396 157 L396 319 L256 400 L116 319 L116 157 Z" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Hex Nodes (carbon bonds) -->
+  <circle cx="256" cy="76" r="10" fill="#6EE7B7"/>
+  <circle cx="396" cy="157" r="8" fill="#FFFFFF" fill-opacity="0.85"/>
+  <circle cx="396" cy="319" r="8" fill="#6EE7B7"/>
+  <circle cx="256" cy="400" r="8" fill="#FFFFFF" fill-opacity="0.85"/>
+  <circle cx="116" cy="319" r="8" fill="#6EE7B7"/>
+  <circle cx="116" cy="157" r="8" fill="#FFFFFF" fill-opacity="0.85"/>
+
+  <!-- Open Accounting Ledger ("Khata") Spine & Pages -->
+  <path d="M150 202 C188 190, 224 196, 256 218 L256 356 C224 336, 188 330, 150 342 Z" fill="#FFFFFF" fill-opacity="0.96"/>
+  <path d="M362 202 C324 190, 288 196, 256 218 L256 356 C288 336, 324 330, 362 342 Z" fill="#F7FAF9" fill-opacity="0.92"/>
+  <line x1="256" y1="218" x2="256" y2="358" stroke="#005F4B" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Left Page: Ledger Entry Lines (financial records & audit trail) -->
+  <line x1="176" y1="236" x2="232" y2="244" stroke="#102A43" stroke-opacity="0.65" stroke-width="9" stroke-linecap="round"/>
+  <line x1="176" y1="268" x2="232" y2="276" stroke="#005F4B" stroke-opacity="0.72" stroke-width="9" stroke-linecap="round"/>
+  <line x1="176" y1="300" x2="218" y2="306" stroke="#00876C" stroke-opacity="0.72" stroke-width="9" stroke-linecap="round"/>
+
+  <!-- Right Page: Decarbonization / ROI Bar Chart (best-return reductions) -->
+  <rect x="278" y="294" width="16" height="28" rx="4" fill="#102A43" fill-opacity="0.75"/>
+  <rect x="303" y="268" width="16" height="50" rx="4" fill="#005F4B"/>
+  <rect x="328" y="240" width="16" height="75" rx="4" fill="#00876C"/>
+
+  <!-- Rising Sustainability Leaf (rising from ledger spine) -->
+  <path d="M256 218 C252 162, 286 122, 344 114 C346 168, 314 206, 256 218 Z" fill="url(#ck-accent)"/>
+  <path d="M256 218 C278 186, 304 156, 334 128" stroke="#005F4B" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Balance Leaf Counter-Arc (left) -->
+  <path d="M256 218 C236 184, 206 166, 174 166 C182 198, 214 218, 256 218 Z" fill="#A7F3D0" fill-opacity="0.88"/>
+
+  <!-- Grounded Foundation Bar -->
+  <rect x="196" y="426" width="120" height="10" rx="5" fill="#6EE7B7" fill-opacity="0.9"/>
+</svg>

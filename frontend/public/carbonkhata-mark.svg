@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="CarbonKhata Transparent Mark">
+  <defs>
+    <linearGradient id="ck-hex" x1="116" y1="76" x2="396" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#005F4B"/>
+      <stop offset="100%" stop-color="#102A43"/>
+    </linearGradient>
+    <linearGradient id="ck-leaf" x1="256" y1="106" x2="360" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00A884"/>
+      <stop offset="100%" stop-color="#005F4B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Carbon Hex Ring -->
+  <path d="M256 44 L436 148 L436 356 L256 460 L76 356 L76 148 Z" stroke="url(#ck-hex)" stroke-width="20" stroke-linejoin="round" fill="#F7FAF9"/>
+  <circle cx="256" cy="44" r="14" fill="#00876C"/>
+  <circle cx="436" cy="148" r="12" fill="#102A43"/>
+  <circle cx="436" cy="356" r="12" fill="#00876C"/>
+  <circle cx="256" cy="460" r="12" fill="#102A43"/>
+  <circle cx="76" cy="356" r="12" fill="#00876C"/>
+  <circle cx="76" cy="148" r="12" fill="#102A43"/>
+
+  <!-- Open Accounting Ledger ("Khata") -->
+  <path d="M126 206 C172 192, 218 200, 256 226 L256 382 C218 358, 172 350, 126 364 Z" fill="#005F4B"/>
+  <path d="M386 206 C340 192, 294 200, 256 226 L256 382 C294 358, 340 350, 386 364 Z" fill="#102A43"/>
+  <line x1="256" y1="226" x2="256" y2="380" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Left Page Ledger Lines -->
+  <line x1="158" y1="248" x2="226" y2="258" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="11" stroke-linecap="round"/>
+  <line x1="158" y1="286" x2="226" y2="296" stroke="#A7F3D0" stroke-width="11" stroke-linecap="round"/>
+  <line x1="158" y1="324" x2="210" y2="332" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- Right Page Return Bars -->
+  <rect x="284" y="308" width="19" height="36" rx="4" fill="#A7F3D0" fill-opacity="0.9"/>
+  <rect x="314" y="278" width="19" height="62" rx="4" fill="#34D399"/>
+  <rect x="344" y="244" width="19" height="92" rx="4" fill="#FFFFFF"/>
+
+  <!-- Rising Sustainability Leaves -->
+  <path d="M256 224 C252 158, 292 110, 362 100 C364 164, 326 208, 256 224 Z" fill="url(#ck-leaf)"/>
+  <path d="M256 224 C282 186, 314 150, 350 116" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="7" stroke-linecap="round"/>
+  <path d="M256 224 C232 184, 196 164, 158 164 C168 202, 206 224, 256 224 Z" fill="#00876C" fill-opacity="0.9"/>
+</svg>

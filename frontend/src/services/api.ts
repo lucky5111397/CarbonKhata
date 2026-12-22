@@ -11,8 +11,19 @@ import type {
 } from '../types/audit';
 import type { ChatRequest, ChatResponse, AIStatusResponse } from '../types/chat';
 
-const RAW_API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
-const API_BASE_URL = RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`;
+function resolveApiBaseUrl(raw?: string): string {
+  const fallback = 'http://127.0.0.1:8000/api';
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return fallback;
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : trimmed.startsWith('localhost') || trimmed.startsWith('127.0.0.1')
+      ? `http://${trimmed}`
+      : `https://${trimmed}`;
+  return withScheme.endsWith('/api') ? withScheme : `${withScheme}/api`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL);
 
 function clientSideAuditFallback(audit: AuditInput): AuditResult {
   const fuelFactors: Record<string, number> = {
@@ -280,7 +291,7 @@ export async function sendChatMessage(request: ChatRequest): Promise<ChatRespons
     const totalCO2 = request.audit_result?.total_emissions_co2e_tonnes?.toFixed(1) || '202.6';
 
     return {
-      reply: `### EcoSpot Industrial Decarbonization Advisor\n\nI am currently analyzing **${fac}**:\n- **Gross Footprint**: ${totalCO2} tCO2e/month\n- **Primary Hotspot**: ${topHotspot} (High thermal combustion loss)\n- **Circularity Index**: ${request.audit_result?.circularity_index || 34.5}/100\n\n**Recommended Next Step**: Transition boiler burners to biomass pellets and install flue gas heat recovery economizers to achieve a sub-24 month payback.`,
+      reply: `### CarbonKhata MSME Carbon Advisor\n\nI am currently analyzing **${fac}**:\n- **Gross Footprint**: ${totalCO2} tCO2e/month\n- **Primary Hotspot**: ${topHotspot} (High thermal combustion loss)\n- **Circularity Index**: ${request.audit_result?.circularity_index || 34.5}/100\n\n**Recommended Next Step**: Transition boiler burners to biomass pellets and install flue gas heat recovery economizers to achieve a sub-24 month payback.`,
       suggested_actions: [
         'Critique plant operational inefficiencies',
         'Where is our biggest carbon emission coming from?',

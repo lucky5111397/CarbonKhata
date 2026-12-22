@@ -92,12 +92,12 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-emerald-100 selection:text-emerald-900 relative">
+    <div className="min-h-screen bg-[#F7FAF9] text-[#172B2D] flex flex-col font-sans selection:bg-[#00876C]/15 selection:text-[#005F4B] relative">
       {/* Subtle Micro-Grid Engineering Pattern Background */}
       <div
-        className="fixed inset-0 pointer-events-none z-0 opacity-[0.035]"
+        className="fixed inset-0 pointer-events-none z-0 opacity-[0.04]"
         style={{
-          backgroundImage: 'radial-gradient(#059669 1px, transparent 1px)',
+          backgroundImage: 'radial-gradient(#005F4B 1px, transparent 1px)',
           backgroundSize: '24px 24px',
         }}
       />
@@ -242,8 +242,8 @@ export function App() {
         onToggleIntervention={handleToggleIntervention}
       />
 
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-400 mb-14 sm:mb-0">
-        EcoSpot (HackOut'26 DA-IICT) : Industrial Decarbonization & Circularity
+      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500 mb-14 sm:mb-0">
+        CarbonKhata · Carbon Accounting &amp; Decision Support for MSME Suppliers · Built by Team AUTOBOT
       </footer>
       </div>
     </div>

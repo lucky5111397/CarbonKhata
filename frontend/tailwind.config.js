@@ -17,6 +17,13 @@ export default {
           900: '#14532d',
           950: '#052e16',
         },
+        brand: {
+          green: '#005F4B',
+          emerald: '#00876C',
+          navy: '#102A43',
+          surface: '#F7FAF9',
+          ink: '#172B2D',
+        },
         carbon: {
           800: '#1e293b',
           900: '#0f172a',

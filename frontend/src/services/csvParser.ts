@@ -101,7 +101,7 @@ export function exportAuditCSV(auditResult: AuditResult): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', `ecospot_brsr_inventory_${auditResult.facility_name.replace(/\s+/g, '_').toLowerCase()}.csv`);
+  link.setAttribute('download', `carbonkhata_brsr_inventory_${auditResult.facility_name.replace(/\s+/g, '_').toLowerCase()}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -145,7 +145,7 @@ export function exportOperationalCSV(auditInput: AuditInput): void {
   link.setAttribute('href', url);
   link.setAttribute(
     'download',
-    `ecospot_operational_${auditInput.facility_name.replace(/\s+/g, '_').toLowerCase()}.csv`
+    `carbonkhata_operational_${auditInput.facility_name.replace(/\s+/g, '_').toLowerCase()}.csv`
   );
   document.body.appendChild(link);
   link.click();

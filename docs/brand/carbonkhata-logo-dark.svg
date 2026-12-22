@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" fill="none" role="img" aria-label="CarbonKhata Dark Background Wordmark">
+  <defs>
+    <linearGradient id="ckd-surface" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#102A43"/>
+      <stop offset="70%" stop-color="#0B2235"/>
+      <stop offset="100%" stop-color="#003D31"/>
+    </linearGradient>
+    <linearGradient id="ckd-bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00876C"/>
+      <stop offset="100%" stop-color="#005F4B"/>
+    </linearGradient>
+    <linearGradient id="ckd-accent" x1="256" y1="140" x2="365" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="320" rx="28" fill="url(#ckd-surface)"/>
+  <rect x="1.5" y="1.5" width="1197" height="317" rx="26.5" stroke="#34D399" stroke-opacity="0.22" stroke-width="3"/>
+
+  <!-- Brand Mark -->
+  <g transform="translate(56, 40) scale(0.46875)">
+    <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#ckd-bg)"/>
+    <rect x="28" y="28" width="456" height="456" rx="96" stroke="#A7F3D0" stroke-opacity="0.32" stroke-width="4"/>
+    <path d="M256 76 L396 157 L396 319 L256 400 L116 319 L116 157 Z" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="10" stroke-linejoin="round"/>
+    <circle cx="256" cy="76" r="10" fill="#A7F3D0"/>
+    <circle cx="396" cy="157" r="8" fill="#FFFFFF" fill-opacity="0.9"/>
+    <circle cx="396" cy="319" r="8" fill="#A7F3D0"/>
+    <circle cx="256" cy="400" r="8" fill="#FFFFFF" fill-opacity="0.9"/>
+    <circle cx="116" cy="319" r="8" fill="#A7F3D0"/>
+    <circle cx="116" cy="157" r="8" fill="#FFFFFF" fill-opacity="0.9"/>
+    <path d="M150 202 C188 190, 224 196, 256 218 L256 356 C224 336, 188 330, 150 342 Z" fill="#FFFFFF"/>
+    <path d="M362 202 C324 190, 288 196, 256 218 L256 356 C288 336, 324 330, 362 342 Z" fill="#F0FDF4"/>
+    <line x1="256" y1="218" x2="256" y2="358" stroke="#005F4B" stroke-width="6" stroke-linecap="round"/>
+    <line x1="176" y1="236" x2="232" y2="244" stroke="#102A43" stroke-opacity="0.7" stroke-width="9" stroke-linecap="round"/>
+    <line x1="176" y1="268" x2="232" y2="276" stroke="#005F4B" stroke-opacity="0.8" stroke-width="9" stroke-linecap="round"/>
+    <line x1="176" y1="300" x2="218" y2="306" stroke="#00876C" stroke-opacity="0.8" stroke-width="9" stroke-linecap="round"/>
+    <rect x="278" y="294" width="16" height="28" rx="4" fill="#102A43" fill-opacity="0.8"/>
+    <rect x="303" y="268" width="16" height="50" rx="4" fill="#005F4B"/>
+    <rect x="328" y="240" width="16" height="75" rx="4" fill="#00876C"/>
+    <path d="M256 218 C252 162, 286 122, 344 114 C346 168, 314 206, 256 218 Z" fill="url(#ckd-accent)"/>
+    <path d="M256 218 C278 186, 304 156, 334 128" stroke="#005F4B" stroke-width="6" stroke-linecap="round"/>
+    <path d="M256 218 C236 184, 206 166, 174 166 C182 198, 214 218, 256 218 Z" fill="#A7F3D0" fill-opacity="0.92"/>
+    <rect x="196" y="426" width="120" height="10" rx="5" fill="#A7F3D0"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="336" y="168" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="96" font-weight="800" letter-spacing="-2">
+    <tspan fill="#FFFFFF">Carbon</tspan><tspan fill="#6EE7B7">Khata</tspan>
+  </text>
+  <rect x="340" y="196" width="96" height="5" rx="2.5" fill="#34D399"/>
+  <text x="340" y="236" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="21" font-weight="600" letter-spacing="0.9" fill="#E2E8F0" fill-opacity="0.88">
+    CARBON ACCOUNTING &amp; DECISION SUPPORT FOR MSME SUPPLIERS
+  </text>
+  <text x="1142" y="282" text-anchor="end" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" letter-spacing="2.4" fill="#6EE7B7">
+    TEAM AUTOBOT
+  </text>
+</svg>
