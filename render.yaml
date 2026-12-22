@@ -1,9 +1,10 @@
 services:
   # ------------------------------------------------------------------
-  # EcoSpot Backend API (FastAPI & Calculation Engine)
+  # CarbonKhata Backend API (FastAPI & Calculation Engine)
+  # Note: Do NOT deploy during Phase 1 (local setup only).
   # ------------------------------------------------------------------
   - type: web
-    name: ecospot-api
+    name: carbonkhata-api
     runtime: python
     region: singapore
     plan: free
@@ -11,24 +12,29 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.9
+        value: 3.12.10
+      - key: CORS_ORIGINS
+        value: https://carbonkhata-web.onrender.com
       - key: GEMINI_API_KEY
         sync: false
 
   # ------------------------------------------------------------------
-  # EcoSpot Frontend Web Application (React 19 + Vite Static Site)
+  # CarbonKhata Frontend Web Application (React 19 + Vite Static Site)
+  # Note: Render's `property: host` returns a bare hostname without
+  # https:// or /api; frontend/src/services/api.ts normalizes this.
+  # Verify the final deployed API URL in Render before enabling deploy.
   # ------------------------------------------------------------------
   - type: static
-    name: ecospot-web
+    name: carbonkhata-web
     region: singapore
     plan: free
     rootDir: frontend
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
-    autoDeploy: true
+    autoDeploy: false
     routes:
       - type: rewrite
         source: /*
@@ -37,5 +43,5 @@ services:
       - key: VITE_API_URL
         fromService:
           type: web
-          name: ecospot-api
+          name: carbonkhata-api
           property: host
