@@ -1,144 +1,134 @@
-# CarbonKhata — Current System Architecture
+# CarbonKhata — System Architecture
 
-This document describes the **currently implemented** architecture of CarbonKhata (Phase 1 baseline derived from EcoSpot). Planned Phase 2 capabilities (database persistence, RBAC, duplicate invoice detection, supplier-approved buyer reports) are clearly separated below.
+This document summarizes the **implemented (untested)** architecture of CarbonKhata after completing Sections 1–11 across backend infrastructure, AI provider abstraction, deterministic calculation engines, FastAPI routers, and the React/Vite PWA frontend.
+
+> **Status Note**: Code is written across all layers below, but automated tests, builds, migrations, live AI provider checks, and browser QA have **not** been executed yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ---
 
-## 1. High-Level System Architecture
+## 1. Component Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Client["Frontend (React 19 + TypeScript + Vite + PWA)"]
-        UI["Dashboard UI\n(Overview, Hotspots, Flow,\nSolutions, Simulator)"]
-        Wiz["AuditWizard\n(Quick Setup, Bill OCR,\nMachinery Stages)"]
-        Chat["ChatAssistant\n(Markdown + Action Chips)"]
-        Rep["ComplianceReport\n(JSON / jsPDF Export)"]
-        API["services/api.ts\n(HTTP Client + Fallbacks)"]
-        LS[("localStorage\ncarbonkhata_wizard_quick_inputs")]
+    subgraph Client["Frontend — React 19 + TypeScript + Vite PWA"]
+        Shell["App Shell &amp; RBAC Routing\n(App.tsx, Navbar, BottomNav,\nPearl Light / Obsidian Dark, EN/HI)"]
+        SupplierUI["Supplier Views\n(Overview, Ledger, Documents,\nTally Import, Hotspots, Flow,\nUpgrades, Simulator, Trends,\nReports, Settings, AuditWizard)"]
+        BuyerUI["Buyer Reviewer View\n(BuyerWorkspace:\nShared Reports, Rollup, Q&amp;A)"]
+        ChatUI["ChatAssistant Sheet/Dialog\n(Safe Markdown, Status Badge)"]
+        ApiClient["services/api.ts\n(credentials: include,\nX-CSRF-Token, AbortSignal)"]
+        SW["Workbox PWA\n(Static assets only;\n/api/* &amp; private routes NetworkOnly)"]
     end
 
-    subgraph Backend["Backend (FastAPI + Python 3.12)"]
-        Main["app/main.py\n(CORS, .env, Routers)"]
-        RA["routers/audit.py\n(/api/audit/*)"]
-        RR["routers/recommend.py\n(/api/recommend/*)"]
-        RS["routers/simulate.py\n(/api/simulate/*)"]
-        RC["routers/chat.py\n(/api/chat/*)"]
-
-        EE["emission_engine.py\n(Scope 1-3 + Pareto)"]
-        CR["circular_recommender.py\n(CapEx, OPEX, Payback)"]
-        SS["scenario_simulator.py\n(Slider Sensitivity)"]
-        QE["quick_estimator.py\n(Sector Templates)"]
-        BE["bill_extractor.py\n(pypdf + AI + Regex)"]
-        TS["tariff_service.py\n(GERC HTP-I / LTMD)"]
-        CE["chat_engine.py\n(AI + Expert Rules)"]
-        DP[("models/data_presets.py\n(4 In-Memory Presets)")]
+    subgraph API["Backend — FastAPI (Python 3.12)"]
+        Main["app/main.py\n(CORS, Security Headers,\nno-store on /api/*)"]
+        Sec["security/auth.py &amp; audit.py\n(Argon2id, ck_session/ck_csrf,\nRBAC, version 409, secret-free audit)"]
+        Routers["11 Routers\n(/auth, /orgs, /ledger, /documents,\n/factors, /planning, /reports,\n/audit, /recommend, /simulate, /chat)"]
     end
 
-    subgraph External["Optional AI Providers"]
-        Ollama["Local Ollama\n(qwen3:8b @ :11434)"]
-        Gemini["Google Gemini REST API\n(gemini-2.5-flash)"]
+    subgraph Services["Core Engines &amp; Ingestion"]
+        Calc["Calculation &amp; Planning Engines\n(factor_registry, emission_engine,\nledger_service, tariff_service,\ncircular_recommender, scenario_simulator,\nquick_estimator, report_service, forecast_service)"]
+        Ingest["Ingestion Services\n(bill_extractor, tally_importer,\ndocument_storage, chat_engine)"]
+        AIProv["services/ai_provider.py\n(Shared interface, redaction,\ncooldown circuit breaker,\nzero-call /status)"]
     end
 
-    UI --> API
-    Wiz --> API
-    Wiz <--> LS
-    Chat --> API
-    Rep --> UI
-    API -- "HTTP JSON / multipart" --> Main
+    subgraph Storage["Persistence (Explicit, No Silent Fallback)"]
+        DB[("SQLAlchemy 2 + Alembic\n25 Tables\n(SQLite dev / PostgreSQL prod)")]
+        PrivDir[("Private Storage\nbackend/.data/private_uploads\n(UUID filenames, outside public/)")]
+    end
 
-    Main --> RA
-    Main --> RR
-    Main --> RS
-    Main --> RC
+    subgraph External["Optional External AI (Opt-in Consent Only)"]
+        AMD["AMD Token Lab\n(Qwen3.8-27B,\nOpenAI-compatible REST)"]
+        Gemini["Google Gemini REST\n(gemini-3.5-flash-lite,\nx-goog-api-key)"]
+    end
 
-    RA --> EE
-    RA --> QE
-    RA --> BE
-    RA --> TS
-    RA --> DP
-    RR --> EE
-    RR --> CR
-    RS --> EE
-    RS --> CR
-    RS --> SS
-    RC --> CE
-
-    BE -. "1. Optional" .-> Ollama
-    BE -. "2. Optional" .-> Gemini
-    CE -. "1. Optional" .-> Ollama
-    CE -. "2. Optional" .-> Gemini
+    Shell --> SupplierUI
+    Shell --> BuyerUI
+    Shell --> ChatUI
+    SupplierUI --> ApiClient
+    BuyerUI --> ApiClient
+    ChatUI --> ApiClient
+    SW -. "Never caches /api/*" .- ApiClient
+    ApiClient -- "HTTP JSON / multipart\n(HttpOnly cookie + CSRF)" --> Main
+    Main --> Sec
+    Main --> Routers
+    Routers --> Calc
+    Routers --> Ingest
+    Routers --> DB
+    Ingest --> PrivDir
+    Ingest --> AIProv
+    AIProv -. "1. Primary (consented)" .-> AMD
+    AIProv -. "2. Fallback (allow_fallback)" .-> Gemini
 ```
 
 ---
 
-## 2. Core Data Flow (Audit → Recommendation → Simulation)
-
-```mermaid
-sequenceDiagram
-    actor User as MSME User
-    participant FE as React Dashboard
-    participant API as FastAPI Backend
-    participant EE as emission_engine.py
-    participant CR as circular_recommender.py
-    participant SS as scenario_simulator.py
-
-    User->>FE: Select preset / complete Quick Setup / upload bill
-    FE->>API: POST /api/audit/calculate (AuditInput)
-    API->>EE: run_audit(audit_input)
-    EE-->>API: AuditResult (Scope 1/2/3, Pareto hotspots, Circularity)
-    API-->>FE: AuditResult (or clientSideAuditFallback on network failure)
-
-    FE->>API: POST /api/recommend/generate (AuditInput)
-    API->>EE: run_audit(audit_input)
-    API->>CR: generate_recommendations(audit_input, audit_result)
-    CR-->>API: CircularIntervention[] sorted by payback
-    API-->>FE: CircularIntervention[]
-
-    User->>FE: Adjust solar / scrap / thermal sliders or toggle upgrades
-    FE->>API: POST /api/simulate/scenario (SimulationRequest)
-    API->>SS: run_simulation(request)
-    SS-->>API: SimulationResult (before/after CO2, CapEx, savings, payback)
-    API-->>FE: SimulationResult
-```
-
----
-
-## 3. Bill Extraction & AI Fallback Pipeline
+## 2. Evidence &amp; Ingestion Flow
 
 ```mermaid
 flowchart TD
-    Upload["POST /api/audit/parse-bill\n(PDF, TXT, CSV, or Image*)"]
-    Extract["Text Extraction\n1. pypdf PdfReader\n2. UTF-8 / Latin-1 decode\n3. Raw ASCII printable fallback"]
-    Ollama{"Local Ollama\nreachable?"}
-    Gemini{"GEMINI_API_KEY /\nGOOGLE_API_KEY set?"}
-    Heuristic["Heuristic Regex Parser\n(_parse_heuristic_gujarat_bill)\nconfidence = 0.85"]
-    Out["ParsedBillResponse\n+ missing_data_warnings\n+ suggested_stages"]
+    Upload["Input Evidence\n(Digital PDF, Scanned PDF, PNG/JPEG,\nTXT, CSV, TallyPrime XML/CSV)"]
+    Validate["Validation &amp; Private Storage\n(document_storage.py:\n15 MiB cap, magic bytes, encrypted check,\n20-page / 40M-px caps, UUID storage)"]
+    Branch{"Source Type &amp;\nUser Consent Mode"}
 
-    Upload --> Extract
-    Extract --> Ollama
-    Ollama -- "Valid JSON" --> Out
-    Ollama -- "Fail / Unavailable" --> Gemini
-    Gemini -- "Valid JSON" --> Out
-    Gemini -- "Fail / Unset" --> Heuristic
-    Heuristic --> Out
+    LocalParse["Local-First Extraction\n- pypdf text / TXT / RFC-4180 CSV\n- defusedxml TallyPrime XML (10 MiB / 5k rows)\n- BUG-01 single-line billing period"]
+    CloudAI["Opt-in AI Extraction (ai_provider.py)\n- PII/secret redaction before call\n- &lt;untrusted_document_data&gt; prompt framing\n- Bounded pypdfium2 PNGs (max 5 pages, 1600px)\n- AMD Token Lab -> optional Gemini fallback"]
+    ManualReq["manual_required State\n(Binary images never decoded as text;\nzero fabricated defaults)"]
+
+    Review["Human Review &amp; Confirm\n(Split preview + editable fields,\nvalue or blank, explicit 0 preserved,\nconsumed kWh vs kVA vs INR kept separate)"]
+    Dedup["Duplicate &amp; Conflict Check\n(ledger_service.py:\nexact duplicate -> excluded,\nconflict / missing qty -> blocks approval,\nfuel_purchase vs fuel_consumption link)"]
+    DecimalCalc["Decimal Calculation Authority\n(emission_engine.py + factor_registry.py:\nunit normalization, version-locked factor,\ntCO2e = qty * factor / 1000)"]
+    Snapshot[("Persisted CalculationSnapshot\n(inclusions, exclusions, lineage,\nraw vs unique totals, factor versions)")]
+
+    Upload --> Validate
+    Validate --> Branch
+    Branch -- "Digital PDF / TXT / CSV / XML" --> LocalParse
+    Branch -- "Scanned / Image + cloud consent" --> CloudAI
+    Branch -- "Scanned / Image + local_only / unavailable" --> ManualReq
+    LocalParse --> Review
+    CloudAI -- "Valid Pydantic output" --> Review
+    CloudAI -- "Unavailable / refused / error" --> ManualReq
+    ManualReq --> Review
+    Review -- "Explicit Confirm (POST /documents/{id}/confirm\nor /ledger/import/*/commit)" --> Dedup
+    Dedup --> DecimalCalc
+    DecimalCalc --> Snapshot
 ```
 
-> `*` Note: Although the frontend file picker accepts `.png`, `.jpg`, and `.jpeg`, the current backend does not pass image bytes to a vision OCR model or Tesseract; binary images fall back to ASCII extraction. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+---
+
+## 3. Approval &amp; Buyer Sharing Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: Create report from snapshot
+    draft --> review_required: Conflicts, blanks, or missing factors
+    review_required --> draft: Return to editing
+    review_required --> ready_for_approval: Issues resolved
+    draft --> ready_for_approval: Clean snapshot check passes
+    ready_for_approval --> approved: Explicit Owner approval\n(blocked if conflicts/blanks/missing factors)
+    approved --> shared: Separate explicit Owner share\n+ AccessGrant created
+    approved --> withdrawn: Owner withdraws before sharing
+    shared --> withdrawn: Owner withdraws / revokes grants\n(future access stopped; downloaded copies note)
+    draft --> superseded: New revision created / source edit
+    approved --> superseded: Approved record edited\n(invalidates prior approval)
+    shared --> superseded: Material source change or newer revision
+    withdrawn --> [*]
+    superseded --> [*]
+```
+
+### Buyer Data Boundary
+
+- Before approval, owners inspect the exact server-side **Buyer Preview** (`GET /api/reports/{id}/buyer-preview`).
+- Both `ReportRevision.allowlisted_payload_json` and all `buyer_reviewer` endpoints (`/api/reports/buyer/feed`, `/api/reports/buyer/rollup`, `/api/reports/{id}`, exports, and buyer-mode `/api/chat`) run through `report_service.filter_buyer_allowlist()` (20 permitted fields only).
+- **Never exposed to buyers**: invoice numbers, issuer names, raw documents, source excerpts, private notes, purchase prices, rupee costs, tariffs, budgets, upgrade recommendations, or internal reports.
+- **Multi-facility rollup** includes only the highest active shared revision per report, discloses missing sites and overlapping boundaries, blocks summing incompatible units, and never labels a facility total as a buyer-allocated footprint.
 
 ---
 
-## 4. Storage & Persistence (Current State)
+## 4. Storage &amp; Client Persistence Boundaries
 
-- **No database is used** in Phase 1. Preset facility datasets live in memory (`backend/app/models/data_presets.py` and mirrored in `frontend/src/data/presetAudits.ts`).
-- Browser `localStorage` stores only Quick Setup wizard inputs (`carbonkhata_wizard_quick_inputs`).
-- Service Worker (`vite-plugin-pwa` / Workbox) precaches static assets and caches Google Fonts.
-
----
-
-## 5. Planned Phase 2 Architecture Additions (Not Yet Implemented)
-
-- Relational database persistence for MSME suppliers, uploaded bills/invoices, purchase records, and historical emissions.
-- Duplicate invoice and conflicting-record detection pipeline.
-- Version-controlled emission factor registry (single source of truth shared between backend and frontend).
-- Budget-constrained financial optimization engine (Payback, ROI, NPV/IRR).
-- Supplier-controlled buyer report snapshots with approval workflow and RBAC.
+| Store | What Lives Here | Never Stored Here |
+| :--- | :--- | :--- |
+| **SQLAlchemy DB** (`backend/.data/carbonkhata.db` in dev / PostgreSQL in prod) | 25 tables: users, hashed sessions, orgs, facilities, periods, memberships, invitations (hash only), documents metadata, import batches, activity records/revisions, factor versions, snapshots, upgrade options, scenarios, implementations, reports/revisions, access grants, clarifications, Tally mappings, pilot metrics, secret-free audit events | Raw passwords, raw session tokens, raw invitation tokens, API keys, unredacted sensitive logs |
+| **Private File Storage** (`backend/.data/private_uploads`) | Server-generated UUID uploads (`{hex}.{ext}`), streamed only via authenticated `GET /api/documents/{id}/file` with `nosniff` and `no-store, private` | Served statically or cached by Workbox |
+| **Browser `localStorage`** | Theme (`ck_theme`) and language (`ck_lang`) preferences only | Session tokens, CSRF secrets, API keys, private bills, plant inputs |
+| **In-memory React state** | Active workspace data, legacy wizard/preset edits | Persistent unauthenticated private bills |

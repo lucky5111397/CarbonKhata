@@ -1,7 +1,13 @@
 services:
   # ------------------------------------------------------------------
-  # CarbonKhata Backend API (FastAPI & Calculation Engine)
-  # Note: Do NOT deploy during Phase 1 (local setup only).
+  # CarbonKhata Backend API (FastAPI, SQLAlchemy & Calculation Engines)
+  # Blueprint reference only: autoDeploy stays false.
+  # Before deploying to production:
+  #   1. Provision PostgreSQL and set DATABASE_URL manually in Render.
+  #   2. Run `alembic upgrade head` explicitly (no auto-migrations on boot).
+  #   3. Configure persistent storage for PRIVATE_STORAGE_DIR (free tier
+  #      local disks are ephemeral).
+  #   4. Optionally set AMD_TOKENLAB_API_KEY and/or GEMINI_API_KEY.
   # ------------------------------------------------------------------
   - type: web
     name: carbonkhata-api
@@ -16,15 +22,34 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_MODE
+        value: postgres
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
       - key: CORS_ORIGINS
         value: https://carbonkhata-web.onrender.com
+      - key: AMD_TOKENLAB_API_KEY
+        sync: false
+      - key: AMD_TOKENLAB_BASE_URL
+        value: https://api.tokenlab.amd.com/v1
+      - key: AMD_TOKENLAB_MODEL
+        value: Qwen3.8-27B
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
 
   # ------------------------------------------------------------------
   # CarbonKhata Frontend Web Application (React 19 + Vite Static Site)
   # Note: Render's `property: host` returns a bare hostname without
   # https:// or /api; frontend/src/services/api.ts normalizes this.
+  # Never add backend API keys or secrets to Vite envVars.
   # Verify the final deployed API URL in Render before enabling deploy.
   # ------------------------------------------------------------------
   - type: static

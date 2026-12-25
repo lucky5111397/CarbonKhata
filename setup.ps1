@@ -5,17 +5,17 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RootDir = $PSScriptRoot
-$BackendDir = Join-Path $RootDir "backend"
-$FrontendDir = Join-Path $RootDir "frontend"
-$VenvDir = Join-Path $BackendDir "venv"
-$VenvPython = Join-Path $VenvDir "Scripts\python.exe"
-$RequirementsFile = Join-Path $BackendDir "requirements.txt"
-$BackendEnvExample = Join-Path $BackendDir ".env.example"
-$BackendEnv = Join-Path $BackendDir ".env"
-$FrontendEnvExample = Join-Path $FrontendDir ".env.example"
-$FrontendEnv = Join-Path $FrontendDir ".env"
-$NodeModulesDir = Join-Path $FrontendDir "node_modules"
-$PkgLock = Join-Path $FrontendDir "package-lock.json"
+$BackendDir = Join-Path -Path $RootDir -ChildPath "backend"
+$FrontendDir = Join-Path -Path $RootDir -ChildPath "frontend"
+$VenvDir = Join-Path -Path $BackendDir -ChildPath "venv"
+$VenvPython = Join-Path -Path $VenvDir -ChildPath "Scripts\python.exe"
+$RequirementsFile = Join-Path -Path $BackendDir -ChildPath "requirements.txt"
+$BackendEnvExample = Join-Path -Path $BackendDir -ChildPath ".env.example"
+$BackendEnv = Join-Path -Path $BackendDir -ChildPath ".env"
+$FrontendEnvExample = Join-Path -Path $FrontendDir -ChildPath ".env.example"
+$FrontendEnv = Join-Path -Path $FrontendDir -ChildPath ".env"
+$NodeModulesDir = Join-Path -Path $FrontendDir -ChildPath "node_modules"
+$PkgLock = Join-Path -Path $FrontendDir -ChildPath "package-lock.json"
 
 Write-Host "==================================================================" -ForegroundColor DarkGreen
 Write-Host "  CarbonKhata - Local Development Setup (PowerShell)" -ForegroundColor Cyan
@@ -24,9 +24,9 @@ Write-Host "==================================================================" 
 
 function Find-Python312OrCompatible {
     $candidates = @(
-        "$env:LOCALAPPDATA\Python\bin\python3.12.exe",
-        "$env:LOCALAPPDATA\Python\pythoncore-3.12-64\python.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe",
+        (Join-Path -Path $env:LOCALAPPDATA -ChildPath "Python\bin\python3.12.exe"),
+        (Join-Path -Path $env:LOCALAPPDATA -ChildPath "Python\pythoncore-3.12-64\python.exe"),
+        (Join-Path -Path $env:LOCALAPPDATA -ChildPath "Programs\Python\Python312\python.exe"),
         "C:\Program Files\Python312\python.exe",
         "C:\Python312\python.exe"
     )
@@ -39,7 +39,7 @@ function Find-Python312OrCompatible {
     $pyCmd = Get-Command py -ErrorAction SilentlyContinue
     if ($pyCmd) {
         try {
-            $ver = & py -3.12 -c "import sys; print(sys.executable)" 2>$null
+            $ver = & $pyCmd.Source -3.12 -c "import sys; print(sys.executable)" 2>$null
             if ($LASTEXITCODE -eq 0 -and $ver -and (Test-Path -LiteralPath $ver.Trim())) {
                 return $ver.Trim()
             }
@@ -109,13 +109,13 @@ if ((Test-Path -LiteralPath $VenvPython) -and (-not $Force)) {
 
 # 3. Backend Dependencies
 Write-Host "`n[3/5] Checking backend dependencies..." -ForegroundColor Yellow
-$DepsMarker = Join-Path $VenvDir ".carbonkhata_req_sha256"
+$DepsMarker = Join-Path -Path $VenvDir -ChildPath ".carbonkhata_req_sha256"
 $ReqHash = (Get-FileHash -LiteralPath $RequirementsFile -Algorithm SHA256).Hash
 $SavedHash = if (Test-Path -LiteralPath $DepsMarker) { (Get-Content -LiteralPath $DepsMarker -Raw).Trim() } else { "" }
 
 $ImportsOk = $false
 if (-not $Force -and $ReqHash -eq $SavedHash) {
-    & $VenvPython -c "import fastapi, uvicorn, pydantic, multipart, pypdf, dotenv, pytest" 2>$null
+    & $VenvPython -c "import fastapi, uvicorn, pydantic, email_validator, multipart, pypdf, dotenv, pytest, sqlalchemy, alembic, psycopg, argon2, httpx, PIL, pypdfium2, defusedxml" 2>$null
     $ImportsOk = ($LASTEXITCODE -eq 0)
 }
 
@@ -134,13 +134,13 @@ if ($ImportsOk) {
 
 # 4. Frontend Dependencies
 Write-Host "`n[4/5] Checking frontend dependencies..." -ForegroundColor Yellow
-$NpmMarker = Join-Path $NodeModulesDir ".carbonkhata_lock_sha256"
+$NpmMarker = Join-Path -Path $NodeModulesDir -ChildPath ".carbonkhata_lock_sha256"
 $LockHash = if (Test-Path -LiteralPath $PkgLock) { (Get-FileHash -LiteralPath $PkgLock -Algorithm SHA256).Hash } else { "" }
 $SavedLockHash = if (Test-Path -LiteralPath $NpmMarker) { (Get-Content -LiteralPath $NpmMarker -Raw).Trim() } else { "" }
 
 if (-not $Force -and (Test-Path -LiteralPath $NodeModulesDir) -and $LockHash -and ($LockHash -eq $SavedLockHash)) {
     Write-Host "  [SKIP] Frontend dependencies already installed and match package-lock.json." -ForegroundColor Gray
-} elseif (-not $Force -and (Test-Path -LiteralPath (Join-Path $NodeModulesDir ".bin\vite.cmd")) -and -not (Test-Path -LiteralPath $NpmMarker)) {
+} elseif (-not $Force -and (Test-Path -LiteralPath (Join-Path -Path $NodeModulesDir -ChildPath ".bin\vite.cmd")) -and -not (Test-Path -LiteralPath $NpmMarker)) {
     Write-Host "  [SKIP] Existing frontend\node_modules detected (use -Force to reinstall)." -ForegroundColor Gray
     if ($LockHash) { Set-Content -LiteralPath $NpmMarker -Value $LockHash -NoNewline }
 } else {
@@ -159,20 +159,21 @@ if (-not $Force -and (Test-Path -LiteralPath $NodeModulesDir) -and $LockHash -an
     Write-Host "  [OK] Frontend dependencies installed." -ForegroundColor Green
 }
 
-# 5. Environment Configuration Files
+# 5. Environment Configuration Files (never overwrite existing .env files)
 Write-Host "`n[5/5] Checking environment configuration files..." -ForegroundColor Yellow
 if (Test-Path -LiteralPath $BackendEnv) {
-    Write-Host "  [OK] backend\.env exists (preserved)." -ForegroundColor Green
+    Write-Host "  [OK] backend\.env already exists (preserved, not overwritten)." -ForegroundColor Green
 } elseif (Test-Path -LiteralPath $BackendEnvExample) {
     Copy-Item -LiteralPath $BackendEnvExample -Destination $BackendEnv
     Write-Host "  [OK] Created backend\.env from backend\.env.example." -ForegroundColor Green
-    Write-Host "       Note: GEMINI_API_KEY and Ollama are optional for basic startup." -ForegroundColor Gray
+    Write-Host "       Note: AMD_TOKENLAB_API_KEY and GEMINI_API_KEY are optional." -ForegroundColor Gray
+    Write-Host "       Without them, CarbonKhata runs in manual/local mode." -ForegroundColor Gray
 } else {
     Write-Host "  [WARN] backend\.env.example not found." -ForegroundColor Yellow
 }
 
 if (Test-Path -LiteralPath $FrontendEnv) {
-    Write-Host "  [OK] frontend\.env exists (preserved)." -ForegroundColor Green
+    Write-Host "  [OK] frontend\.env already exists (preserved, not overwritten)." -ForegroundColor Green
 } elseif (Test-Path -LiteralPath $FrontendEnvExample) {
     Copy-Item -LiteralPath $FrontendEnvExample -Destination $FrontendEnv
     Write-Host "  [OK] Created frontend\.env from frontend\.env.example." -ForegroundColor Green
@@ -180,8 +181,18 @@ if (Test-Path -LiteralPath $FrontendEnv) {
     Write-Host "  [WARN] frontend\.env.example not found." -ForegroundColor Yellow
 }
 
+$EscapedBackendDir = $BackendDir.Replace("'", "''")
+$EscapedVenvPython = $VenvPython.Replace("'", "''")
+
 Write-Host "`n==================================================================" -ForegroundColor DarkGreen
-Write-Host "  CarbonKhata setup completed successfully!" -ForegroundColor Green
+Write-Host "  CarbonKhata setup completed." -ForegroundColor Green
+Write-Host "`n  Optional manual database and account commands (NOT run automatically):" -ForegroundColor Yellow
+Write-Host "    Set-Location -LiteralPath '$EscapedBackendDir'" -ForegroundColor Gray
+Write-Host "    & '$EscapedVenvPython' scripts\init_db.py          # Apply schema migrations" -ForegroundColor Gray
+Write-Host "    & '$EscapedVenvPython' scripts\create_owner.py --email owner@example.com --name 'Owner Name' --org-name 'My Works'" -ForegroundColor Gray
+Write-Host "    & '$EscapedVenvPython' scripts\seed_demo.py --email owner@example.com  # Optional isolated demo sandbox" -ForegroundColor Gray
+Write-Host "    & '$EscapedVenvPython' scripts\diagnose_ai.py      # Optional manual AI key check" -ForegroundColor Gray
+Write-Host "`n  This setup script never drops, resets, or auto-seeds any database." -ForegroundColor Gray
 Write-Host "  Next step: run .\start.ps1 or double-click start.bat" -ForegroundColor Cyan
 Write-Host "  Frontend:  http://localhost:5173" -ForegroundColor Gray
 Write-Host "  Backend:   http://127.0.0.1:8000" -ForegroundColor Gray

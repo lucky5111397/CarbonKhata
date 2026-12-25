@@ -10,14 +10,16 @@ echo   Team AUTOBOT ^| MSME Carbon Accounting ^& Decision Support
 echo ==================================================================
 echo.
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT_DIR%\setup.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT_DIR%\setup.ps1" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 
 echo.
 if not "%EXIT_CODE%"=="0" (
     echo [ERROR] Setup exited with code %EXIT_CODE%. Review the message above.
 ) else (
-    echo [OK] Setup complete. Run start.bat to launch CarbonKhata.
+    echo [OK] Setup complete.
+    echo      Optional DB commands in backend\: scripts\init_db.py, create_owner.py, seed_demo.py
+    echo      Run start.bat to launch CarbonKhata.
 )
 pause
 exit /b %EXIT_CODE%

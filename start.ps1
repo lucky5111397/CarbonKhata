@@ -1,11 +1,13 @@
 $ErrorActionPreference = "Stop"
 
 $RootDir = $PSScriptRoot
-$BackendDir = Join-Path $RootDir "backend"
-$FrontendDir = Join-Path $RootDir "frontend"
-$VenvPython = Join-Path $BackendDir "venv\Scripts\python.exe"
-$RunPy = Join-Path $BackendDir "run.py"
-$ViteBin = Join-Path $FrontendDir "node_modules\.bin\vite.cmd"
+$BackendDir = Join-Path -Path $RootDir -ChildPath "backend"
+$FrontendDir = Join-Path -Path $RootDir -ChildPath "frontend"
+$VenvPython = Join-Path -Path $BackendDir -ChildPath "venv\Scripts\python.exe"
+$RunPy = Join-Path -Path $BackendDir -ChildPath "run.py"
+$ViteBin = Join-Path -Path $FrontendDir -ChildPath "node_modules\.bin\vite.cmd"
+$BackendEnv = Join-Path -Path $BackendDir -ChildPath ".env"
+$FrontendEnv = Join-Path -Path $FrontendDir -ChildPath ".env"
 
 Write-Host "==================================================================" -ForegroundColor DarkGreen
 Write-Host "  CarbonKhata - Local Development Runner" -ForegroundColor Cyan
@@ -23,6 +25,14 @@ if (-not (Test-Path -LiteralPath $ViteBin)) {
     Write-Host "[ERROR] Frontend dependencies not found at: $FrontendDir\node_modules" -ForegroundColor Red
     Write-Host "        Run setup.bat or .\setup.ps1 first." -ForegroundColor Red
     exit 1
+}
+
+if (-not (Test-Path -LiteralPath $BackendEnv)) {
+    Write-Host "[WARN] backend\.env not found. Defaults will apply; run .\setup.ps1 to copy backend\.env.example." -ForegroundColor Yellow
+}
+
+if (-not (Test-Path -LiteralPath $FrontendEnv)) {
+    Write-Host "[WARN] frontend\.env not found. Defaults will apply; run .\setup.ps1 to copy frontend\.env.example." -ForegroundColor Yellow
 }
 
 $NpmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
@@ -58,17 +68,16 @@ function Test-PortInUse {
 
 $BackendPort = 8000
 $FrontendPort = 5173
-$BackendBusy = Test-PortInUse -Port $BackendPort
-$FrontendBusy = Test-PortInUse -Port $FrontendPort
-
-if ($BackendBusy) {
+if (Test-PortInUse -Port $BackendPort) {
     Write-Host "[ERROR] Port $BackendPort is already in use. Stop the existing process before starting CarbonKhata backend." -ForegroundColor Red
     exit 1
 }
 
-if ($FrontendBusy) {
-    Write-Host "[ERROR] Port $FrontendPort is already in use. Stop the existing process before starting CarbonKhata frontend." -ForegroundColor Red
-    exit 1
+if (Test-Path -LiteralPath $FrontendDir) {
+    if (Test-PortInUse -Port $FrontendPort) {
+        Write-Host "[ERROR] Port $FrontendPort is already in use. Stop the existing process before starting CarbonKhata frontend." -ForegroundColor Red
+        exit 1
+    }
 }
 
 # Build safe single-quoted commands that handle spaces in paths
@@ -101,5 +110,10 @@ Write-Host "  Frontend App:     http://localhost:$FrontendPort (also http://127.
 Write-Host "  Backend API:      http://127.0.0.1:$BackendPort" -ForegroundColor Cyan
 Write-Host "  Health Endpoint:  http://127.0.0.1:$BackendPort/health" -ForegroundColor Cyan
 Write-Host "  Swagger API Docs: http://127.0.0.1:$BackendPort/docs" -ForegroundColor Cyan
-Write-Host "`nNote: Wait a few seconds for Vite and Uvicorn to finish booting." -ForegroundColor Gray
+Write-Host "`nNotes:" -ForegroundColor Yellow
+Write-Host "  - AMD Token Lab (AMD_TOKENLAB_API_KEY) and Gemini (GEMINI_API_KEY) are optional." -ForegroundColor Gray
+Write-Host "    Without configured keys, CarbonKhata runs in manual/local mode." -ForegroundColor Gray
+Write-Host "  - First time using persistent storage? Initialize the database manually first:" -ForegroundColor Gray
+Write-Host "    Set-Location -LiteralPath '$EscapedBackendDir'; & '$EscapedVenvPython' scripts\init_db.py" -ForegroundColor Gray
+Write-Host "  - Wait a few seconds for Vite and Uvicorn to finish booting." -ForegroundColor Gray
 exit 0

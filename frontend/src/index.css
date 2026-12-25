@@ -3,66 +3,247 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    /* Pearl Light (default) */
+    --background: 60 22% 96%;            /* #F7F7F2 */
+    --foreground: 204 13% 8%;            /* #111416 */
+
+    --card: 0 0% 100%;                   /* #FFFFFF */
+    --card-foreground: 204 13% 8%;       /* #111416 */
+
+    --popover: 0 0% 100%;                /* #FFFFFF */
+    --popover-foreground: 204 13% 8%;    /* #111416 */
+
+    --primary: 167 100% 19%;             /* #005F4B */
+    --primary-hover: 167 100% 15%;       /* #004C3C */
+    --primary-foreground: 0 0% 100%;     /* #FFFFFF */
+
+    --secondary: 60 11% 92%;             /* #ECECE6 */
+    --secondary-foreground: 209 61% 16%; /* #102A43 */
+
+    --muted: 60 12% 93%;                 /* #EFEFEA */
+    --muted-foreground: 200 10% 34%;     /* #4E5A60 */
+
+    --accent: 166 28% 92%;               /* #E3F0EC */
+    --accent-foreground: 167 100% 15%;   /* #004C3C */
+
+    --destructive: 0 70% 42%;            /* #B62020 */
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 168 100% 24%;             /* #007A62 */
+    --success-foreground: 0 0% 100%;
+    --success-surface: 165 36% 93%;      /* #E6F3EE */
+
+    --warning: 32 89% 33%;               /* #9F5A09 */
+    --warning-foreground: 0 0% 100%;
+    --warning-surface: 40 78% 93%;       /* #FAF0DF */
+
+    --info: 209 61% 24%;                 /* #184062 */
+    --info-foreground: 0 0% 100%;
+    --info-surface: 208 42% 94%;         /* #E8EFF6 */
+
+    --border: 60 7% 84%;                 /* #D8D8D2 */
+    --input: 60 7% 80%;                  /* #CFCEC7 */
+    --ring: 167 100% 19%;                /* #005F4B */
+
+    --radius: 0.5rem;                    /* 8px base radius */
+
+    /* Categorical, colorblind-friendly chart palette */
+    --chart-1: 167 100% 19%;             /* #005F4B deep green */
+    --chart-2: 209 61% 26%;              /* #19446B navy */
+    --chart-3: 168 100% 32%;             /* #00A382 emerald */
+    --chart-4: 34 86% 42%;               /* #C7740F amber ochre */
+    --chart-5: 200 12% 48%;              /* #6C7D87 slate neutral */
+
+    /* Sidebar tokens */
+    --sidebar-background: 60 18% 98%;    /* #FAFBF8 */
+    --sidebar-foreground: 204 13% 14%;
+    --sidebar-primary: 167 100% 19%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 166 28% 92%;
+    --sidebar-accent-foreground: 167 100% 15%;
+    --sidebar-border: 60 8% 86%;
+    --sidebar-ring: 167 100% 19%;
+  }
+
+  .dark {
+    /* Obsidian Dark */
+    --background: 204 13% 8%;            /* #111416 */
+    --foreground: 60 22% 96%;            /* #F7F7F2 */
+
+    --card: 197 11% 12%;                 /* #1B2022 */
+    --card-foreground: 60 22% 96%;       /* #F7F7F2 */
+
+    --popover: 197 11% 13%;              /* #1D2225 */
+    --popover-foreground: 60 22% 96%;
+
+    --primary: 158 59% 61%;              /* #62D6AC */
+    --primary-hover: 158 63% 68%;        /* #7CE0BC */
+    --primary-foreground: 161 57% 9%;    /* #0A241C */
+
+    --secondary: 198 10% 17%;            /* #272D30 */
+    --secondary-foreground: 60 18% 92%;
+
+    --muted: 198 10% 16%;                /* #242A2D */
+    --muted-foreground: 195 10% 68%;     /* #A5B1B6 */
+
+    --accent: 164 26% 18%;               /* #223A33 */
+    --accent-foreground: 158 59% 72%;    /* #8EE2C3 */
+
+    --destructive: 0 72% 62%;            /* #E35858 */
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 158 59% 61%;              /* #62D6AC */
+    --success-foreground: 161 57% 9%;
+    --success-surface: 162 32% 16%;      /* #1C362E */
+
+    --warning: 38 86% 62%;               /* #F2B24C */
+    --warning-foreground: 32 70% 10%;
+    --warning-surface: 34 38% 16%;       /* #382C19 */
+
+    --info: 204 72% 68%;                 /* #74B5E6 */
+    --info-foreground: 209 61% 10%;
+    --info-surface: 208 32% 17%;         /* #1E2D3A */
+
+    --border: 198 10% 21%;               /* #30373B */
+    --input: 198 10% 25%;                /* #3A4246 */
+    --ring: 158 59% 61%;                 /* #62D6AC */
+
+    --chart-1: 158 59% 61%;              /* #62D6AC highlight green */
+    --chart-2: 204 72% 68%;              /* #74B5E6 sky steel */
+    --chart-3: 168 55% 44%;              /* #32AE95 sea emerald */
+    --chart-4: 38 86% 62%;               /* #F2B24C warm amber */
+    --chart-5: 195 10% 62%;              /* #94A2A8 neutral */
+
+    --sidebar-background: 200 13% 10%;   /* #161A1C */
+    --sidebar-foreground: 60 18% 92%;
+    --sidebar-primary: 158 59% 61%;
+    --sidebar-primary-foreground: 161 57% 9%;
+    --sidebar-accent: 164 26% 18%;
+    --sidebar-accent-foreground: 158 59% 72%;
+    --sidebar-border: 198 10% 18%;
+    --sidebar-ring: 158 59% 61%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-size: 15px;
+    text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-900 antialiased min-h-screen font-sans selection:bg-emerald-100 selection:text-emerald-900;
+    @apply bg-background text-foreground antialiased min-h-screen font-sans selection:bg-accent selection:text-accent-foreground;
+    line-height: 1.5;
+  }
+
+  h1 {
+    font-size: clamp(1.625rem, 2.2vw, 2rem); /* 24–32px scale */
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+
+  h2 {
+    font-size: clamp(1.25rem, 1.5vw, 1.5rem);
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    font-weight: 600;
+  }
+
+  table {
+    font-size: 0.9333rem; /* 14px when html is 15px */
   }
 }
 
-/* Minimal light scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
+/* Subtle neutral scrollbars following active theme */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Crisp light-mode printing regardless of active UI theme */
 @media print {
   @page {
     size: A4 portrait;
-    margin: 10mm 12mm 12mm 12mm;
+    margin: 12mm;
+  }
+
+  :root,
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 204 13% 8%;
+    --card: 0 0% 100%;
+    --card-foreground: 204 13% 8%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 204 13% 8%;
+    --primary: 167 100% 19%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 60 11% 94%;
+    --secondary-foreground: 209 61% 16%;
+    --muted: 60 12% 95%;
+    --muted-foreground: 200 10% 30%;
+    --border: 210 12% 82%;
   }
 
   html,
   body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #111416 !important;
     height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: visible !important;
+    font-size: 12px !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
-  /* When printing the compliance report, completely isolate it by hiding the app root */
   body.printing-compliance-report #root,
-  body:has([role="dialog"]) #root {
+  body:has([role="dialog"][data-print-isolated="true"]) #root {
     display: none !important;
   }
 
-  /* Hide fixed background grid and global fixed decoration layers */
   body.printing-compliance-report .fixed:not([role="dialog"]),
-  body:has([role="dialog"]) .fixed:not([role="dialog"]) {
+  body:has([role="dialog"][data-print-isolated="true"]) .fixed:not([role="dialog"]) {
     display: none !important;
   }
 
-  /* Hide the dark modal backdrop overlay completely */
   [data-radix-portal] > div[data-state]:not([role="dialog"]),
-  [data-radix-portal] > div.fixed.inset-0,
-  div[data-radix-dialog-overlay] {
+  [data-radix-portal] > div.fixed.inset-0 {
     display: none !important;
   }
 
-  /* Reset Radix portal container */
   [data-radix-portal] {
     position: static !important;
     display: block !important;
@@ -71,8 +252,7 @@
     margin: 0 !important;
   }
 
-  /* Dialog element reset into normal document flow */
-  [role="dialog"] {
+  [role="dialog"][data-print-isolated="true"] {
     position: static !important;
     display: block !important;
     width: 100% !important;
@@ -88,23 +268,14 @@
     background: #ffffff !important;
   }
 
-  /* Reset any overflow scroll or max-height constraints inside the dialog */
-  [role="dialog"] div,
-  [role="dialog"] section,
-  [role="dialog"] main {
-    max-height: none !important;
-    height: auto !important;
-    overflow: visible !important;
-  }
-
-  /* Hide UI elements: top action bar, close buttons, tooltips */
+  aside,
+  header[data-app-topbar="true"],
+  nav[data-mobile-nav="true"],
   .print\:hidden,
-  [role="dialog"] > button,
-  button[data-radix-dialog-close] {
+  [role="dialog"] > button {
     display: none !important;
   }
 
-  /* Prevent awkward table row splitting across pages */
   table {
     page-break-inside: auto;
     width: 100% !important;
@@ -124,8 +295,11 @@
     display: table-footer-group;
   }
 
-  /* Keep headers and card groups together */
-  h1, h2, h3, h4, .print-avoid-break {
+  h1,
+  h2,
+  h3,
+  h4,
+  .print-avoid-break {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
     page-break-after: avoid !important;

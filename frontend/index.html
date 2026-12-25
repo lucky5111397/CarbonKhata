@@ -4,12 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
     <meta name="theme-color" content="#005F4B" />
-    <meta name="description" content="CarbonKhata — Carbon accounting and financial decision-support platform for MSME suppliers. Track electricity, fuel, and purchase emissions with ROI-ranked reduction pathways." />
+    <meta
+      name="description"
+      content="CarbonKhata — Carbon accounting and financial decision-support workspace for MSME suppliers. Track electricity, fuel, and material emissions with evidence-backed reports and budget-ranked upgrades."
+    />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="CarbonKhata" />
-    <meta property="og:title" content="CarbonKhata | MSME Carbon Accounting & Decision Support" />
-    <meta property="og:description" content="Estimate MSME supplier carbon footprints from electricity bills, fuel use, and purchase records, and identify high-return emission reductions." />
+    <meta property="og:title" content="CarbonKhata | MSME Carbon Accounting &amp; Decision Support" />
+    <meta
+      property="og:description"
+      content="Evidence-backed carbon accounting, duplicate detection, financial upgrade planning, and buyer-approved reporting for MSME suppliers."
+    />
     <meta property="og:type" content="website" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -17,9 +23,38 @@
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('ck_theme');
+          var lang = localStorage.getItem('ck_lang');
+          if (lang === 'hi' || lang === 'en') {
+            document.documentElement.lang = lang;
+          }
+          var resolved = 'light';
+          if (theme === 'dark') {
+            resolved = 'dark';
+          } else if (theme === 'system') {
+            resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+          }
+          if (resolved === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.colorScheme = 'light';
+          }
+        } catch (e) {
+          document.documentElement.classList.remove('dark');
+        }
+      })();
+    </script>
+
     <title>CarbonKhata | MSME Carbon Accounting &amp; Decision Support</title>
   </head>
-  <body class="bg-[#F7FAF9] text-[#172B2D] antialiased min-h-screen">
+  <body class="bg-background text-foreground antialiased min-h-screen">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

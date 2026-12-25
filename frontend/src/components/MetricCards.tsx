@@ -1,275 +1,335 @@
 import React from 'react'
 import type { AuditResult } from '@/types/audit'
+import type { EvaluatedUpgradeOption, LedgerCalculation } from '@/types/platform'
+import { Card, CardContent } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/status-badge'
 import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
   Flame,
-  Zap,
-  RefreshCw,
   Info,
   Scale,
-  Sparkles,
+  Zap,
 } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/progress'
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { Button } from '@/components/ui/button'
+import { formatINR, formatNumberIN, formatPercent, formatTCO2e } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 
-interface MetricCardsProps {
-  auditResult: AuditResult
+export interface MetricCardsProps {
+  ledgerCalc?: LedgerCalculation | null
+  auditResult?: AuditResult | null
+  facilityName?: string
+  periodLabel?: string
+  reviewIssuesCount?: number
+  topAction?: EvaluatedUpgradeOption | null
+  onOpenLedger?: () => void
+  onOpenUpgrades?: () => void
 }
 
-const getSectorImage = (industry: string) => {
-  const ind = (industry || '').toLowerCase()
-  if (ind.includes('steel') || ind.includes('foundry') || ind.includes('metal')) {
-    return '/assets/sector-steel.jpg'
-  }
-  if (ind.includes('chem') || ind.includes('pharma')) {
-    return '/assets/sector-chemical.jpg'
-  }
-  if (ind.includes('dairy') || ind.includes('food') || ind.includes('agro')) {
-    return '/assets/sector-dairy.jpg'
-  }
-  return '/assets/sector-textile.jpg'
-}
+export const MetricCards: React.FC<MetricCardsProps> = ({
+  ledgerCalc,
+  auditResult,
+  facilityName,
+  periodLabel,
+  reviewIssuesCount,
+  topAction,
+  onOpenLedger,
+  onOpenUpgrades,
+}) => {
+  const { t, lang } = useI18n()
 
-export const MetricCards: React.FC<MetricCardsProps> = ({ auditResult }) => {
-  const {
-    total_emissions_co2e_tonnes,
-    scope1_percentage,
-    scope2_percentage,
-    scope3_percentage,
-    scope1_total_kg,
-    scope2_total_kg,
-    scope3_total_kg,
-    emission_intensity_kg_per_unit,
-    circularity_index,
-    hotspots,
-    facility_name,
-    location,
-    industry_type,
-    reporting_period,
-  } = auditResult
+  // Derive strictly from backend ledger calculation or legacy auditResult (zero hardcoded fallbacks).
+  const isLedger = Boolean(ledgerCalc)
+  const totalTco2e = ledgerCalc
+    ? ledgerCalc.total_tco2e
+    : auditResult
+      ? auditResult.total_emissions_co2e_tonnes
+      : null
+
+  const scope1T = ledgerCalc
+    ? ledgerCalc.scope1_tco2e
+    : auditResult
+      ? auditResult.scope1_total_kg / 1000
+      : 0
+
+  const scope2T = ledgerCalc
+    ? ledgerCalc.scope2_tco2e
+    : auditResult
+      ? auditResult.scope2_total_kg / 1000
+      : 0
+
+  const scope3T = ledgerCalc
+    ? ledgerCalc.scope3_tco2e
+    : auditResult
+      ? auditResult.scope3_total_kg / 1000
+      : 0
+
+  const sumScopes = scope1T + scope2T + scope3T
+  const s1Pct = sumScopes > 0 ? (scope1T / sumScopes) * 100 : 0
+  const s2Pct = sumScopes > 0 ? (scope2T / sumScopes) * 100 : 0
+  const s3Pct = sumScopes > 0 ? (scope3T / sumScopes) * 100 : 0
+
+  const derivedIssuesCount =
+    reviewIssuesCount !== undefined
+      ? reviewIssuesCount
+      : ledgerCalc
+        ? (ledgerCalc.conflict_count || 0) +
+          (ledgerCalc.missing_value_count || 0) +
+          (ledgerCalc.missing_factors?.length || 0) +
+          (ledgerCalc.unresolved?.length || 0)
+        : 0
+
+  const activeCount = ledgerCalc?.active_record_count ?? auditResult?.stage_breakdowns?.length ?? 0
+  const excludedCount = ledgerCalc?.excluded_record_count ?? 0
+
+  const intensityVal = ledgerCalc
+    ? ledgerCalc.intensity_per_unit ?? null
+    : auditResult
+      ? auditResult.emission_intensity_kg_per_unit
+      : null
+
+  const intensityUnit = ledgerCalc
+    ? ledgerCalc.production_unit
+      ? `kg CO₂e / ${ledgerCalc.production_unit}`
+      : null
+    : auditResult
+      ? 'kg CO₂e / kg'
+      : null
 
   return (
-    <TooltipProvider delayDuration={150}>
-      <div className="space-y-4">
-        {/* Compact Facility Header Card */}
-        <Card className="border-slate-200/80 bg-white overflow-hidden">
-          <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-            <div className="flex items-center gap-3.5">
-              <div className="relative shrink-0">
-                <img
-                  src={getSectorImage(industry_type)}
-                  alt={industry_type}
-                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-slate-200 shadow-sm"
-                />
-                <img
-                  src="/carbonkhata-logo.png"
-                  alt="CarbonKhata"
-                  className="w-5 h-5 rounded-md object-contain border border-white p-0.5 bg-white shadow-xs absolute -bottom-1 -right-1"
-                />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-base sm:text-lg font-bold text-slate-950 tracking-tight">
-                    {facility_name}
-                  </h1>
-                  <Badge variant="outline" className="text-[10px] uppercase font-bold text-slate-700 bg-slate-50">
-                    {industry_type}
-                  </Badge>
-                  <Badge variant="hotspot" className="text-[10px]">
-                    {hotspots.length} Big Pollution Spots
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {location} (Period: {reporting_period})
-                </p>
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* KPI 1: Total Estimate */}
+        <Card>
+          <CardContent className="p-5 flex flex-col justify-between h-full space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('overview.totalEmissions')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {ledgerCalc?.is_partial ? <StatusBadge status="partial" /> : null}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                      aria-label={t('overview.totalEmissions')}
+                    >
+                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {facilityName || periodLabel
+                      ? `${facilityName ?? ''} ${periodLabel ? `· ${periodLabel}` : ''}`.trim()
+                      : t('overview.subtitle')}
+                  </TooltipContent>
+                </Tooltip>
               </div>
             </div>
 
-            {/* Quick Status Badges */}
-            <div className="flex items-center gap-2 text-xs self-start md:self-auto">
-              <div className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl flex items-center gap-2">
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">State Grid Power:</span>
-                <span className="font-mono font-bold text-slate-700 text-xs">0.81 kg CO2/unit</span>
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+                  {totalTco2e !== null ? formatNumberIN(totalTco2e, 2) : '—'}
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">tCO₂e</span>
               </div>
-              <div className="bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 text-emerald-800 font-bold text-xs">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Meets Govt Green Standards</span>
+
+              {/* Scope split bar using semantic chart tokens */}
+              <div className="mt-3 space-y-1.5">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    style={{ width: `${s1Pct}%`, backgroundColor: 'hsl(var(--chart-2))' }}
+                    title={`${t('overview.scope1')}: ${formatTCO2e(scope1T, 2)}`}
+                  />
+                  <div
+                    style={{ width: `${s2Pct}%`, backgroundColor: 'hsl(var(--chart-1))' }}
+                    title={`${t('overview.scope2')}: ${formatTCO2e(scope2T, 2)}`}
+                  />
+                  <div
+                    style={{ width: `${s3Pct}%`, backgroundColor: 'hsl(var(--chart-3))' }}
+                    title={`${t('overview.scope3')}: ${formatTCO2e(scope3T, 2)}`}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
+                  <span>S1 {formatPercent(s1Pct, 0)}</span>
+                  <span>S2 {formatPercent(s2Pct, 0)}</span>
+                  <span>S3 {formatPercent(s3Pct, 0)}</span>
+                </div>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* 4 Visual Glanceable KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-          
-          {/* Card 1: Gross Carbon Footprint */}
-          <Card className="hover:border-slate-300 hover:shadow-md transition-all">
-            <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
+        {/* KPI 2: Scope 1/2/3 breakdown */}
+        <Card>
+          <CardContent className="p-5 flex flex-col justify-between h-full space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                {lang === 'hi' ? 'स्कोप विभाजन (tCO₂e)' : 'Scope split (tCO₂e)'}
+              </span>
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              </div>
+            </div>
+
+            <dl className="space-y-2 text-sm tabular-nums">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Total Monthly Smoke & CO2
-                </span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button className="text-slate-400 hover:text-slate-600">
-                      <Info className="w-3.5 h-3.5" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Total greenhouse gas smoke produced by this factory each month from burning fuel, electricity, and raw materials.
-                  </TooltipContent>
-                </Tooltip>
+                <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: 'hsl(var(--chart-2))' }}
+                  />
+                  {lang === 'hi' ? 'स्कोप 1 (ईंधन)' : 'Scope 1 (Fuel)'}
+                </dt>
+                <dd className="font-medium text-foreground">{formatNumberIN(scope1T, 2)}</dd>
               </div>
-
-              <div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-black text-slate-950 font-mono tracking-tight">
-                    {total_emissions_co2e_tonnes.toFixed(1)}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">tonnes CO2 / mo</span>
-                </div>
-                
-                {/* Visual Scope Split Bar */}
-                <div className="mt-3 space-y-1">
-                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      style={{ width: `${scope1_percentage}%` }}
-                      className="bg-orange-500 transition-all"
-                      title={`Boiler Fuel: ${scope1_percentage}%`}
-                    />
-                    <div
-                      style={{ width: `${scope2_percentage}%` }}
-                      className="bg-amber-500 transition-all"
-                      title={`Grid Power: ${scope2_percentage}%`}
-                    />
-                    <div
-                      style={{ width: `${scope3_percentage}%` }}
-                      className="bg-blue-500 transition-all"
-                      title={`Raw Materials: ${scope3_percentage}%`}
-                    />
-                  </div>
-                  <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                    <span className="text-orange-600 font-semibold">S1 Fuel: {scope1_percentage}%</span>
-                    <span className="text-amber-600 font-semibold">S2 Power: {scope2_percentage}%</span>
-                    <span className="text-blue-600 font-semibold">S3 Materials: {scope3_percentage}%</span>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Card 2: Thermal & Electric Breakdown */}
-          <Card className="hover:border-slate-300 hover:shadow-md transition-all">
-            <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Boiler Fuel vs. Electricity
-                </span>
-                <div className="flex items-center gap-1">
-                  <Flame className="w-3.5 h-3.5 text-orange-500" />
-                  <Zap className="w-3.5 h-3.5 text-amber-500" />
-                </div>
+                <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: 'hsl(var(--chart-1))' }}
+                  />
+                  {lang === 'hi' ? 'स्कोप 2 (बिजली)' : 'Scope 2 (Power)'}
+                </dt>
+                <dd className="font-medium text-foreground">{formatNumberIN(scope2T, 2)}</dd>
               </div>
+              <div className="flex items-center justify-between">
+                <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: 'hsl(var(--chart-3))' }}
+                  />
+                  {lang === 'hi' ? 'स्कोप 3 (सामग्री/अपशिष्ट)' : 'Scope 3 (Materials)'}
+                </dt>
+                <dd className="font-medium text-foreground">{formatNumberIN(scope3T, 2)}</dd>
+              </div>
+            </dl>
 
-              <div>
-                <div className="grid grid-cols-2 gap-2 text-left">
-                  <div className="bg-orange-50/70 border border-orange-200/60 p-2.5 rounded-xl">
-                    <span className="text-[10px] text-orange-700 font-bold block uppercase">Boiler Fuel (S1)</span>
-                    <span className="text-base sm:text-lg font-black text-orange-950 font-mono">
-                      {(scope1_total_kg / 1000).toFixed(1)}
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border">
+              <span>{t('overview.intensity')}</span>
+              <span className="tabular-nums font-medium text-foreground">
+                {intensityVal !== null && intensityUnit
+                  ? `${formatNumberIN(intensityVal, 3)} ${intensityUnit}`
+                  : '—'}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* KPI 3: Review Issues & Coverage */}
+        <Card>
+          <CardContent className="p-5 flex flex-col justify-between h-full space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('overview.reviewIssues')}
+              </span>
+              {derivedIssuesCount > 0 ? (
+                <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+              )}
+            </div>
+
+            <div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+                  {formatNumberIN(derivedIssuesCount, 0)}
+                </span>
+                <StatusBadge
+                  status={
+                    derivedIssuesCount > 0
+                      ? 'needs_review'
+                      : isLedger && !ledgerCalc?.is_partial
+                        ? 'complete'
+                        : 'pending'
+                  }
+                />
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+                {lang === 'hi'
+                  ? `${formatNumberIN(activeCount)} सक्रिय रिकॉर्ड · ${formatNumberIN(excludedCount)} बहिष्कृत`
+                  : `${formatNumberIN(activeCount)} active unique · ${formatNumberIN(excludedCount)} excluded`}
+              </p>
+            </div>
+
+            {onOpenLedger ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-between px-0 h-7 text-xs text-primary hover:bg-transparent hover:underline"
+                onClick={onOpenLedger}
+              >
+                <span>{t('nav.ledger')}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        {/* KPI 4: Top Affordable Action */}
+        <Card>
+          <CardContent className="p-5 flex flex-col justify-between h-full space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('overview.topAction')}
+              </span>
+              <Scale className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            </div>
+
+            {topAction ? (
+              <div className="space-y-1.5">
+                <p className="text-sm font-semibold text-foreground line-clamp-2">
+                  {topAction.option.title}
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-xs tabular-nums pt-1">
+                  <div>
+                    <span className="text-muted-foreground block text-[11px]">
+                      {t('planning.paybackMonths')}
                     </span>
-                    <span className="text-[10px] text-orange-600 block">tonnes CO2</span>
-                  </div>
-                  <div className="bg-amber-50/70 border border-amber-200/60 p-2.5 rounded-xl">
-                    <span className="text-[10px] text-amber-700 font-bold block uppercase">Grid Power (S2)</span>
-                    <span className="text-base sm:text-lg font-black text-amber-950 font-mono">
-                      {(scope2_total_kg / 1000).toFixed(1)}
+                    <span className="font-semibold text-foreground">
+                      {topAction.simple_payback_months !== null
+                        ? `${formatNumberIN(topAction.simple_payback_months, 1)} ${t('planning.months')}`
+                        : '—'}
                     </span>
-                    <span className="text-[10px] text-amber-600 block">tonnes CO2</span>
                   </div>
-                </div>
-
-                <div className="mt-2.5 text-right">
-                  <span className="text-[10px] text-slate-500 font-mono">
-                    Raw Materials & Waste (S3): {(scope3_total_kg / 1000).toFixed(1)} t
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Card 3: Circularity Index */}
-          <Card className="hover:border-slate-300 hover:shadow-md transition-all">
-            <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Material Recycling Score
-                </span>
-                <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200">
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </span>
-              </div>
-
-              <div>
-                <div className="flex items-baseline justify-between">
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-2xl sm:text-3xl font-black text-emerald-600 font-mono">
-                      {circularity_index}
+                  <div>
+                    <span className="text-muted-foreground block text-[11px]">
+                      {t('planning.annualNetSavings')}
                     </span>
-                    <span className="text-xs text-slate-400 font-medium">/ 100</span>
-                  </div>
-                  <Badge variant={circularity_index < 25 ? 'destructive' : 'success'} className="text-[10px]">
-                    {circularity_index < 25 ? 'Needs Recycling' : 'Partial Reuse Loop'}
-                  </Badge>
-                </div>
-
-                <div className="mt-3">
-                  <Progress value={circularity_index} className="h-2" />
-                  <div className="flex justify-between text-[10px] text-slate-400 mt-1">
-                    <span>Zero Recycling (0)</span>
-                    <span className="text-emerald-600 font-semibold">Ideal Target (80+)</span>
+                    <span className="font-semibold text-foreground">
+                      {formatINR(topAction.annual_net_savings_inr)}
+                    </span>
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            ) : (
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {t('overview.noAffordableOption')}
+              </p>
+            )}
 
-          {/* Card 4: Emission Intensity */}
-          <Card className="hover:border-slate-300 hover:shadow-md transition-all">
-            <CardContent className="p-5 sm:p-6 flex flex-col justify-between h-full space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Pollution per Kg of Product
-                </span>
-                <Scale className="w-3.5 h-3.5 text-slate-400" />
-              </div>
-
-              <div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-black text-slate-950 font-mono">
-                    {emission_intensity_kg_per_unit.toFixed(2)}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">kg CO2 / kg product</span>
-                </div>
-
-                <div className="mt-3 bg-slate-50 border border-slate-100 p-2.5 rounded-xl flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium">Finished Goods Output</span>
-                  <span className="font-mono font-bold text-slate-800">
-                    {auditResult.total_production_output_kg.toLocaleString()} kg/mo
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-        </div>
+            {onOpenUpgrades ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-between px-0 h-7 text-xs text-primary hover:bg-transparent hover:underline"
+                onClick={onOpenUpgrades}
+              >
+                <span>{t('nav.upgrades')}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            ) : null}
+          </CardContent>
+        </Card>
       </div>
-    </TooltipProvider>
+    </div>
   )
 }

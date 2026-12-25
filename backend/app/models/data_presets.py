@@ -1,12 +1,22 @@
 from typing import Dict
 from .schemas import AuditInput, ProcessStage, MaterialInput, WasteOutput
 
+# Illustrative reference preset configurations used for legacy API compatibility
+# and offline walkthrough tests. Production supplier workflows use database-backed
+# ledger records, not these presets.
+PRESET_METADATA: Dict[str, Dict[str, object]] = {
+    "textile": {"is_illustrative": True, "label": "Illustrative Textile Mill"},
+    "foundry": {"is_illustrative": True, "label": "Illustrative Casting Foundry"},
+    "chemical": {"is_illustrative": True, "label": "Illustrative Chemical Plant"},
+    "food_processing": {"is_illustrative": True, "label": "Illustrative Dairy & Food Unit"},
+}
+
 PRESET_AUDITS: Dict[str, AuditInput] = {
     "textile": AuditInput(
-        facility_name="Surat Texweave Dyeing Mill",
+        facility_name="Illustrative Textile Dyeing Mill",
         industry_type="textile",
-        location="Pandesara Industrial Estate, Surat, Gujarat",
-        reporting_period="August 2026",
+        location="Pandesara Industrial Estate, Gujarat, India",
+        reporting_period="Illustrative Monthly Period",
         grid_region="INDIA_WEST",
         stages=[
             ProcessStage(
@@ -14,15 +24,15 @@ PRESET_AUDITS: Dict[str, AuditInput] = {
                 name="Boiler Steam Generation",
                 category="thermal",
                 fuel_type="coal",
-                fuel_consumption_amount=18500.0,
+                fuel_consumption_amount=16000.0,
                 fuel_unit="kg",
-                electricity_kwh=3200.0,
+                electricity_kwh=3000.0,
                 raw_materials=[
-                    MaterialInput(name="treated_water", amount_kg=45000.0, cost_per_kg_inr=0.08)
+                    MaterialInput(name="treated_water", amount_kg=40000.0, cost_per_kg_inr=0.08)
                 ],
                 waste_streams=[
-                    WasteOutput(name="Flue Gas Stack Loss", amount_kg=3200.0, waste_type="thermal_loss", treatment_method="vented"),
-                    WasteOutput(name="Boiler Ash", amount_kg=1200.0, waste_type="solid_ash", treatment_method="landfill"),
+                    WasteOutput(name="Flue Gas Stack Loss", amount_kg=2800.0, waste_type="thermal_loss", treatment_method="vented"),
+                    WasteOutput(name="Boiler Ash", amount_kg=1000.0, waste_type="solid_ash", treatment_method="landfill"),
                 ],
                 operating_hours_per_month=600.0,
                 monthly_production_output_kg=25000.0,
@@ -33,14 +43,14 @@ PRESET_AUDITS: Dict[str, AuditInput] = {
                 category="chemical",
                 fuel_type="none",
                 fuel_consumption_amount=0.0,
-                electricity_kwh=11400.0,
+                electricity_kwh=11000.0,
                 raw_materials=[
-                    MaterialInput(name="raw_cotton", amount_kg=22000.0, cost_per_kg_inr=180.0),
-                    MaterialInput(name="reactive_dye", amount_kg=650.0, cost_per_kg_inr=520.0),
-                    MaterialInput(name="caustic_soda", amount_kg=1200.0, cost_per_kg_inr=42.0),
+                    MaterialInput(name="raw_cotton", amount_kg=20000.0, cost_per_kg_inr=180.0),
+                    MaterialInput(name="reactive_dye", amount_kg=600.0, cost_per_kg_inr=520.0),
+                    MaterialInput(name="caustic_soda", amount_kg=1100.0, cost_per_kg_inr=42.0),
                 ],
                 waste_streams=[
-                    WasteOutput(name="Spent Dye Effluent", amount_kg=28000.0, waste_type="chemical_effluent", treatment_method="discharged"),
+                    WasteOutput(name="Spent Dye Effluent", amount_kg=25000.0, waste_type="chemical_effluent", treatment_method="discharged"),
                 ],
                 operating_hours_per_month=520.0,
                 monthly_production_output_kg=20000.0,
@@ -50,14 +60,14 @@ PRESET_AUDITS: Dict[str, AuditInput] = {
                 name="Stenter Finishing & Curing",
                 category="thermal",
                 fuel_type="natural_gas",
-                fuel_consumption_amount=2400.0,
+                fuel_consumption_amount=2200.0,
                 fuel_unit="m3",
-                electricity_kwh=5800.0,
+                electricity_kwh=5500.0,
                 raw_materials=[
                     MaterialInput(name="general", amount_kg=150.0, cost_per_kg_inr=120.0)
                 ],
                 waste_streams=[
-                    WasteOutput(name="Hot Exhaust Air", amount_kg=800.0, waste_type="thermal_loss", treatment_method="vented"),
+                    WasteOutput(name="Hot Exhaust Air", amount_kg=750.0, waste_type="thermal_loss", treatment_method="vented"),
                 ],
                 operating_hours_per_month=480.0,
                 monthly_production_output_kg=19500.0,
@@ -68,10 +78,10 @@ PRESET_AUDITS: Dict[str, AuditInput] = {
                 category="chemical",
                 fuel_type="none",
                 fuel_consumption_amount=0.0,
-                electricity_kwh=7200.0,
+                electricity_kwh=6800.0,
                 raw_materials=[],
                 waste_streams=[
-                    WasteOutput(name="Hazardous ETP Sludge", amount_kg=3400.0, waste_type="toxic_sludge", treatment_method="landfill"),
+                    WasteOutput(name="Hazardous ETP Sludge", amount_kg=3000.0, waste_type="toxic_sludge", treatment_method="landfill"),
                 ],
                 operating_hours_per_month=720.0,
                 monthly_production_output_kg=19000.0,
@@ -79,10 +89,10 @@ PRESET_AUDITS: Dict[str, AuditInput] = {
         ],
     ),
     "foundry": AuditInput(
-        facility_name="Rajkot Precision Casting Works",
+        facility_name="Illustrative Precision Casting Works",
         industry_type="foundry",
-        location="Aji Industrial Area, Rajkot, Gujarat",
-        reporting_period="August 2026",
+        location="Aji Industrial Area, Rajkot, Gujarat, India",
+        reporting_period="Illustrative Monthly Period",
         grid_region="INDIA_WEST",
         stages=[
             ProcessStage(
@@ -136,10 +146,10 @@ PRESET_AUDITS: Dict[str, AuditInput] = {
         ],
     ),
     "chemical": AuditInput(
-        facility_name="Ankleshwar Pharma Intermediates",
+        facility_name="Illustrative Pharma Intermediates Unit",
         industry_type="chemical",
-        location="GIDC Ankleshwar, Bharuch, Gujarat",
-        reporting_period="August 2026",
+        location="GIDC Ankleshwar, Gujarat, India",
+        reporting_period="Illustrative Monthly Period",
         grid_region="INDIA_WEST",
         stages=[
             ProcessStage(
@@ -191,10 +201,10 @@ PRESET_AUDITS: Dict[str, AuditInput] = {
         ],
     ),
     "food_processing": AuditInput(
-        facility_name="Anand Dairy & Nutrition Processing",
+        facility_name="Illustrative Dairy & Nutrition Unit",
         industry_type="food_processing",
-        location="Anand Agri Hub, Anand, Gujarat",
-        reporting_period="August 2026",
+        location="Anand Agri Hub, Gujarat, India",
+        reporting_period="Illustrative Monthly Period",
         grid_region="INDIA_WEST",
         stages=[
             ProcessStage(

@@ -49,9 +49,12 @@ frontend/node_modules/.tmp/
 # Private uploaded documents & local databases (when added in Phase 2)
 uploads/
 backend/uploads/
+backend/.data/
 *.sqlite
 *.sqlite3
 *.db
+*.db-wal
+*.db-shm
 
 # Logs & runtime artifacts
 *.log

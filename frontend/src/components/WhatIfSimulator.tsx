@@ -1,352 +1,749 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { Check, RotateCcw, Save, Sliders, Trash2 } from 'lucide-react'
+import {
+  ApiError,
+  createScenario,
+  deleteScenario,
+  listScenarios,
+  optimizeUpgrades,
+  simulateScenario,
+} from '@/services/api'
 import type {
   AuditInput,
   AuditResult,
   CircularIntervention,
   SimulationResult,
 } from '@/types/audit'
-import { simulateScenario } from '@/services/api'
-import {
-  Sliders,
-  Sun,
-  Layers,
-  Flame,
-  Check,
-  RotateCcw,
-  Zap,
-} from 'lucide-react'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import type {
+  BudgetOptimizationResult,
+  OptimizationObjective,
+  Role,
+  SavedScenario,
+} from '@/types/platform'
+import { useI18n } from '@/lib/i18n'
+import { formatINR, formatNumberIN, formatTCO2e, parseNumberIN } from '@/lib/utils'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Slider } from '@/components/ui/slider'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { ErrorState } from '@/components/ui/error-state'
+import { Skeleton } from '@/components/ui/skeleton'
+import { toast } from '@/components/ui/sonner'
 
-interface WhatIfSimulatorProps {
-  auditInput: AuditInput
-  auditResult: AuditResult
-  recommendations: CircularIntervention[]
-  activeInterventionIds: string[]
-  onToggleIntervention: (id: string) => void
+export interface WhatIfSimulatorProps {
+  orgId?: string
+  facilityId?: string
+  periodId?: string
+  role?: Role
+  isDemo?: boolean
+  tariffInr?: number
+  budgetInr?: number
+  electricityFactor?: number
+  baselineAnnualKwh?: number
+  auditInput?: AuditInput | null
+  auditResult?: AuditResult | null
+  recommendations?: CircularIntervention[]
+  activeInterventionIds?: string[]
+  onToggleIntervention?: (id: string) => void
 }
 
 export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({
+  orgId,
+  facilityId,
+  periodId,
+  role,
+  isDemo = false,
+  tariffInr,
+  budgetInr,
+  electricityFactor,
+  baselineAnnualKwh,
   auditInput,
   auditResult,
-  recommendations,
-  activeInterventionIds,
+  recommendations = [],
+  activeInterventionIds = [],
   onToggleIntervention,
 }) => {
-  const [solarOffsetPct, setSolarOffsetPct] = useState<number>(30)
-  const [scrapBlendPct, setScrapBlendPct] = useState<number>(25)
-  const [thermalTuningPct, setThermalTuningPct] = useState<number>(15)
+  const { t, lang } = useI18n()
+  const isBuyer = role === 'buyer_reviewer'
+  const isOwner = role === 'owner'
+  const canEdit = isOwner
+  const isRestrictedPlanning = isBuyer || (Boolean(role) && !isOwner)
+
+  // Planning sensitivity (backend /api/planning/optimize)
+  const [budget, setBudget] = useState<number>(budgetInr ?? (isDemo ? 100000 : 0))
+  const [tariff, setTariff] = useState<number>(tariffInr ?? (isDemo ? 8 : 0))
+  const [objective, setObjective] = useState<OptimizationObjective>('shortest_payback')
+  const [optResult, setOptResult] = useState<BudgetOptimizationResult | null>(null)
+  const [optError, setOptError] = useState<ApiError | Error | null>(null)
+  const [optLoading, setOptLoading] = useState(false)
+
+  // Stage preset sliders (backend /api/simulate/scenario)
+  const [solarOffsetPct, setSolarOffsetPct] = useState<number>(0)
+  const [scrapBlendPct, setScrapBlendPct] = useState<number>(0)
+  const [thermalTuningPct, setThermalTuningPct] = useState<number>(0)
   const [simResult, setSimResult] = useState<SimulationResult | null>(null)
+  const [simError, setSimError] = useState<ApiError | Error | null>(null)
+  const [simLoading, setSimLoading] = useState(false)
+
+  // Saved Scenarios CRUD
+  const [savedScenarios, setSavedScenarios] = useState<SavedScenario[]>([])
+  const [scenarioName, setScenarioName] = useState('')
+  const [savingScenario, setSavingScenario] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<SavedScenario | null>(null)
+  const [compareIds, setCompareIds] = useState<string[]>([])
+  const [reloadNonce, setReloadNonce] = useState(0)
 
   useEffect(() => {
-    async function runSim() {
-      try {
-        const res = await simulateScenario({
-          audit_input: auditInput,
-          active_intervention_ids: activeInterventionIds,
+    if (budgetInr !== undefined) setBudget(budgetInr)
+  }, [budgetInr])
+
+  useEffect(() => {
+    if (tariffInr !== undefined) setTariff(tariffInr)
+  }, [tariffInr])
+
+  useEffect(() => {
+    if (isRestrictedPlanning || !orgId || !(tariff > 0)) {
+      setOptResult(null)
+      setOptLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    setOptLoading(true)
+    setOptError(null)
+    optimizeUpgrades(
+      {
+        facility_id: facilityId || null,
+        period_id: periodId || null,
+        budget_inr: Math.max(0, budget),
+        tariff_inr_per_kwh: Math.max(0, tariff),
+        objective,
+        baseline_annual_kwh: baselineAnnualKwh ?? null,
+        electricity_factor_kg_per_kwh: electricityFactor ?? null,
+        language: lang,
+      },
+      { signal: controller.signal }
+    )
+      .then((res) => setOptResult(res))
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setOptError(err instanceof Error ? err : new Error('Optimization failed'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setOptLoading(false)
+      })
+    return () => controller.abort()
+  }, [orgId, facilityId, periodId, budget, tariff, objective, baselineAnnualKwh, electricityFactor, lang, isRestrictedPlanning, reloadNonce])
+
+  useEffect(() => {
+    if (isBuyer || !auditInput) {
+      setSimResult(null)
+      return
+    }
+    const controller = new AbortController()
+    setSimLoading(true)
+    setSimError(null)
+    simulateScenario(
+      {
+        audit_input: auditInput,
+        active_intervention_ids: activeInterventionIds,
+        solar_offset_pct: solarOffsetPct,
+        scrap_blend_pct: scrapBlendPct,
+        thermal_tuning_pct: thermalTuningPct,
+        grid_region: auditInput.grid_region,
+        electricity_factor_kg_per_kwh: electricityFactor ?? null,
+      },
+      { signal: controller.signal }
+    )
+      .then((res) => setSimResult(res))
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setSimError(err instanceof Error ? err : new Error('Simulation failed'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSimLoading(false)
+      })
+    return () => controller.abort()
+  }, [auditInput, activeInterventionIds, solarOffsetPct, scrapBlendPct, thermalTuningPct, electricityFactor, isBuyer, reloadNonce])
+
+  useEffect(() => {
+    if (isRestrictedPlanning || !orgId || !(tariff > 0)) {
+      setOptResult(null)
+      setOptLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    listScenarios(facilityId, { signal: controller.signal })
+      .then((res) => setSavedScenarios(res))
+      .catch(() => {
+        if (!controller.signal.aborted) setSavedScenarios([])
+      })
+    return () => controller.abort()
+  }, [orgId, facilityId, isRestrictedPlanning, reloadNonce])
+
+  const handleSaveScenario = async () => {
+    if (!orgId || !scenarioName.trim()) {
+      toast.error('Enter a scenario name before saving.')
+      return
+    }
+    setSavingScenario(true)
+    try {
+      const created = await createScenario({
+        facility_id: facilityId || null,
+        name: scenarioName.trim(),
+        parameters_json: {
+          budget_inr: budget,
+          tariff_inr_per_kwh: tariff,
+          objective,
           solar_offset_pct: solarOffsetPct,
           scrap_blend_pct: scrapBlendPct,
           thermal_tuning_pct: thermalTuningPct,
-        })
-        setSimResult(res)
-      } catch (err) {
-        console.error('Simulation error:', err)
-      }
+          active_intervention_ids: activeInterventionIds,
+        },
+        results_json: {
+          is_projected: true,
+          portfolio_upfront_inr: optResult?.portfolio.total_upfront_inr ?? simResult?.total_capex_inr ?? null,
+          portfolio_annual_savings_inr:
+            optResult?.portfolio.total_annual_net_savings_inr ?? simResult?.total_annual_savings_inr ?? null,
+          portfolio_avoided_tco2e:
+            optResult?.portfolio.total_annual_avoided_tco2e ?? simResult?.total_co2_saved_tonnes ?? null,
+          simulated_co2e_tonnes: simResult?.simulated_co2e_tonnes ?? null,
+          baseline_co2e_tonnes: simResult?.baseline_co2e_tonnes ?? auditResult?.total_emissions_co2e_tonnes ?? null,
+        },
+      })
+      setSavedScenarios((prev) => [created, ...prev])
+      setScenarioName('')
+      toast.success('Scenario saved as projected.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save scenario.')
+    } finally {
+      setSavingScenario(false)
     }
-    runSim()
-  }, [auditInput, activeInterventionIds, solarOffsetPct, scrapBlendPct, thermalTuningPct])
-
-  const handleResetDefaults = () => {
-    setSolarOffsetPct(30)
-    setScrapBlendPct(25)
-    setThermalTuningPct(15)
   }
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amount)
+  const handleLoadScenario = (sc: SavedScenario) => {
+    const p = sc.parameters_json || {}
+    if (typeof p.budget_inr === 'number') setBudget(p.budget_inr)
+    if (typeof p.tariff_inr_per_kwh === 'number') setTariff(p.tariff_inr_per_kwh)
+    if (typeof p.objective === 'string') setObjective(p.objective as OptimizationObjective)
+    if (typeof p.solar_offset_pct === 'number') setSolarOffsetPct(p.solar_offset_pct)
+    if (typeof p.scrap_blend_pct === 'number') setScrapBlendPct(p.scrap_blend_pct)
+    if (typeof p.thermal_tuning_pct === 'number') setThermalTuningPct(p.thermal_tuning_pct)
+    toast.success(`Loaded "${sc.name}".`)
   }
 
-  const baselineTonnes = auditResult.total_emissions_co2e_tonnes
-  const simulatedTonnes = simResult ? simResult.simulated_co2e_tonnes : baselineTonnes
-  const reductionPct = simResult ? simResult.reduction_percentage : 0
-  const totalCapex = simResult ? simResult.total_capex_inr : 0
-  const totalSavings = simResult ? simResult.total_annual_savings_inr : 0
-  const paybackMonths = simResult ? simResult.overall_payback_months : 0
-  const newCircularity = simResult
-    ? simResult.simulated_circularity_index
-    : auditResult.circularity_index
+  const handleDeleteScenario = async () => {
+    if (!deleteTarget) return
+    try {
+      await deleteScenario(deleteTarget.id)
+      setSavedScenarios((prev) => prev.filter((s) => s.id !== deleteTarget.id))
+      setCompareIds((prev) => prev.filter((id) => id !== deleteTarget.id))
+      setDeleteTarget(null)
+      toast.success('Scenario deleted.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete scenario.')
+    }
+  }
+
+  const toggleCompare = (id: string) => {
+    setCompareIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id].slice(-4)
+    )
+  }
+
+  if (isBuyer) {
+    return <ErrorState kind="permission" message={t('errors.forbidden')} />
+  }
+
+  const baselineMonthlyT = simResult?.baseline_co2e_tonnes ?? auditResult?.total_emissions_co2e_tonnes ?? null
+  const proposedMonthlyT = simResult?.simulated_co2e_tonnes ?? null
+  const chartData =
+    baselineMonthlyT !== null && proposedMonthlyT !== null
+      ? [
+          { label: t('simulator.baseline'), tco2e: baselineMonthlyT },
+          { label: t('simulator.proposed'), tco2e: proposedMonthlyT },
+        ]
+      : []
+
+  const comparedScenarios = savedScenarios.filter((s) => compareIds.includes(s.id))
+  const sliderMax = Math.max(500000, Math.ceil(budget / 50000) * 50000)
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* Header Banner */}
+    <div className="space-y-5">
       <Card>
-        <CardContent className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
-              <Sliders className="w-4 h-4" />
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Sliders className="h-4 w-4 text-primary" aria-hidden="true" />
+                  {t('simulator.title')}
+                </CardTitle>
+                <StatusBadge status="projected" />
+                {isDemo || optResult?.is_demo ? <StatusBadge status="illustrative" /> : null}
+              </div>
+              <CardDescription>{t('simulator.subtitle')}</CardDescription>
             </div>
-            <div>
-              <CardTitle className="text-base sm:text-lg">
-                What-If Savings & Upgrade Simulator
-              </CardTitle>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Test different clean energy upgrades, see how much money you save, and check how fast it pays for itself
-              </p>
-            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSolarOffsetPct(0)
+                setScrapBlendPct(0)
+                setThermalTuningPct(0)
+              }}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('common.reset')}
+            </Button>
           </div>
-
-          <Badge variant="success" className="text-xs py-1 px-2.5 self-start sm:self-auto">
-            {activeInterventionIds.length} of {recommendations.length} Upgrades Selected
-          </Badge>
-        </CardContent>
+        </CardHeader>
       </Card>
 
-      {/* Gujarat DISCOM Real Tariff Context Banner */}
-      <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-emerald-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0 shadow-2xs">
-            <Zap className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-xs sm:text-sm text-slate-900">
-                Official Gujarat DISCOM Industrial Tariff Benchmark (GERC HTP-I)
-              </span>
-              <span className="text-[10px] text-emerald-800 border border-emerald-300/80 bg-emerald-50/80 px-2 py-0.5 rounded-md font-mono font-semibold shrink-0">
-                Rs 8.42 / kWh Delivered
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
-              Base Power: Rs 5.10 + FSA: Rs 2.85 + 15% State Electricity Duty. Every 1,000 kWh saved reduces your monthly DGVCL/Torrent bill by ~Rs 8,420.
-            </p>
-          </div>
-        </div>
-
-        <div className="text-left sm:text-right shrink-0 bg-emerald-50/70 px-3.5 py-2 rounded-xl border border-emerald-200/80">
-          <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Monthly Bill Deduction</span>
-          <span className="font-mono font-extrabold text-sm sm:text-base text-emerald-700">
-            {formatCurrency(totalSavings / 12)} / month
-          </span>
-        </div>
-      </div>
-
-      {/* Before vs. After KPI Readout Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        
-        {/* Metric 1: Carbon Reduction */}
-        <Card className="border-emerald-200 bg-emerald-50/20">
-          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-              Smoke & Pollution Cut
-            </span>
-            <div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-2xl sm:text-3xl font-black text-emerald-600 font-mono">
-                  -{reductionPct}%
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                {baselineTonnes.toFixed(1)}t → {simulatedTonnes.toFixed(1)}t smoke/mo
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Metric 2: New Circularity Score */}
-        <Card className="border-blue-200 bg-blue-50/20">
-          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-800">
-              Material Recycling Score
-            </span>
-            <div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-2xl sm:text-3xl font-black text-blue-600 font-mono">
-                  {newCircularity}
-                </span>
-                <span className="text-xs text-slate-400 font-mono">/ 100</span>
-              </div>
-              <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                +{Math.max(0, Math.round(newCircularity - auditResult.circularity_index))} pts recycling boost
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Metric 3: Total CapEx */}
+      {/* Budget & Tariff Sensitivity Controls */}
+      {orgId && !isRestrictedPlanning ? (
         <Card>
-          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              One-Time Setup Cost
-            </span>
-            <div>
-              <span className="text-xl sm:text-2xl font-black text-slate-900 font-mono">
-                {formatCurrency(totalCapex)}
-              </span>
-              <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                Total equipment & installation cost
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Metric 4: Blended Payback */}
-        <Card>
-          <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Payback Timeline
-            </span>
-            <div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">
-                  {paybackMonths}
-                </span>
-                <span className="text-xs text-slate-500">months to break even</span>
-              </div>
-              <p className="text-[10px] text-emerald-600 font-mono font-semibold mt-1">
-                {formatCurrency(totalSavings)}/yr saved on bills
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-      </div>
-
-      {/* Interactive Controls & Active Interventions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        
-        {/* Interactive Sliders Card */}
-        <Card>
-          <CardHeader className="p-4 sm:p-5 pb-2 flex flex-row items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-sm sm:text-base">Factory Adjustments</CardTitle>
-              <p className="text-[11px] text-slate-400">
-                Move the sliders to see what happens if you add solar panels, reuse scrap, or trap waste heat
-              </p>
-            </div>
-            <button
-              onClick={handleResetDefaults}
-              className="text-xs font-semibold text-slate-600 hover:text-emerald-700 flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-xl hover:bg-slate-100 transition-colors shrink-0 shadow-xs"
-              title="Reset sliders to defaults"
-            >
-              <RotateCcw className="w-3 h-3 text-slate-500" />
-              <span>Reset</span>
-            </button>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Budget & Tariff Sensitivity</CardTitle>
+            <CardDescription>{t('disclaimers.projectedVsMeasured')}</CardDescription>
           </CardHeader>
-
-          <CardContent className="p-4 sm:p-5 pt-2 space-y-5">
-            {/* Slider 1: Captive Solar */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-center text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-slate-700">
-                  <Sun className="w-3.5 h-3.5 text-amber-500" />
-                  Add Rooftop Solar Panels
-                </span>
-                <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
-                  {solarOffsetPct}% electricity from sun
-                </span>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <Label htmlFor="sim-budget">{t('planning.budgetLabel')}</Label>
+                  <span className="tabular-nums font-semibold">{formatINR(budget)}</span>
+                </div>
+                <Input
+                  id="sim-budget"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={budget}
+                  onChange={(e) => setBudget(Math.max(0, parseNumberIN(e.target.value) ?? 0))}
+                  className="tabular-nums"
+                />
+                <Slider
+                  value={[Math.min(budget, sliderMax)]}
+                  min={0}
+                  max={sliderMax}
+                  step={5000}
+                  onValueChange={([v]) => setBudget(v)}
+                />
               </div>
-              <Slider
-                value={[solarOffsetPct]}
-                max={100}
-                step={5}
-                onValueChange={(val) => setSolarOffsetPct(val[0])}
-              />
+              <div className="space-y-2">
+                <Label htmlFor="sim-tariff" className="text-xs">
+                  {t('planning.tariffLabel')}
+                </Label>
+                <Input
+                  id="sim-tariff"
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={tariff}
+                  onChange={(e) => setTariff(Math.max(0, parseNumberIN(e.target.value) ?? 0))}
+                  className="tabular-nums"
+                />
+                <Slider
+                  value={[Math.min(20, Math.max(0, tariff))]}
+                  min={0}
+                  max={20}
+                  step={0.25}
+                  onValueChange={([v]) => setTariff(v)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="sim-obj" className="text-xs">{t('planning.objectiveLabel')}</Label>
+                <Select value={objective} onValueChange={(v) => setObjective(v as OptimizationObjective)}>
+                  <SelectTrigger id="sim-obj">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="shortest_payback">{t('planning.objShortestPayback')}</SelectItem>
+                    <SelectItem value="max_net_savings">{t('planning.objMaxSavings')}</SelectItem>
+                    <SelectItem value="max_avoided_emissions">{t('planning.objMaxEmissions')}</SelectItem>
+                    <SelectItem value="max_npv">{t('planning.objMaxNpv')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
-            {/* Slider 2: Scrap Blend */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-center text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-slate-700">
-                  <Layers className="w-3.5 h-3.5 text-blue-500" />
-                  Reuse Factory Scrap & Waste
-                </span>
-                <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
-                  {scrapBlendPct}% scrap reused
-                </span>
-              </div>
-              <Slider
-                value={[scrapBlendPct]}
-                max={50}
-                step={5}
-                onValueChange={(val) => setScrapBlendPct(val[0])}
+            {optError ? (
+              <ErrorState
+                kind={
+                  optError instanceof ApiError && optError.isForbidden
+                    ? 'permission'
+                    : optError instanceof ApiError && (optError.isUnavailable || optError.isNetwork)
+                      ? 'unavailable'
+                      : 'generic'
+                }
+                message={optError.message}
+                onRetry={() => setReloadNonce((n) => n + 1)}
               />
-            </div>
-
-            {/* Slider 3: Thermal Tuning */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-center text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-slate-700">
-                  <Flame className="w-3.5 h-3.5 text-orange-500" />
-                  Trap Chimney Waste Heat
-                </span>
-                <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">
-                  +{thermalTuningPct}% heat saved
-                </span>
+            ) : optLoading ? (
+              <Skeleton className="h-24 w-full" />
+            ) : optResult ? (
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-lg border border-border bg-muted/30 p-3">
+                  <span className="text-xs text-muted-foreground block">Recommended (heuristic)</span>
+                  <span className="text-sm font-semibold text-foreground">
+                    {optResult.portfolio.selected_titles.join(', ') || 'None eligible within budget'}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-border bg-muted/30 p-3">
+                  <span className="text-xs text-muted-foreground block">{t('planning.upfrontCost')}</span>
+                  <span className="text-lg font-bold tabular-nums">
+                    {formatINR(optResult.portfolio.total_upfront_inr)}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-border bg-muted/30 p-3">
+                  <span className="text-xs text-muted-foreground block">{t('planning.annualNetSavings')}</span>
+                  <span className="text-lg font-bold tabular-nums text-primary">
+                    {formatINR(optResult.portfolio.total_annual_net_savings_inr)}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-border bg-muted/30 p-3">
+                  <span className="text-xs text-muted-foreground block">{t('planning.avoidedTco2e')}</span>
+                  <span className="text-lg font-bold tabular-nums">
+                    {formatTCO2e(optResult.portfolio.total_annual_avoided_tco2e, 2)}
+                  </span>
+                </div>
               </div>
-              <Slider
-                value={[thermalTuningPct]}
-                max={30}
-                step={5}
-                onValueChange={(val) => setThermalTuningPct(val[0])}
-              />
-            </div>
+            ) : null}
           </CardContent>
         </Card>
+      ) : null}
 
-        {/* Selected Interventions Checklist */}
-        <Card>
-          <CardHeader className="p-4 sm:p-5 pb-2">
-            <CardTitle className="text-sm sm:text-base">Selected Solutions & Upgrades</CardTitle>
-            <p className="text-[11px] text-slate-400">
-              Check or uncheck upgrades to see how overall cost and savings change
-            </p>
-          </CardHeader>
+      {/* Process-Stage What-If Sliders (when preset/stage audit active) */}
+      {auditInput ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Process-Stage Adjustments</CardTitle>
+              <CardDescription>
+                Evaluated server-side via /api/simulate/scenario (no client-side mismatch math).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span>{t('simulator.solarOffset')}</span>
+                  <span className="font-semibold tabular-nums">{solarOffsetPct}%</span>
+                </div>
+                <Slider value={[solarOffsetPct]} max={100} step={5} onValueChange={([v]) => setSolarOffsetPct(v)} />
+              </div>
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span>{t('simulator.scrapBlend')}</span>
+                  <span className="font-semibold tabular-nums">{scrapBlendPct}%</span>
+                </div>
+                <Slider value={[scrapBlendPct]} max={50} step={5} onValueChange={([v]) => setScrapBlendPct(v)} />
+              </div>
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span>{t('simulator.thermalTuning')}</span>
+                  <span className="font-semibold tabular-nums">{thermalTuningPct}%</span>
+                </div>
+                <Slider value={[thermalTuningPct]} max={30} step={5} onValueChange={([v]) => setThermalTuningPct(v)} />
+              </div>
 
-          <CardContent className="p-4 sm:p-5 pt-2 space-y-2">
-            {recommendations.map((rec) => {
-              const isActive = activeInterventionIds.includes(rec.id)
+              {recommendations.length > 0 && onToggleIntervention ? (
+                <div className="space-y-2 border-t border-border pt-3">
+                  <span className="text-xs font-semibold text-muted-foreground">Stage Upgrades</span>
+                  {recommendations.map((rec) => {
+                    const active = activeInterventionIds.includes(rec.id)
+                    return (
+                      <button
+                        key={rec.id}
+                        type="button"
+                        onClick={() => onToggleIntervention(rec.id)}
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                          active ? 'border-primary bg-accent/40' : 'border-border bg-card hover:bg-muted/40'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 font-medium truncate">
+                          {active ? <Check className="h-3.5 w-3.5 text-primary shrink-0" /> : null}
+                          <span className="truncate">{rec.title}</span>
+                        </span>
+                        <span className="tabular-nums text-muted-foreground shrink-0">
+                          {formatINR(rec.annual_opex_savings_inr)}/yr
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
 
-              return (
-                <button
-                  key={rec.id}
-                  onClick={() => onToggleIntervention(rec.id)}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-left text-xs transition-all ${
-                    isActive
-                      ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950 font-medium shadow-sm'
-                      : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate mr-2">
-                    <div
-                      className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
-                        isActive
-                          ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {isActive && <Check className="w-3 h-3" />}
+          <Card>
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-base">
+                  {t('simulator.baseline')} vs {t('simulator.proposed')}
+                </CardTitle>
+                <StatusBadge status="projected" />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {simError ? (
+                <ErrorState
+                  kind={simError instanceof ApiError && (simError.isUnavailable || simError.isNetwork) ? 'unavailable' : 'generic'}
+                  message={simError.message}
+                  onRetry={() => setReloadNonce((n) => n + 1)}
+                />
+              ) : simLoading ? (
+                <Skeleton className="h-56 w-full" />
+              ) : simResult ? (
+                <>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-lg border border-border bg-muted/30 p-3">
+                      <span className="text-muted-foreground block">Reduction</span>
+                      <span className="text-xl font-bold tabular-nums text-primary">
+                        -{formatNumberIN(simResult.reduction_percentage, 1)}%
+                      </span>
                     </div>
-                    <span className="truncate">{rec.title}</span>
+                    <div className="rounded-lg border border-border bg-muted/30 p-3">
+                      <span className="text-muted-foreground block">Blended payback</span>
+                      <span className="text-xl font-bold tabular-nums">
+                        {simResult.overall_payback_months !== null
+                          ? `${formatNumberIN(simResult.overall_payback_months, 1)} mo`
+                          : '—'}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-border bg-muted/30 p-3">
+                      <span className="text-muted-foreground block">Upfront cost</span>
+                      <span className="text-base font-bold tabular-nums">
+                        {formatINR(simResult.total_capex_inr)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-border bg-muted/30 p-3">
+                      <span className="text-muted-foreground block">Annual savings</span>
+                      <span className="text-base font-bold tabular-nums">
+                        {formatINR(simResult.total_annual_savings_inr)}
+                      </span>
+                    </div>
                   </div>
+                  {chartData.length > 0 ? (
+                    <div className="h-44 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={chartData} margin={{ top: 8, right: 16, left: 4, bottom: 8 }}>
+                          <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="label" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} />
+                          <YAxis tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} unit=" t" />
+                          <Tooltip formatter={(val: unknown) => [formatTCO2e(Number(val), 2), 'tCO₂e/mo']} />
+                          <Bar dataKey="tco2e" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : null}
+                  {simResult.electricity_factor_used ? (
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      Electricity factor used: {simResult.electricity_factor_used} kg CO₂e/kWh
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
 
-                  <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
-                    <span className="text-slate-400 font-sans">{rec.payback_period_months}mo</span>
-                    <span className="font-bold text-emerald-700">
-                      {formatCurrency(rec.annual_opex_savings_inr)}/yr
-                    </span>
-                  </div>
-                </button>
-              )
-            })}
+      {/* Named Saved Scenarios CRUD */}
+      {orgId && !isRestrictedPlanning ? (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">{t('simulator.savedScenarios')}</CardTitle>
+            <CardDescription>
+              Save named parameter sets to compare projected scenarios side-by-side.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {canEdit ? (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  value={scenarioName}
+                  onChange={(e) => setScenarioName(e.target.value)}
+                  placeholder="Scenario name (e.g. Tariff ₹9.50 stress test)"
+                />
+                <Button
+                  size="sm"
+                  disabled={savingScenario || !scenarioName.trim()}
+                  onClick={handleSaveScenario}
+                  className="shrink-0"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('simulator.saveScenario')}
+                </Button>
+              </div>
+            ) : null}
+
+            {savedScenarios.length > 0 ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Compare</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead className="text-right">Budget</TableHead>
+                    <TableHead className="text-right">Tariff</TableHead>
+                    <TableHead className="text-right">Avoided tCO₂e/yr</TableHead>
+                    <TableHead className="text-right">{t('common.actions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {savedScenarios.map((sc) => {
+                    const p = sc.parameters_json || {}
+                    const r = sc.results_json || {}
+                    const checked = compareIds.includes(sc.id)
+                    return (
+                      <TableRow key={sc.id}>
+                        <TableCell>
+                          <Button
+                            size="sm"
+                            variant={checked ? 'default' : 'outline'}
+                            onClick={() => toggleCompare(sc.id)}
+                          >
+                            {checked ? 'Selected' : 'Compare'}
+                          </Button>
+                        </TableCell>
+                        <TableCell className="font-medium">{sc.name}</TableCell>
+                        <TableCell><StatusBadge status="projected" /></TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatINR(p.budget_inr as number | undefined)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {typeof p.tariff_inr_per_kwh === 'number'
+                            ? `₹${formatNumberIN(p.tariff_inr_per_kwh, 2)}`
+                            : '—'}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatNumberIN(r.portfolio_avoided_tco2e as number | undefined, 2)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex gap-1">
+                            <Button size="sm" variant="ghost" onClick={() => handleLoadScenario(sc)}>
+                              {t('simulator.loadScenario')}
+                            </Button>
+                            {canEdit ? (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                aria-label={t('common.delete')}
+                                onClick={() => setDeleteTarget(sc)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+                              </Button>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            ) : (
+              <p className="text-xs text-muted-foreground">No saved scenarios yet.</p>
+            )}
+
+            {comparedScenarios.length >= 2 ? (
+              <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Badge variant="info">{t('simulator.compareScenarios')}</Badge>
+                  <span className="text-muted-foreground">All values projected</span>
+                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Metric</TableHead>
+                      {comparedScenarios.map((sc) => (
+                        <TableHead key={sc.id} className="text-right">{sc.name}</TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell>Upfront cost</TableCell>
+                      {comparedScenarios.map((sc) => (
+                        <TableCell key={sc.id} className="text-right tabular-nums">
+                          {formatINR(sc.results_json?.portfolio_upfront_inr as number | undefined)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Annual net savings</TableCell>
+                      {comparedScenarios.map((sc) => (
+                        <TableCell key={sc.id} className="text-right tabular-nums">
+                          {formatINR(sc.results_json?.portfolio_annual_savings_inr as number | undefined)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Avoided tCO₂e/yr</TableCell>
+                      {comparedScenarios.map((sc) => (
+                        <TableCell key={sc.id} className="text-right tabular-nums">
+                          {formatNumberIN(sc.results_json?.portfolio_avoided_tco2e as number | undefined, 2)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
+      ) : null}
 
-      </div>
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete saved scenario?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete "{deleteTarget?.name}" permanently?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteScenario}>{t('common.delete')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -1,261 +1,82 @@
-import { jsPDF } from 'jspdf'
-import autoTablePlugin from 'jspdf-autotable'
+import type { jsPDF } from 'jspdf'
 import type { AuditResult, CircularIntervention } from '@/types/audit'
+import type { BuyerReportPayload, LedgerCalculation } from '@/types/platform'
 
-// Safe helper to invoke autoTable regardless of how it was bundled by Vite/Rollup
-function runAutoTable(doc: jsPDF, options: any) {
-  if (typeof autoTablePlugin === 'function') {
-    autoTablePlugin(doc, options)
-  } else if (typeof (autoTablePlugin as any)?.default === 'function') {
-    ;(autoTablePlugin as any).default(doc, options)
-  } else if (typeof (doc as any)?.autoTable === 'function') {
-    ;(doc as any).autoTable(options)
-  } else {
-    throw new Error('PDF autoTable plugin is not initialized')
-  }
-}
+const DISCLAIMER_TEXT =
+  'Illustrative / supplier-reported estimate; not regulatory compliance or external assurance.'
+const TYPOGRAPHY_NOTE =
+  'Note: Standard downloadable PDF uses Latin typography (INR / CO2e) to prevent missing glyph rendering. For Devanagari (Hindi) script, use browser Print -> Save as PDF from the report screen.'
 
-export function generateAuditPDF(
-  auditResult: AuditResult,
-  recommendations: CircularIntervention[]
-): jsPDF {
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-  })
+type AutoTableFn = (doc: jsPDF, options: Record<string, unknown>) => void
 
-  // Format currency in Indian numbering (INR 12,34,567)
-  const formatCurrency = (val: number) => {
-    return 'INR ' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(val || 0)
-  }
-
-  const facilityName = auditResult?.facility_name || 'Industrial SME Facility'
-  const industryType = auditResult?.industry_type || 'Manufacturing'
-  const location = auditResult?.location || 'Gujarat, India'
-  const reportingPeriod = auditResult?.reporting_period || 'Current Fiscal Month'
-  const facilityCode = facilityName.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'CKT'
-
-  // Header Title
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(22)
-  doc.setTextColor(16, 42, 67) // #102A43 Dark Navy
-  doc.text('CarbonKhata', 14, 20)
-
-  // Status Badge
-  doc.setFillColor(247, 250, 249) // #F7FAF9 Light Background
-  doc.setDrawColor(0, 135, 108) // #00876C Secondary Emerald
-  doc.roundedRect(68, 13, 38, 8, 2, 2, 'FD')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
-  doc.setTextColor(0, 95, 75) // #005F4B Primary Deep Green
-  doc.text('VERIFIED AUDIT', 72, 18.5)
-
-  // Subtitle
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
-  doc.setTextColor(71, 85, 105) // slate-600
-  doc.text('Industrial Greenhouse Gas Inventory & Circular Economy Transition Report', 14, 27)
-
-  doc.setFontSize(8)
-  doc.setTextColor(100, 116, 139) // slate-500
-  doc.text('Framework: SEBI BRSR Core (Principle 6) | ISO 14064-1:2018 Specification', 14, 32)
-
-  // Right-aligned metadata
-  doc.setFontSize(7.5)
-  doc.setTextColor(100, 116, 139)
-  doc.text(`Report Ref: CK-2026-${facilityCode}-09`, 196, 18, { align: 'right' })
-  doc.text('Audit Date: 12 September 2026', 196, 23, { align: 'right' })
-  doc.text('Grid Region: Central Electricity Authority (West)', 196, 28, { align: 'right' })
-
-  // Header dividing line
-  doc.setDrawColor(15, 23, 42)
-  doc.setLineWidth(0.5)
-  doc.line(14, 35, 196, 35)
-
-  // Facility Snapshot Box
-  runAutoTable(doc, {
-    startY: 38,
-    margin: { left: 14, right: 14 },
-    theme: 'plain',
-    styles: {
-      fontSize: 8,
-      cellPadding: 3,
-      fillColor: [248, 250, 252], // slate-50
-      textColor: [15, 23, 42],
-      lineColor: [226, 232, 240], // slate-200
-      lineWidth: 0.2,
-    },
-    head: [[
-      { content: 'REPORTING FACILITY', styles: { fontStyle: 'bold', textColor: [100, 116, 139] } },
-      { content: 'SECTOR CLASSIFICATION', styles: { fontStyle: 'bold', textColor: [100, 116, 139] } },
-      { content: 'OPERATING LOCATION', styles: { fontStyle: 'bold', textColor: [100, 116, 139] } },
-      { content: 'REPORTING PERIOD', styles: { fontStyle: 'bold', textColor: [100, 116, 139] } },
-    ]],
-    body: [[
-      { content: facilityName, styles: { fontStyle: 'bold' } },
-      { content: `${industryType.charAt(0).toUpperCase() + industryType.slice(1)} Manufacturing`, styles: { fontStyle: 'bold' } },
-      { content: location, styles: { fontStyle: 'bold' } },
-      { content: reportingPeriod, styles: { fontStyle: 'bold' } },
-    ]],
-  })
-
-  // Table 1: GHG Inventory Assertion
-  const table1StartY = ((doc as any).lastAutoTable?.finalY || 55) + 8
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(15, 23, 42)
-  doc.text('1. EXECUTIVE GHG INVENTORY ASSERTION', 14, table1StartY)
-
-  const s1Kg = auditResult?.scope1_total_kg ?? 0
-  const s2Kg = auditResult?.scope2_total_kg ?? 0
-  const s3Kg = auditResult?.scope3_total_kg ?? 0
-  const s1Pct = auditResult?.scope1_percentage ?? 0
-  const s2Pct = auditResult?.scope2_percentage ?? 0
-  const s3Pct = auditResult?.scope3_percentage ?? 0
-  const totalKg = auditResult?.total_emissions_co2e_kg ?? (s1Kg + s2Kg + s3Kg)
-  const totalTonnes = auditResult?.total_emissions_co2e_tonnes ?? (totalKg / 1000)
-
-  runAutoTable(doc, {
-    startY: table1StartY + 3,
-    margin: { left: 14, right: 14 },
-    theme: 'grid',
-    styles: {
-      fontSize: 8,
-      cellPadding: 3,
-      textColor: [30, 41, 59],
-      lineColor: [226, 232, 240],
-    },
-    headStyles: {
-      fillColor: [241, 245, 249],
-      textColor: [51, 65, 85],
-      fontStyle: 'bold',
-    },
-    columnStyles: {
-      2: { halign: 'right' },
-      3: { halign: 'right', fontStyle: 'bold' },
-      4: { halign: 'right' },
-    },
-    head: [[
-      'GHG Scope Category',
-      'Primary Activity Drivers',
-      { content: 'Emissions (kg CO2e)', styles: { halign: 'right' } },
-      { content: 'Emissions (t CO2e)', styles: { halign: 'right' } },
-      { content: 'Contribution (%)', styles: { halign: 'right' } },
-    ]],
-    body: [
-      [
-        'Scope 1: Boiler & Furnace Fuel (Direct Combustion)',
-        'Process boilers, furnaces, thermal fluid heaters',
-        s1Kg.toLocaleString(),
-        (s1Kg / 1000).toFixed(2),
-        `${s1Pct}%`,
-      ],
-      [
-        'Scope 2: Grid Electricity / Power',
-        'Induction motors, pumps, air compressors, chillers',
-        s2Kg.toLocaleString(),
-        (s2Kg / 1000).toFixed(2),
-        `${s2Pct}%`,
-      ],
-      [
-        'Scope 3: Raw Materials & Waste',
-        'Purchased feedstocks, chemicals, solid waste streams',
-        s3Kg.toLocaleString(),
-        (s3Kg / 1000).toFixed(2),
-        `${s3Pct}%`,
-      ],
-      [
-        'Total Factory Carbon Footprint (Scope 1 + 2 + 3)',
-        'Comprehensive factory emissions inventory',
-        totalKg.toLocaleString(),
-        totalTonnes.toFixed(2),
-        '100.0%',
-      ],
-    ],
-  })
-
-  // Table 2: Clean Energy & Waste Saving Solutions
-  const table2StartY = ((doc as any).lastAutoTable?.finalY || 110) + 8
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(15, 23, 42)
-  doc.text('2. COSTED CLEAN ENERGY & WASTE SAVING SOLUTIONS', 14, table2StartY)
-
-  const recs = recommendations || []
-  const solutionsRows = recs.map((r) => [
-    r.title || 'Clean Energy Solution',
-    r.target_stage_name || 'Production Line',
-    formatCurrency(r.estimated_capex_inr || 0),
-    formatCurrency(r.annual_opex_savings_inr || 0),
-    (r.payback_period_months ?? 0).toString(),
-    (r.annual_co2_reduction_tonnes ?? 0).toString(),
+async function loadPdfLibs(): Promise<{ JsPDF: typeof jsPDF; runAutoTable: AutoTableFn }> {
+  const [{ jsPDF: JsPDFCtor }, autoTableModule] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
   ])
 
-  runAutoTable(doc, {
-    startY: table2StartY + 3,
-    margin: { left: 14, right: 14 },
-    theme: 'grid',
-    styles: {
-      fontSize: 8,
-      cellPadding: 2.5,
-      textColor: [30, 41, 59],
-      lineColor: [226, 232, 240],
-    },
-    headStyles: {
-      fillColor: [241, 245, 249],
-      textColor: [51, 65, 85],
-      fontStyle: 'bold',
-    },
-    columnStyles: {
-      0: { fontStyle: 'bold' },
-      2: { halign: 'right' },
-      3: { halign: 'right', fontStyle: 'bold', textColor: [4, 120, 87] },
-      4: { halign: 'right' },
-      5: { halign: 'right', fontStyle: 'bold' },
-    },
-    head: [[
-      'Solution Name',
-      'Target Factory Stage',
-      { content: 'Setup Cost (INR)', styles: { halign: 'right' } },
-      { content: 'Yearly Savings (INR)', styles: { halign: 'right' } },
-      { content: 'Payback (Mo)', styles: { halign: 'right' } },
-      { content: 'CO2 Cut (t/yr)', styles: { halign: 'right' } },
-    ]],
-    body: solutionsRows,
-  })
+  const modAny = autoTableModule as unknown as {
+    default?: AutoTableFn
+    autoTable?: AutoTableFn
+  }
 
-  // Signoff & Verification
-  const signoffY = ((doc as any).lastAutoTable?.finalY || 180) + 8
-  doc.setDrawColor(226, 232, 240)
-  doc.setLineWidth(0.3)
-  doc.line(14, signoffY, 196, signoffY)
+  const runAutoTable: AutoTableFn = (doc, options) => {
+    if (typeof modAny.default === 'function') {
+      modAny.default(doc, options)
+    } else if (typeof modAny === 'function') {
+      ;(modAny as unknown as AutoTableFn)(doc, options)
+    } else if (typeof modAny.autoTable === 'function') {
+      modAny.autoTable(doc, options)
+    } else if (typeof (doc as unknown as { autoTable?: (o: Record<string, unknown>) => void }).autoTable === 'function') {
+      ;(doc as unknown as { autoTable: (o: Record<string, unknown>) => void }).autoTable(options)
+    } else {
+      throw new Error('PDF AutoTable plugin failed to initialize.')
+    }
+  }
 
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  doc.setTextColor(100, 116, 139)
-  doc.text('Auditor System: CarbonKhata AI Engine v1.0.0', 14, signoffY + 5)
-  doc.setTextColor(4, 120, 87)
-  doc.text('Verification Status: Audit-Ready for Independent Third-Party Verification (ISO 14064-1)', 85, signoffY + 5)
-
-  return doc
+  return { JsPDF: JsPDFCtor as unknown as typeof jsPDF, runAutoTable }
 }
 
-export function downloadAuditPDF(
-  auditResult: AuditResult,
-  recommendations: CircularIntervention[]
-): void {
-  const doc = generateAuditPDF(auditResult, recommendations)
-  const safeName = (auditResult?.facility_name || 'facility').toLowerCase().replace(/[^a-z0-9]/g, '_')
-  const fileName = `carbonkhata_brsr_audit_${safeName}_${new Date().toISOString().slice(0, 10)}.pdf`
+// Helvetica built-in font cannot encode the Indian Rupee symbol (U+20B9) or subscript 2.
+function formatPdfINR(val: number | null | undefined): string {
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return 'N/A'
+  return `INR ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Number(val))}`
+}
 
+function formatPdfNumber(val: number | null | undefined, decimals = 2): string {
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return 'N/A'
+  return new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Number(val))
+}
+
+function safeAscii(val: string | null | undefined, fallback = 'N/A'): string {
+  if (!val) return fallback
+  return val
+    .replace(/₹/g, 'INR ')
+    .replace(/CO₂e/g, 'CO2e')
+    .replace(/tCO₂e/g, 'tCO2e')
+    .replace(/[–—]/g, '-')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim() || fallback
+}
+
+function formatIsoDate(dateInput?: string | Date | null): string {
+  const date = dateInput ? (dateInput instanceof Date ? dateInput : new Date(dateInput)) : new Date()
+  if (Number.isNaN(date.getTime())) return 'N/A'
+  return date.toISOString().slice(0, 10)
+}
+
+function triggerPdfBlobDownload(doc: jsPDF, fileName: string): void {
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_')
   try {
-    // Generate native blob for 100% reliable browser download
     const blob = doc.output('blob')
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = fileName
+    link.download = safeName
     link.style.display = 'none'
     document.body.appendChild(link)
     link.click()
@@ -263,17 +84,414 @@ export function downloadAuditPDF(
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
     }, 2000)
-  } catch (err) {
-    console.warn('Blob download fallback to doc.save():', err)
-    doc.save(fileName)
+  } catch {
+    doc.save(safeName)
   }
 }
 
-export function printAuditPDF(
+function addFooterToAllPages(doc: jsPDF, footerLeft: string): void {
+  const pageCount = doc.getNumberOfPages()
+  for (let i = 1; i <= pageCount; i += 1) {
+    doc.setPage(i)
+    const pageHeight = doc.internal.pageSize.getHeight()
+    doc.setDrawColor(216, 216, 210)
+    doc.setLineWidth(0.25)
+    doc.line(14, pageHeight - 16, 196, pageHeight - 16)
+
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(78, 90, 96)
+    doc.text(safeAscii(footerLeft), 14, pageHeight - 12)
+    doc.text(`Page ${i} of ${pageCount}`, 196, pageHeight - 12, { align: 'right' })
+    doc.text(safeAscii(TYPOGRAPHY_NOTE), 14, pageHeight - 8, { maxWidth: 182 })
+  }
+}
+
+function getLastAutoTableY(doc: jsPDF, fallback: number): number {
+  const last = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
+  return typeof last?.finalY === 'number' ? last.finalY : fallback
+}
+
+/**
+ * Generates an INTERNAL supplier working PDF (may include costs, upgrades, and full breakdown).
+ * Never pass this PDF to buyers — use exportBuyerPdf for allowlisted buyer-approved summaries.
+ */
+export async function generateInternalPdfDoc(params: {
+  facilityName: string
+  reportingPeriod: string
+  generatedAt?: string | Date
+  referenceId?: string
+  isDemo?: boolean
+  calculation?: LedgerCalculation | null
+  auditResult?: AuditResult | null
+  recommendations?: CircularIntervention[]
+}): Promise<jsPDF> {
+  const { JsPDF, runAutoTable } = await loadPdfLibs()
+  const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const generatedOn = formatIsoDate(params.generatedAt)
+  const reportRef = safeAscii(
+    params.referenceId || `CK-INT-${generatedOn.replace(/-/g, '')}`
+  )
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(20)
+  doc.setTextColor(16, 42, 67)
+  doc.text('CarbonKhata', 14, 19)
+
+  doc.setFillColor(247, 247, 242)
+  doc.setDrawColor(0, 95, 75)
+  doc.roundedRect(62, 12.5, 42, 7.5, 1.5, 1.5, 'FD')
+  doc.setFontSize(7.5)
+  doc.setTextColor(0, 95, 75)
+  doc.text(params.isDemo ? 'INTERNAL - SAMPLE DATA' : 'INTERNAL WORKING COPY', 65, 17.5)
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(78, 90, 96)
+  doc.text('Internal Emissions Summary & Upgrade Planning Working Report', 14, 26)
+
+  doc.setFontSize(7.5)
+  doc.text(`Ref: ${reportRef}`, 196, 16, { align: 'right' })
+  doc.text(`Reporting Period: ${safeAscii(params.reportingPeriod)}`, 196, 21, { align: 'right' })
+  doc.text(`Generated On: ${generatedOn}`, 196, 26, { align: 'right' })
+
+  doc.setDrawColor(0, 95, 75)
+  doc.setLineWidth(0.5)
+  doc.line(14, 31, 196, 31)
+
+  // Disclaimer banner
+  doc.setFillColor(250, 240, 223)
+  doc.setDrawColor(159, 90, 9)
+  doc.rect(14, 34, 182, 8, 'FD')
+  doc.setFontSize(7.5)
+  doc.setTextColor(115, 62, 4)
+  doc.text(safeAscii(DISCLAIMER_TEXT), 17, 39)
+
+  const calc = params.calculation
+  const legacy = params.auditResult
+  const scope1T = calc ? calc.scope1_tco2e : (legacy?.scope1_total_kg ?? 0) / 1000
+  const scope2T = calc ? calc.scope2_tco2e : (legacy?.scope2_total_kg ?? 0) / 1000
+  const scope3T = calc ? calc.scope3_tco2e : (legacy?.scope3_total_kg ?? 0) / 1000
+  const totalT = calc ? calc.total_tco2e : (legacy?.total_emissions_co2e_tonnes ?? scope1T + scope2T + scope3T)
+
+  runAutoTable(doc, {
+    startY: 46,
+    margin: { left: 14, right: 14, bottom: 22 },
+    theme: 'grid',
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    styles: { fontSize: 8, cellPadding: 2.8, textColor: [17, 20, 22], lineColor: [216, 216, 210] },
+    headStyles: { fillColor: [247, 247, 242], textColor: [16, 42, 67], fontStyle: 'bold' },
+    head: [['Facility', 'Reporting Period', 'Generated On', 'Coverage / Type']],
+    body: [[
+      safeAscii(params.facilityName),
+      safeAscii(params.reportingPeriod),
+      generatedOn,
+      calc ? (calc.is_partial ? 'Partial (unresolved items)' : 'Complete active records') : 'Process-stage estimate',
+    ]],
+  })
+
+  let y = getLastAutoTableY(doc, 65) + 8
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9.5)
+  doc.setTextColor(16, 42, 67)
+  doc.text('1. GHG INVENTORY ESTIMATE SUMMARY', 14, y)
+
+  const pct = (part: number) => (totalT > 0 ? `${formatPdfNumber((part / totalT) * 100, 1)}%` : 'N/A')
+  runAutoTable(doc, {
+    startY: y + 3,
+    margin: { left: 14, right: 14, bottom: 22 },
+    theme: 'grid',
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    styles: { fontSize: 8, cellPadding: 2.8, textColor: [17, 20, 22], lineColor: [216, 216, 210] },
+    headStyles: { fillColor: [236, 236, 230], textColor: [16, 42, 67], fontStyle: 'bold' },
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+    head: [['Scope Category', 'Emissions (tCO2e)', 'Share (%)']],
+    body: [
+      ['Scope 1: Direct fuel combustion', formatPdfNumber(scope1T, 2), pct(scope1T)],
+      ['Scope 2: Purchased grid electricity', formatPdfNumber(scope2T, 2), pct(scope2T)],
+      ['Scope 3: Purchased materials and waste', formatPdfNumber(scope3T, 2), pct(scope3T)],
+      ['Total Active Estimate', formatPdfNumber(totalT, 2), totalT > 0 ? '100.0%' : 'N/A'],
+    ],
+  })
+
+  if (calc && calc.raw_including_duplicates_tco2e > calc.total_tco2e) {
+    y = getLastAutoTableY(doc, 110) + 5
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(78, 90, 96)
+    const excluded = calc.raw_including_duplicates_tco2e - calc.total_tco2e
+    doc.text(
+      `Reporting correction: Excluded ${formatPdfNumber(excluded, 2)} tCO2e from repeated/duplicate records (${formatPdfNumber(calc.raw_including_duplicates_tco2e, 2)} raw -> ${formatPdfNumber(calc.total_tco2e, 2)} active unique). Not a physical reduction.`,
+      14,
+      y,
+      { maxWidth: 182 }
+    )
+    y += 6
+  } else {
+    y = getLastAutoTableY(doc, 110)
+  }
+
+  const recs = params.recommendations || []
+  if (recs.length > 0) {
+    y += 8
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(9.5)
+    doc.setTextColor(16, 42, 67)
+    doc.text('2. INTERNAL UPGRADE OPTIONS (CONFIDENTIAL - DO NOT SHARE WITH BUYERS)', 14, y)
+
+    runAutoTable(doc, {
+      startY: y + 3,
+      margin: { left: 14, right: 14, bottom: 22 },
+      theme: 'grid',
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
+      styles: { fontSize: 7.5, cellPadding: 2.5, textColor: [17, 20, 22], lineColor: [216, 216, 210] },
+      headStyles: { fillColor: [236, 236, 230], textColor: [16, 42, 67], fontStyle: 'bold' },
+      columnStyles: {
+        2: { halign: 'right' },
+        3: { halign: 'right' },
+        4: { halign: 'right' },
+        5: { halign: 'right' },
+      },
+      head: [[
+        'Option',
+        'Target Stage',
+        'Upfront Cost',
+        'Annual Net Savings',
+        'Payback (mo)',
+        'Avoided (tCO2e/yr)',
+      ]],
+      body: recs.map((r) => [
+        safeAscii(r.title),
+        safeAscii(r.target_stage_name),
+        formatPdfINR(r.estimated_capex_inr),
+        formatPdfINR(r.annual_opex_savings_inr),
+        r.payback_period_months !== null ? formatPdfNumber(r.payback_period_months, 1) : 'N/A',
+        formatPdfNumber(r.annual_co2_reduction_tonnes, 2),
+      ]),
+    })
+  }
+
+  addFooterToAllPages(doc, `CarbonKhata Internal Working Report | Ref ${reportRef} | Generated ${generatedOn}`)
+  return doc
+}
+
+/**
+ * Generates a BUYER-APPROVED allowlisted PDF containing ONLY BuyerReportPayload fields.
+ * Private invoices, issuer names, costs, tariffs, budgets, notes, and upgrades are strictly excluded.
+ */
+export async function generateBuyerPdfDoc(
+  payload: BuyerReportPayload,
+  generatedAt?: string | Date
+): Promise<jsPDF> {
+  const { JsPDF, runAutoTable } = await loadPdfLibs()
+  const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const generatedOn = formatIsoDate(generatedAt)
+  const isApproved = Boolean(payload.approval_date)
+  const reportRef = safeAscii(
+    isApproved
+      ? `CK-BYR-R${payload.report_revision}-${generatedOn.replace(/-/g, '')}`
+      : `CK-DRF-R${payload.report_revision}-${generatedOn.replace(/-/g, '')}`
+  )
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(20)
+  doc.setTextColor(16, 42, 67)
+  doc.text('CarbonKhata', 14, 19)
+
+  if (isApproved) {
+    doc.setFillColor(230, 243, 238)
+    doc.setDrawColor(0, 95, 75)
+    doc.roundedRect(62, 12.5, 48, 7.5, 1.5, 1.5, 'FD')
+    doc.setFontSize(7.5)
+    doc.setTextColor(0, 95, 75)
+    doc.text(payload.is_demo ? 'BUYER SUMMARY - SAMPLE' : 'SUPPLIER-APPROVED SUMMARY', 65, 17.5)
+  } else {
+    doc.setFillColor(250, 240, 223)
+    doc.setDrawColor(159, 90, 9)
+    doc.roundedRect(62, 12.5, 48, 7.5, 1.5, 1.5, 'FD')
+    doc.setFontSize(7.5)
+    doc.setTextColor(115, 62, 4)
+    doc.text(payload.is_demo ? 'DRAFT SAMPLE - NOT APPROVED' : 'DRAFT - NOT APPROVED', 65, 17.5)
+  }
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(78, 90, 96)
+  doc.text(
+    isApproved
+      ? 'Supplier-Approved Emissions Summary (Allowlisted Buyer Copy)'
+      : 'Draft Buyer Summary Preview (Pending Owner Approval - Do Not Distribute)',
+    14,
+    26
+  )
+
+  doc.setFontSize(7.5)
+  doc.text(`Revision: ${payload.report_revision}`, 196, 16, { align: 'right' })
+  doc.text(`Reporting Period: ${safeAscii(payload.period_label)}`, 196, 21, { align: 'right' })
+  doc.text(`Generated On: ${generatedOn}`, 196, 26, { align: 'right' })
+
+  doc.setDrawColor(0, 95, 75)
+  doc.setLineWidth(0.5)
+  doc.line(14, 31, 196, 31)
+
+  doc.setFillColor(250, 240, 223)
+  doc.setDrawColor(159, 90, 9)
+  doc.rect(14, 34, 182, 8.5, 'FD')
+  doc.setFontSize(7.5)
+  doc.setTextColor(115, 62, 4)
+  doc.text(safeAscii(payload.disclaimer || DISCLAIMER_TEXT), 17, 39.2, { maxWidth: 176 })
+
+  runAutoTable(doc, {
+    startY: 46,
+    margin: { left: 14, right: 14, bottom: 22 },
+    theme: 'grid',
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    styles: { fontSize: 8, cellPadding: 2.8, textColor: [17, 20, 22], lineColor: [216, 216, 210] },
+    headStyles: { fillColor: [247, 247, 242], textColor: [16, 42, 67], fontStyle: 'bold' },
+    head: [['Facility Label', 'Reporting Period', 'Coverage', 'Approval Date']],
+    body: [[
+      safeAscii(payload.facility_label),
+      safeAscii(payload.period_label),
+      safeAscii(payload.is_partial ? `${payload.coverage_status} (Partial)` : payload.coverage_status),
+      safeAscii(payload.approval_date ? formatIsoDate(payload.approval_date) : 'Pending approval'),
+    ]],
+  })
+
+  const y1 = getLastAutoTableY(doc, 65) + 8
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9.5)
+  doc.setTextColor(16, 42, 67)
+  doc.text(
+    isApproved
+      ? '1. APPROVED EMISSIONS SUMMARY'
+      : '1. DRAFT EMISSIONS SUMMARY (NOT APPROVED)',
+    14,
+    y1
+  )
+
+  runAutoTable(doc, {
+    startY: y1 + 3,
+    margin: { left: 14, right: 14, bottom: 22 },
+    theme: 'grid',
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    styles: { fontSize: 8.5, cellPadding: 3, textColor: [17, 20, 22], lineColor: [216, 216, 210] },
+    headStyles: { fillColor: [236, 236, 230], textColor: [16, 42, 67], fontStyle: 'bold' },
+    columnStyles: { 1: { halign: 'right' } },
+    head: [['Metric', 'Value']],
+    body: [
+      ['Scope 1 (Direct fuel)', `${formatPdfNumber(payload.scope1_tco2e, 2)} tCO2e`],
+      ['Scope 2 (Grid electricity)', `${formatPdfNumber(payload.scope2_tco2e, 2)} tCO2e`],
+      ['Scope 3 (Purchased materials & waste)', `${formatPdfNumber(payload.scope3_tco2e, 2)} tCO2e`],
+      ['Total Facility Estimate', `${formatPdfNumber(payload.total_tco2e, 2)} tCO2e`],
+      [
+        'Emission Intensity',
+        payload.intensity_per_unit !== null && payload.production_unit
+          ? `${formatPdfNumber(payload.intensity_per_unit, 4)} tCO2e / ${safeAscii(payload.production_unit)}`
+          : 'Not reported',
+      ],
+      ['Excluded Duplicate / Adjusted Records', String(payload.exclusion_count)],
+    ],
+  })
+
+  const y2 = getLastAutoTableY(doc, 120) + 8
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9.5)
+  doc.setTextColor(16, 42, 67)
+  doc.text('2. METHODOLOGY, BOUNDARY & FACTOR VERSIONS', 14, y2)
+
+  runAutoTable(doc, {
+    startY: y2 + 3,
+    margin: { left: 14, right: 14, bottom: 22 },
+    theme: 'grid',
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    styles: { fontSize: 8, cellPadding: 2.8, textColor: [17, 20, 22], lineColor: [216, 216, 210] },
+    headStyles: { fillColor: [236, 236, 230], textColor: [16, 42, 67], fontStyle: 'bold' },
+    head: [['Item', 'Detail']],
+    body: [
+      ['Methodology', safeAscii(payload.methodology)],
+      ['Factor Versions', safeAscii((payload.factor_versions || []).join(', ') || 'None disclosed')],
+      ['Inclusions Summary', safeAscii(payload.inclusions_summary)],
+      ['Exclusions Summary', safeAscii(payload.exclusions_summary)],
+      ['Boundary Note', safeAscii(payload.boundary_note || 'No additional boundary note.')],
+    ],
+  })
+
+  addFooterToAllPages(
+    doc,
+    isApproved
+      ? `CarbonKhata Buyer-Approved Summary | Ref ${reportRef} | Generated ${generatedOn}`
+      : `CarbonKhata Draft Buyer Preview - NOT APPROVED | Ref ${reportRef} | Generated ${generatedOn}`
+  )
+  return doc
+}
+
+export async function exportInternalPdf(params: {
+  facilityName: string
+  reportingPeriod: string
+  generatedAt?: string | Date
+  referenceId?: string
+  isDemo?: boolean
+  calculation?: LedgerCalculation | null
+  auditResult?: AuditResult | null
+  recommendations?: CircularIntervention[]
+}): Promise<void> {
+  const doc = await generateInternalPdfDoc(params)
+  const slug = params.facilityName.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+  const dateStamp = formatIsoDate(params.generatedAt)
+  triggerPdfBlobDownload(doc, `carbonkhata_internal_${slug}_${dateStamp}.pdf`)
+}
+
+export async function exportBuyerPdf(
+  payload: BuyerReportPayload,
+  generatedAt?: string | Date
+): Promise<void> {
+  const doc = await generateBuyerPdfDoc(payload, generatedAt)
+  const slug = payload.facility_label.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+  const dateStamp = formatIsoDate(generatedAt)
+  const prefix = payload.approval_date ? 'carbonkhata_buyer' : 'carbonkhata_draft_buyer'
+  triggerPdfBlobDownload(doc, `${prefix}_r${payload.report_revision}_${slug}_${dateStamp}.pdf`)
+}
+
+/**
+ * Legacy-compatible wrappers (now lazy-loaded and free of hardcoded dates/claims).
+ */
+export async function generateAuditPDF(
   auditResult: AuditResult,
   recommendations: CircularIntervention[]
-): void {
-  const doc = generateAuditPDF(auditResult, recommendations)
+): Promise<jsPDF> {
+  return generateInternalPdfDoc({
+    facilityName: auditResult.facility_name,
+    reportingPeriod: auditResult.reporting_period,
+    auditResult,
+    recommendations,
+    isDemo: auditResult.is_illustrative,
+  })
+}
+
+export async function downloadAuditPDF(
+  auditResult: AuditResult,
+  recommendations: CircularIntervention[]
+): Promise<void> {
+  await exportInternalPdf({
+    facilityName: auditResult.facility_name,
+    reportingPeriod: auditResult.reporting_period,
+    auditResult,
+    recommendations,
+    isDemo: auditResult.is_illustrative,
+  })
+}
+
+export async function printAuditPDF(
+  auditResult: AuditResult,
+  recommendations: CircularIntervention[]
+): Promise<void> {
+  const doc = await generateAuditPDF(auditResult, recommendations)
   const blob = doc.output('blob')
   const blobUrl = URL.createObjectURL(blob)
 
@@ -292,14 +510,14 @@ export function printAuditPDF(
       iframe.contentWindow?.focus()
       iframe.contentWindow?.print()
     } catch {
-      window.open(blobUrl, '_blank')
+      window.open(blobUrl, '_blank', 'noopener,noreferrer')
     }
     setTimeout(() => {
       try {
         document.body.removeChild(iframe)
         URL.revokeObjectURL(blobUrl)
       } catch {
-        // safe cleanup
+        // Safe cleanup
       }
     }, 60000)
   }

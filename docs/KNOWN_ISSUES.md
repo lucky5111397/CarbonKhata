@@ -1,81 +1,86 @@
-# Known Issues & Technical Debt Ledger
+# Known Issues &amp; Technical Debt Ledger
 
-This document tracks verified issues inherited from the upstream EcoSpot foundation (`6b467b26d28e60f88a42dd53ec7153c52ee3def4`) plus issues fixed during Phase 1 setup. Per Phase 1 rules, **scientific formulas and business logic were NOT silently altered** — calculation/logic issues are documented here for Phase 2.
+This document tracks issues inherited from the upstream EcoSpot foundation (`6b467b26d28e60f88a42dd53ec7153c52ee3def4`) plus Phase 1 fixes and current remediation status across `CALC-01..06`, `BUG-01..08`, `SEC-01..02`, `DEBT-01..03`, and `TEST-01`.
+
+> **Verification Honesty**: Code changes marked **Implemented fix, untested** have been written in source files but have **not** been executed under `pytest`, `npm run lint`, `tsc`, `npm run build`, live AI providers, or browser QA in this session.
 
 ---
 
-## Fixed in Phase 1
+## Previously Verified in Phase 1
 
 | ID | Area | Issue | Resolution |
 | :--- | :--- | :--- | :--- |
-| FIX-01 | `backend/requirements.txt` | `pypdf` was imported in `bill_extractor.py` but missing from `requirements.txt`. | Added `pypdf>=5.0.0` and `python-dotenv>=1.0.0` (verified installed). |
-| FIX-02 | `backend/app/main.py` | CORS used `allow_origins=["*"]` with `allow_credentials=True` (invalid CORS combination / overly permissive). | Configured `CORS_ORIGINS` env var defaulting to local dev origins; disables `allow_credentials` if `*` is explicitly set. |
-| FIX-03 | `backend/run.py`, `backend/app/main.py` | `.env` files were not loaded automatically. | Added `python-dotenv` `load_dotenv()`. |
-| FIX-04 | `frontend/src/services/api.ts`, `render.yaml` | Render `fromService.property: host` returns a bare hostname without `https://` or `/api`. | Added `resolveApiBaseUrl()` to prepend `https://` (or `http://` for localhost) and append `/api`; disabled `autoDeploy` in `render.yaml`. |
-| FIX-05 | `frontend/package-lock.json` | 14 npm vulnerabilities (including 2 critical: `vite`, `cross-spawn`; 3 high: `brace-expansion`, `dompurify`, `source-map-js`). | Ran non-breaking `npm audit fix` (no `--force`), resolving all critical and high issues. See SEC-01 for the 4 remaining moderate transitive advisories. |
+| FIX-01 | `backend/requirements.txt` | `pypdf` imported but missing from `requirements.txt`. | Added `pypdf` and `python-dotenv` (now expanded with SQLAlchemy, Alembic, psycopg, argon2-cffi, httpx, Pillow, pypdfium2, defusedxml). |
+| FIX-02 | `backend/app/main.py` | CORS combined `allow_origins=["*"]` with `allow_credentials=True`. | Uses `CORS_ORIGINS` env var; disables `allow_credentials` if `*` is supplied. |
+| FIX-03 | `backend/run.py`, `backend/app/main.py` | `.env` files were not loaded automatically. | Loads `backend/.env` via `python-dotenv` and `app/config.py`. |
+| FIX-04 | `frontend/src/services/api.ts`, `render.yaml` | Render `fromService.property: host` returns a bare hostname without `https://` or `/api`. | Normalized in `api.ts`; `autoDeploy: false` preserved in `render.yaml`. |
+| FIX-05 | `frontend/package-lock.json` | Critical/high npm advisories in upstream lockfile. | Non-breaking `npm audit fix` resolved critical/high items; see `SEC-01` below for moderate transitive advisories. |
 
 ---
 
-## Open — High Priority (Deferred to Phase 2)
+## Calculation Issues (`CALC-01` – `CALC-06`)
 
-### CALC-01: Electricity Bill Parser Inserts Hardcoded Default Values
-- **Files**: `backend/app/services/bill_extractor.py` (lines 277–342, 378), `frontend/src/services/api.ts` (lines 326–365)
-- **Finding**: When regex matching fails on a non-fuel document, backend defaults `kwh = 27600.0`, `kva = 440.0`, `consumer_name = "Surat Texweave Dyeing Mill Pvt Ltd"`, `consumer_no = "HT-29481/09-08"`, `billing_period = "August 2026"`, fuel fallbacks (`coal = 18500`, `natural_gas = 2400`, `diesel = 1500`), and `total_bill_amount_inr = 145687.50` for fuel challans. The frontend fallback always injects `fuel_type: 'coal'`, `18500 kg` coal, and `2400 m³` natural gas even on electricity-only bills.
-- **Impact**: Unrecognized or incomplete uploads silently produce fabricated utility metrics instead of flagging missing fields.
-
-### CALC-02: Recommendation Engine Artificial ₹60,000 Savings Floor
-- **File**: `backend/app/services/circular_recommender.py` (line 345)
-- **Finding**: `annual_savings = max(60000.0, annual_savings)` imposes an artificial minimum annual saving regardless of actual plant size or baseline emissions. Also `annual_savings_factor` in `INTERVENTION_TEMPLATES` is defined but unused, and missing stage breakdown falls back to `baseline_co2 = 25000.0`.
-- **Impact**: Small MSMEs receive overstated ROI and artificially shortened payback periods.
-
-### CALC-03: Frontend Fallback Calculations Diverge from Backend Engine
-- **Files**: `frontend/src/services/api.ts` vs `backend/app/services/emission_engine.py`, `scenario_simulator.py`, `quick_estimator.py`
-- **Findings**:
-  - `clientSideAuditFallback` hardcodes `gridFactor = 0.81` instead of using `audit.grid_region`.
-  - Material factors omit `recycled_polyester`, `caustic_soda`, `scrap_steel`, `virgin_aluminium`, `recycled_aluminium`, `process_water`, `milk_raw`, `packaging_cardboard`. Substring matching (`name.includes('polyester')`) misclassifies `recycled_polyester` as `4.3` instead of `1.4`.
-  - Waste factor is hardcoded to `0.45` instead of treatment-specific backend values (`landfill: 1.15`, `incinerated: 1.85`, `vented: 0.95`, `recycled_offsite: 0.09`).
-  - `circularity_index` is hardcoded to `34.5`.
-  - Pareto cutoff uses `cumulative <= 80` instead of backend `prev_cumulative < 80.0`.
-  - `simulateScenario` fallback omits the 95% reduction cap.
-  - `generateQuickEstimate` fallback uses different stage splits (`0.2/0.5/0.2/0.1`) and names than backend.
-
-### CALC-04: Water Treated as `general` Material (`1.50 kg CO2e/kg`) in Quick Estimator
-- **Files**: `backend/app/services/quick_estimator.py` + `backend/app/services/emission_engine.py`
-- **Finding**: `quick_estimator.py` emits `"Softened Water"` / `"Boiler Softened Feedwater"` and `data_presets.py` uses `"treated_water"`, whereas `MATERIAL_EMISSION_FACTORS` only matches `"process_water"` (`0.0003`). Unmatched names fall back to `"general": 1.50`, inflating Scope 3 emissions by orders of magnitude (e.g., 45,000 kg water → 67.5 tCO2e!).
-- **Impact**: Major Scope 3 accuracy bug for textile/food quick-estimated and preset audits.
-
-### CALC-05: Treatment Method String Mismatch (`recycled` vs `recycled_offsite`)
-- **Files**: `backend/app/services/quick_estimator.py`, `backend/app/services/emission_engine.py`
-- **Finding**: `quick_estimator.py` sets `treatment_method: "recycled"`, while `WASTE_EMISSION_FACTORS` and `compute_circularity_index()` only recognize `"recycled_offsite"`. Recycled streams are billed `0.40` instead of `0.09` and excluded from circularity credit.
-
-### CALC-06: Emission Factor Discrepancies & Unversioned Constants
-- **Files**: `backend/app/services/emission_engine.py`, `docs/UPSTREAM_README.md`, `backend/app/services/scenario_simulator.py`
-- **Findings**:
-  - `natural_gas` is `2.05` in code vs `2.75` in upstream README.
-  - `biomass` is `0.08` in code vs `0.05` in upstream README.
-  - `scenario_simulator.py` line 32 hardcodes `0.81` for solar offset instead of using `GRID_EMISSION_FACTORS[grid_region]`.
-  - Frontend UI (`MetricCards.tsx`, `SankeyFlow.tsx`, `ComplianceReport.tsx`) hardcodes `0.81 kg CO2/unit` and `Central Electricity Authority (West)` regardless of selected `grid_region`.
-
-### TEST-01: Upstream Failing Bill Extractor Test
-- **Files**: `backend/tests/test_bill_extractor.py` (line 58), `backend/app/services/bill_extractor.py` (line 381)
-- **Finding**: Test asserts `result.confidence_score >= 0.90`, but deterministic heuristic fallback returns `0.85`. Test was **preserved intact** (not weakened) and currently fails when Ollama/Gemini are unavailable.
+| ID | Status | Files | Summary |
+| :--- | :--- | :--- | :--- |
+| **CALC-01** | Implemented fix, untested | `backend/app/services/bill_extractor.py`, `frontend/src/services/api.ts`, `frontend/src/types/audit.ts` | Removed all hardcoded fabricated bill defaults (`27600`, `440`, `18500`, `2400`, `1500`, `145687.50`, `"Surat Texweave Dyeing Mill Pvt Ltd"`, `"HT-29481/09-08"`, `"August 2026"`). Missing fields return `None` with explicit `review_status`; explicit `0` is preserved. |
+| **CALC-02** | Implemented fix, untested | `backend/app/services/circular_recommender.py` | Removed the artificial `max(60000.0, annual_savings)` floor and `25000.0` fallback baseline. Added `Decimal`-safe `evaluate_upgrade_options(...)` with payback, simple return, NPV, guarded single-sign-change IRR, baseline-kWh cap, and heuristic budget portfolio labeled non-optimal. |
+| **CALC-03** | Implemented fix, untested | `frontend/src/services/api.ts` | Removed `clientSideAuditFallback` and all mismatched browser-side calculation fallbacks (`0.81`, `34.5`, hardcoded waste factor, divergent Pareto cutoff/stage splits). API failures now surface explicit unavailable/retry states (`ErrorState`). |
+| **CALC-04** | Implemented fix, untested | `backend/app/services/factor_registry.py`, `emission_engine.py`, `quick_estimator.py` | Mapped `softened_water`, `boiler_softened_feedwater`, `treated_water`, and `water` aliases to `process_water` (`0.0003 kg CO2e/kg`) instead of falling back to `general: 1.50`. Strict ledger calculation (`resolve_factor`) never falls back silently to `general` or `0`. |
+| **CALC-05** | Implemented fix, untested | `backend/app/services/factor_registry.py`, `emission_engine.py`, `quick_estimator.py` | Normalized `recycled` to `recycled_offsite` (`0.09 kg CO2e/kg`) and credited both cleanly in `compute_circularity_index()`. Checked `recycled_polyester` before `polyester`. |
+| **CALC-06** | Implemented fix, untested *(verification caveat remains)* | `backend/app/services/factor_registry.py`, `scenario_simulator.py`, `frontend/src/components/{MetricCards,SankeyFlow,ComplianceReport}.tsx` | Replaced hardcoded `0.81` in `scenario_simulator.py` and UI components with resolved `grid_region` / explicit factor snapshots. Separated illustrative `Demo v1` from `Reference Preset v1`. **Remaining caveat**: `Reference Preset v1` keeps `source_url=None` and documents the upstream code-vs-README discrepancy (`natural_gas`: `2.05` vs `2.75`, `biomass`: `0.08` vs `0.05`) pending verification against primary published sources. |
 
 ---
 
-## Open — Medium Priority
+## Functional &amp; UI Bugs (`BUG-01` – `BUG-08`)
 
-| ID | File(s) | Description |
-| :--- | :--- | :--- |
-| BUG-01 | `backend/app/services/bill_extractor.py` | `billing_period` regex captures across newlines and truncates at 18 chars (`"August 2026\nContra"` in test output). |
-| BUG-02 | `backend/app/services/bill_extractor.py`, `frontend/src/components/AuditWizard.tsx` | Extraction source badge checks exact strings (`'ollama_qwen3_8b'`, `'pypdf_stream'`, `'gemini_multimodal'`), whereas backend emits `'ollama_qwen3 (plain_text)'`, `'heuristic_regex (pypdf_pdf_stream)'`, `'gemini_multimodal (plain_text)'` — badge always falls through to `DISCOM Heuristic Parser`. |
-| BUG-03 | `backend/app/services/bill_extractor.py` | Accepted image uploads (`.png`, `.jpg`, `.jpeg`) are not sent to OCR/vision models; raw ASCII fallback produces unusable text. |
-| BUG-04 | `backend/app/services/chat_engine.py` (line 156) | Checks `hasattr(request.audit_input, 'boiler_fuel_type')` which does not exist on `AuditInput`. |
-| BUG-05 | `backend/app/services/tariff_service.py` | `effective_rate_per_kwh` divides total bill (including fixed demand charges) by kWh, producing `12.81` on the sample DGVCL bill instead of documented `8.42`. |
-| BUG-06 | `frontend/src/components/ComplianceReport.tsx`, `frontend/src/services/pdfGenerator.ts` | Report audit date is hardcoded to `12 September 2026` with ref suffix `-09`. |
-| BUG-07 | `frontend/src/services/csvParser.ts` | Uses naive `split(',')` (breaks on quoted commas) and drops `treatment_method` on import/export; no validation for negative values or malformed rows. |
-| BUG-08 | `backend/app/routers/chat.py` | `get_ai_status()` hardcodes `"vision_ocr": "Standard Heuristic Parser"` even when Ollama/Gemini are configured. |
-| SEC-01 | `frontend/package-lock.json` | 4 moderate transitive npm advisories remain in `vite-plugin-pwa@1.3.0 -> workbox-build -> glob/minimatch`. Resolving requires downgrading `vite-plugin-pwa` to `1.1.0` or upgrading to `2.0.0` (deferred to avoid breaking major change). |
-| SEC-02 | `backend/app/routers/audit.py` | `/api/audit/parse-bill` lacks upload file-size limits, content-type/magic-byte validation, and PII redaction before sending bill text to external LLMs. |
-| DEBT-01 | `frontend/src/App.css`, `frontend/src/assets/*`, `frontend/public/icons.svg`, `backend/app/services/{audit,recommendation,simulator}_engine.py` | Unused Vite starter files and unused Python re-export wrappers. |
-| DEBT-02 | `frontend/src/components/AuditWizard.tsx` | Large monolithic component (1,898 lines) combining Quick Setup, Bill OCR, and Advanced Stage Editor. |
-| DEBT-03 | `backend/app/services/chat_engine.py`, `frontend/src/services/api.ts` | Hardcoded demonstration numbers (`INR 11.2 Lakhs`, `~77 tonnes/year`, `202.6 tCO2e/month`) inside heuristic chat replies. |
+| ID | Status | Files | Summary |
+| :--- | :--- | :--- | :--- |
+| **BUG-01** | Implemented fix, untested | `backend/app/services/bill_extractor.py` | Restricted `billing_period` extraction to single-line matching so newlines are no longer captured and truncated. |
+| **BUG-02** | Implemented fix, untested | `backend/app/services/bill_extractor.py`, `frontend/src/components/DocumentReview.tsx`, `AuditWizard.tsx`, `src/locales/{en,hi}.json` | Replaced mismatched badge string checks with honest canonical `extraction_source` tags (`amd_tokenlab_vision`, `amd_tokenlab_text`, `gemini_vision`, `gemini_text`, `pypdf_local_rules`, `plain_text_local_rules`, `manual_required`). |
+| **BUG-03** | Implemented fix, untested | `backend/app/services/document_storage.py`, `bill_extractor.py`, `ai_provider.py` | Added bounded scanned-PDF rendering (`pypdfium2`, max 5 pages, max 1600px PNG) and opt-in vision calls via `ai_provider` (AMD Token Lab / Gemini). When `local_only` or unconfigured, returns `manual_required` instead of decoding binary bytes as text. |
+| **BUG-04** | Implemented fix, untested | `backend/app/services/chat_engine.py` | Fixed non-existent `audit_input.boiler_fuel_type` lookup by inspecting `audit_input.stages`. |
+| **BUG-05** | Implemented fix, untested | `backend/app/services/tariff_service.py` | Added `decompose_electricity_bill(...)` separating `energy_rate_per_kwh`, `variable_rate_per_kwh`, and `all_in_effective_rate_per_kwh` (fixed demand, fuel surcharge, duty/tax, rebates) with zero-kWh guard and component reconciliation notes. |
+| **BUG-06** | Implemented fix, untested | `frontend/src/components/ComplianceReport.tsx`, `frontend/src/services/pdfGenerator.ts` | Removed hardcoded `12 September 2026` and `-09` suffix. Reports now separate **Reporting Period** from **Generated On** date dynamically. |
+| **BUG-07** | Implemented fix, untested | `frontend/src/services/csvParser.ts`, `backend/app/services/ledger_service.py` | Replaced naive `split(',')` with RFC-4180 CSV parsing (quoted commas, escaped quotes, UTF-8 BOM, CRLF/LF, Indian number formats), preserved `treatment_method`, added negative/malformed row errors, and added `sanitizeCsvCell()` formula neutralization. |
+| **BUG-08** | Implemented fix, untested | `backend/app/routers/chat.py`, `backend/app/services/ai_provider.py` | Removed hardcoded `"vision_ocr": "Standard Heuristic Parser"` and Ollama status strings. `GET /api/chat/status` performs zero model calls and reports honest per-provider states (`connected_last_request`, `configured`, `temporarily_unavailable`, `manual_mode`). |
+
+---
+
+## Security Issues (`SEC-01` – `SEC-02`)
+
+| ID | Status | Files | Summary |
+| :--- | :--- | :--- | :--- |
+| **SEC-01** | Open (deferred) | `frontend/package-lock.json` | Moderate transitive npm advisories inherited from `vite-plugin-pwa` → `workbox-build` (`glob`/`minimatch`). Deferred to avoid forcing breaking major upgrades; re-check after running `npm audit` during verification. |
+| **SEC-02** | Implemented fix, untested | `backend/app/services/document_storage.py`, `ai_provider.py`, `backend/app/routers/documents.py`, `audit.py` | Enforced 15 MiB size limit, declared MIME + magic-byte validation (`%PDF-`, PNG, JPEG, UTF-8 text/CSV), executable/HTML/SVG/archive/XML rejection, 20-page PDF cap, encrypted PDF detection, 8000×8000 / 40M-pixel Pillow cap, UUID private storage outside `frontend/public`, path-traversal guards, `X-Content-Type-Options: nosniff` + `Cache-Control: no-store, private`, and PII/secret redaction (`redact_sensitive_text`) before any consented cloud AI call. |
+
+---
+
+## Technical Debt (`DEBT-01` – `DEBT-03`)
+
+| ID | Status | Files | Summary |
+| :--- | :--- | :--- | :--- |
+| **DEBT-01** | Partially addressed / preserved | `frontend/src/App.css`, `frontend/src/assets/*`, `frontend/public/icons.svg`, `backend/app/services/{audit,recommendation,simulator}_engine.py` | Legacy Python re-export wrappers are intentionally preserved for backward compatibility with existing tests/imports; unused starter assets remain low-priority cleanup items. |
+| **DEBT-02** | Implemented partial refactor, untested | `frontend/src/components/AuditWizard.tsx` | Kept legacy Quick Setup, 4 Gujarat presets, and Advanced Stage Editor inside `AuditWizard.tsx`, while new ledger, document review, and TallyPrime import workflows live in dedicated modular components (`RecordsLedger.tsx`, `DocumentReview.tsx`, `TallyImportView.tsx`). Further splitting of `AuditWizard.tsx` remains optional maintenance. |
+| **DEBT-03** | Implemented fix, untested | `backend/app/services/chat_engine.py`, `frontend/src/services/api.ts` | Removed hardcoded demonstration figures (`INR 11.2 Lakhs`, `~77 tonnes/year`, `202.6 tCO2e/month`) from chat replies and API fallbacks. |
+
+---
+
+## Legacy Test (`TEST-01`)
+
+| ID | Status | Files | Summary |
+| :--- | :--- | :--- | :--- |
+| **TEST-01** | **Expected failure (preserved intentionally)** | `backend/tests/test_bill_extractor.py` (lines 57–58, 67), `backend/app/services/bill_extractor.py` | **Legacy offline extraction test preserved unchanged.** The old test asserts `result.confidence_score &gt;= 0.90` and `len(result.suggested_stages) == 4` for the offline DGVCL fixture. CarbonKhata's honest extractor **no longer fabricates `0.90` confidence scores** (`confidence_score=None`) or placeholder stage splits (`suggested_stages=[]`). When `pytest` is run later, this test is expected to fail until the test suite is updated to match the non-fabricating contract. |
+
+---
+
+## Static Audit Alignment Notes (Updated, Untested)
+
+Mismatches reported in `@be-api` (#24) and `@integrator` static audit (#30) have been updated in source code (**still untested at runtime**):
+1. `frontend/src/services/api.ts`: bidirectional contract adapters added across `auth` (`acceptInvitation`), `orgs`, `ledger`, `documents` (`confirmDocument`), `planning`, `reports` (including safe stringification of `factor_versions`/`inclusions_summary`/`exclusions_summary`), and `chat` (`.status` → `.state` / `.ok` → `.reachable`).
+2. `backend/app/services/demo_seed.py`: `compute_demo_duplicate_key(...)` delegates to `ledger_service.build_duplicate_identity_key(...)`.
+3. `backend/app/models/schemas.py` &amp; `backend/app/routers/auth.py`: added `electricity_tariff_inr` and `available_budget_inr` to `OrgSummary` (redacted to `None` for `buyer_reviewer`).
+4. `backend/app/routers/ledger.py` &amp; `documents.py`: sibling conflict re-checks on editing excluded/duplicate records and confirming conflicting doc lines; ASCII filename allowlist on `Content-Disposition`.
+5. `frontend/src/components/RecordsLedger.tsx`: fixed `downloadCsvFile` 3-arg signature calls and `review_status` (`'approved'` / `'conflict'`).
+6. `frontend/src/components/{RecommendationCards,WhatIfSimulator,ComplianceReport}.tsx` &amp; `frontend/src/data/presetAudits.ts`: owner-only gating on `/api/planning/*`, `'active'`/`'approved'` buyer relationship statuses, and removed stale preset labels.
+7. `.gitignore`: verified `backend/.data/` and `.env*` are ignored.
+8. `frontend/src/services/pdfGenerator.ts`: standard Helvetica PDF fonts lack Devanagari glyph coverage; Hindi report PDFs should use browser Print-to-PDF (`@media print` light stylesheet) until an embedded Unicode Devanagari font is added if needed.

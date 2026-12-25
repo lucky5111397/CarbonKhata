@@ -1,485 +1,994 @@
-import React, { useState } from 'react'
-import type { AuditResult, AuditInput } from '@/types/audit'
-import {
-  Zap,
-  Flame,
-  Box,
-  Recycle,
-  AlertTriangle,
-  GitFork,
-  CheckCircle2,
-  ArrowRight,
-  Activity,
-  Sparkles,
-} from 'lucide-react'
-import { Card, CardTitle, CardContent } from '@/components/ui/card'
+import React, { useMemo, useState } from 'react'
+import { ArrowRight, GitFork, Info } from 'lucide-react'
+import type { AuditInput, AuditResult } from '@/types/audit'
+import type { LedgerCalculation } from '@/types/platform'
+import { useI18n } from '@/lib/i18n'
+import { formatNumberIN } from '@/lib/utils'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge } from '@/components/ui/status-badge'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
-interface SankeyFlowProps {
-  auditResult: AuditResult
-  auditInput: AuditInput
+export type FlowUnit = 'tco2e' | 'kwh' | 'kg'
+
+export interface SankeyFlowProps {
+  auditResult?: AuditResult | null
+  auditInput?: AuditInput | null
+  ledgerCalc?: LedgerCalculation | null
   onOpenSolutions?: () => void
+}
+
+interface RawLink {
+  id: string
+  source: string
+  sourceLabel: string
+  sourceColor: string
+  target: string
+  targetLabel: string
+  targetColor: string
+  value: number
+  sourceCol: 0 | 1
+  targetCol: 1 | 2
+  meta?: {
+    factorVersion?: string | null
+    factorValue?: number | null
+    factorUnit?: string | null
+    isIllustrative?: boolean
+    detail?: string | null
+  }
+}
+
+interface LayoutNode {
+  id: string
+  label: string
+  col: 0 | 1 | 2
+  value: number
+  color: string
+  x: number
+  y: number
+  width: number
+  height: number
+  meta?: RawLink['meta']
+}
+
+interface LayoutLink {
+  id: string
+  source: LayoutNode
+  target: LayoutNode
+  value: number
+  thickness: number
+  sy: number
+  ty: number
+  color: string
+  path: string
+  meta?: RawLink['meta']
+}
+
+const SVG_WIDTH = 920
+const SVG_HEIGHT = 420
+const NODE_WIDTH = 18
+const PAD_TOP = 24
+const PAD_BOTTOM = 24
+const COL_X: [number, number, number] = [175, 451, 727]
+const NODE_GAP = 16
+
+function truncate(val: string, max = 22): string {
+  const s = val.trim()
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`
+}
+
+function buildSankeyLayout(links: RawLink[]): {
+  nodes: LayoutNode[]
+  layoutLinks: LayoutLink[]
+} {
+  const validLinks = links.filter((l) => Number.isFinite(l.value) && l.value > 0)
+  if (validLinks.length === 0) return { nodes: [], layoutLinks: [] }
+
+  const nodeMap = new Map<
+    string,
+    { id: string; label: string; col: 0 | 1 | 2; color: string; inVal: number; outVal: number; meta?: RawLink['meta'] }
+  >()
+
+  const ensureNode = (
+    id: string,
+    label: string,
+    col: 0 | 1 | 2,
+    color: string,
+    meta?: RawLink['meta']
+  ) => {
+    const existing = nodeMap.get(id)
+    if (existing) {
+      if (!existing.meta && meta) existing.meta = meta
+      return existing
+    }
+    const created = { id, label, col, color, inVal: 0, outVal: 0, meta }
+    nodeMap.set(id, created)
+    return created
+  }
+
+  for (const link of validLinks) {
+    const src = ensureNode(link.source, link.sourceLabel, link.sourceCol, link.sourceColor, link.meta)
+    const dst = ensureNode(link.target, link.targetLabel, link.targetCol, link.targetColor, link.meta)
+    src.outVal += link.value
+    dst.inVal += link.value
+  }
+
+  const columns: [typeof nodeMap extends Map<string, infer V> ? V[] : never, typeof nodeMap extends Map<string, infer V> ? V[] : never, typeof nodeMap extends Map<string, infer V> ? V[] : never] = [[], [], []]
+  for (const n of nodeMap.values()) {
+    columns[n.col].push(n)
+  }
+  columns.forEach((col) => col.sort((a, b) => Math.max(b.inVal, b.outVal) - Math.max(a.inVal, a.outVal)))
+
+  const usableHeight = SVG_HEIGHT - PAD_TOP - PAD_BOTTOM
+  let scale = Infinity
+  for (const col of columns) {
+    if (col.length === 0) continue
+    const totalValue = col.reduce((sum, n) => sum + Math.max(n.inVal, n.outVal), 0)
+    const gapTotal = Math.max(0, col.length - 1) * NODE_GAP
+    const avail = Math.max(80, usableHeight - gapTotal)
+    if (totalValue > 0) {
+      scale = Math.min(scale, avail / totalValue)
+    }
+  }
+  if (!Number.isFinite(scale) || scale <= 0) scale = 1
+
+  const layoutNodeMap = new Map<string, LayoutNode>()
+  columns.forEach((col, colIdx) => {
+    const totalH =
+      col.reduce((sum, n) => sum + Math.max(6, Math.max(n.inVal, n.outVal) * scale), 0) +
+      Math.max(0, col.length - 1) * NODE_GAP
+    let currentY = PAD_TOP + Math.max(0, (usableHeight - totalH) / 2)
+    for (const n of col) {
+      const value = Math.max(n.inVal, n.outVal)
+      const height = Math.max(6, value * scale)
+      const layoutNode: LayoutNode = {
+        id: n.id,
+        label: n.label,
+        col: colIdx as 0 | 1 | 2,
+        value,
+        color: n.color,
+        x: COL_X[colIdx as 0 | 1 | 2],
+        y: currentY,
+        width: NODE_WIDTH,
+        height,
+        meta: n.meta,
+      }
+      layoutNodeMap.set(n.id, layoutNode)
+      currentY += height + NODE_GAP
+    }
+  })
+
+  const outOffsets = new Map<string, number>()
+  const inOffsets = new Map<string, number>()
+  const layoutLinks: LayoutLink[] = []
+
+  for (const link of validLinks) {
+    const source = layoutNodeMap.get(link.source)
+    const target = layoutNodeMap.get(link.target)
+    if (!source || !target) continue
+    const thickness = Math.max(2, link.value * scale)
+    const sOff = outOffsets.get(source.id) ?? 0
+    const tOff = inOffsets.get(target.id) ?? 0
+    const sy = Math.min(source.y + source.height - thickness / 2, source.y + sOff + thickness / 2)
+    const ty = Math.min(target.y + target.height - thickness / 2, target.y + tOff + thickness / 2)
+    outOffsets.set(source.id, sOff + thickness)
+    inOffsets.set(target.id, tOff + thickness)
+
+    const x0 = source.x + source.width
+    const x1 = target.x
+    const y0Top = source.y + Math.min(source.height - 1, sOff)
+    const y0Bot = Math.min(source.y + source.height, y0Top + thickness)
+    const y1Top = target.y + Math.min(target.height - 1, tOff)
+    const y1Bot = Math.min(target.y + target.height, y1Top + thickness)
+    const cx = (x0 + x1) / 2
+
+    const path = [
+      `M ${x0} ${y0Top}`,
+      `C ${cx} ${y0Top}, ${cx} ${y1Top}, ${x1} ${y1Top}`,
+      `L ${x1} ${y1Bot}`,
+      `C ${cx} ${y1Bot}, ${cx} ${y0Bot}, ${x0} ${y0Bot}`,
+      'Z',
+    ].join(' ')
+
+    layoutLinks.push({
+      id: link.id,
+      source,
+      target,
+      value: link.value,
+      thickness,
+      sy,
+      ty,
+      color: link.sourceColor,
+      path,
+      meta: link.meta,
+    })
+  }
+
+  return { nodes: Array.from(layoutNodeMap.values()), layoutLinks }
+}
+
+function normalizeToKg(qty: number | null | undefined, unit: string | null | undefined): number | null {
+  if (qty === null || qty === undefined || !Number.isFinite(qty) || qty <= 0) return null
+  const u = (unit || '').trim().toLowerCase()
+  if (u === 'kg' || u === 'kilogram' || u === 'kilograms') return qty
+  if (u === 'g' || u === 'gram' || u === 'grams') return qty / 1000
+  if (u === 't' || u === 'tonne' || u === 'tonnes' || u === 'mt') return qty * 1000
+  return null
+}
+
+function normalizeToKwh(qty: number | null | undefined, unit: string | null | undefined): number | null {
+  if (qty === null || qty === undefined || !Number.isFinite(qty) || qty <= 0) return null
+  const u = (unit || '').trim().toLowerCase()
+  if (u === 'kwh') return qty
+  if (u === 'mwh') return qty * 1000
+  if (u === 'wh') return qty / 1000
+  return null
+}
+
+const CHART_COLORS = {
+  scope1: 'hsl(var(--chart-4))',
+  scope2: 'hsl(var(--chart-1))',
+  scope3: 'hsl(var(--chart-2))',
+  active: 'hsl(var(--chart-3))',
+  neutral: 'hsl(var(--chart-5))',
 }
 
 export const SankeyFlow: React.FC<SankeyFlowProps> = ({
   auditResult,
   auditInput,
+  ledgerCalc,
   onOpenSolutions,
 }) => {
-  const [selectedNode, setSelectedNode] = useState<string>(
-    auditResult.hotspots[0]?.stage_id || 'fuel'
+  const { t } = useI18n()
+  const [unit, setUnit] = useState<FlowUnit>('tco2e')
+  const [activeNodeId, setActiveNodeId] = useState<string | null>(null)
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+
+  const unitLabel = unit === 'tco2e' ? 'tCO₂e' : unit === 'kwh' ? 'kWh' : 'kg'
+
+  const { links, excludedNonUnitCount } = useMemo<{
+    links: RawLink[]
+    excludedNonUnitCount: number
+  }>(() => {
+    const out: RawLink[] = []
+    let skipped = 0
+
+    if (ledgerCalc && ledgerCalc.inclusions && ledgerCalc.inclusions.length > 0) {
+      if (unit === 'tco2e') {
+        for (const item of ledgerCalc.inclusions) {
+          if (item.co2e_tonnes <= 0) continue
+          const scopeKey = item.scope === 1 ? 'src-s1' : item.scope === 2 ? 'src-s2' : 'src-s3'
+          const scopeName =
+            item.scope === 1
+              ? t('overview.scope1')
+              : item.scope === 2
+                ? t('overview.scope2')
+                : t('overview.scope3')
+          const scopeColor =
+            item.scope === 1
+              ? CHART_COLORS.scope1
+              : item.scope === 2
+                ? CHART_COLORS.scope2
+                : CHART_COLORS.scope3
+          const midId = `mid-${item.record_id}`
+          const meta: RawLink['meta'] = {
+            factorVersion: item.factor_version_tag,
+            factorValue: item.factor_value,
+            factorUnit: item.factor_unit,
+            isIllustrative: item.is_illustrative,
+            detail: item.formula || null,
+          }
+          out.push({
+            id: `l1-${item.record_id}`,
+            source: scopeKey,
+            sourceLabel: scopeName,
+            sourceColor: scopeColor,
+            target: midId,
+            targetLabel: item.activity_name,
+            targetColor: scopeColor,
+            value: item.co2e_tonnes,
+            sourceCol: 0,
+            targetCol: 1,
+            meta,
+          })
+          out.push({
+            id: `l2-${item.record_id}`,
+            source: midId,
+            sourceLabel: item.activity_name,
+            sourceColor: scopeColor,
+            target: 'dst-active',
+            targetLabel: t('overview.totalEmissions'),
+            targetColor: CHART_COLORS.active,
+            value: item.co2e_tonnes,
+            sourceCol: 1,
+            targetCol: 2,
+            meta,
+          })
+        }
+        return { links: out, excludedNonUnitCount: 0 }
+      }
+
+      if (unit === 'kwh') {
+        for (const item of ledgerCalc.inclusions) {
+          const kwh = normalizeToKwh(item.normalised_quantity ?? item.quantity, item.normalised_unit ?? item.unit)
+          if (kwh === null) {
+            skipped += 1
+            continue
+          }
+          const midId = `mid-${item.record_id}`
+          const meta: RawLink['meta'] = {
+            factorVersion: item.factor_version_tag,
+            factorValue: item.factor_value,
+            factorUnit: item.factor_unit,
+            isIllustrative: item.is_illustrative,
+          }
+          out.push({
+            id: `lk1-${item.record_id}`,
+            source: 'src-grid',
+            sourceLabel: 'Grid electricity',
+            sourceColor: CHART_COLORS.scope2,
+            target: midId,
+            targetLabel: item.activity_name,
+            targetColor: CHART_COLORS.scope2,
+            value: kwh,
+            sourceCol: 0,
+            targetCol: 1,
+            meta,
+          })
+          out.push({
+            id: `lk2-${item.record_id}`,
+            source: midId,
+            sourceLabel: item.activity_name,
+            sourceColor: CHART_COLORS.scope2,
+            target: 'dst-kwh-total',
+            targetLabel: 'Total metered kWh',
+            targetColor: CHART_COLORS.active,
+            value: kwh,
+            sourceCol: 1,
+            targetCol: 2,
+            meta,
+          })
+        }
+        return { links: out, excludedNonUnitCount: skipped }
+      }
+
+      // kg mass-only view (never mixes litres, m3, or kWh!)
+      for (const item of ledgerCalc.inclusions) {
+        const kg = normalizeToKg(item.normalised_quantity ?? item.quantity, item.normalised_unit ?? item.unit)
+        if (kg === null) {
+          skipped += 1
+          continue
+        }
+        const srcId =
+          item.record_kind === 'waste'
+            ? 'src-waste'
+            : item.record_kind === 'fuel_consumption' || item.record_kind === 'fuel_purchase'
+              ? 'src-fuel-kg'
+              : 'src-mat-kg'
+        const srcLabel =
+          srcId === 'src-waste'
+            ? 'Waste (kg)'
+            : srcId === 'src-fuel-kg'
+              ? 'Solid fuel (kg)'
+              : 'Purchased materials (kg)'
+        const srcColor =
+          srcId === 'src-waste'
+            ? CHART_COLORS.neutral
+            : srcId === 'src-fuel-kg'
+              ? CHART_COLORS.scope1
+              : CHART_COLORS.scope3
+        const midId = `mid-${item.record_id}`
+        const meta: RawLink['meta'] = {
+          factorVersion: item.factor_version_tag,
+          factorValue: item.factor_value,
+          factorUnit: item.factor_unit,
+          isIllustrative: item.is_illustrative,
+        }
+        out.push({
+          id: `lm1-${item.record_id}`,
+          source: srcId,
+          sourceLabel: srcLabel,
+          sourceColor: srcColor,
+          target: midId,
+          targetLabel: item.activity_name,
+          targetColor: srcColor,
+          value: kg,
+          sourceCol: 0,
+          targetCol: 1,
+          meta,
+        })
+        out.push({
+          id: `lm2-${item.record_id}`,
+          source: midId,
+          sourceLabel: item.activity_name,
+          sourceColor: srcColor,
+          target: item.record_kind === 'waste' ? 'dst-waste' : 'dst-inputs-kg',
+          targetLabel: item.record_kind === 'waste' ? 'Waste streams (kg)' : 'Active mass inputs (kg)',
+          targetColor: item.record_kind === 'waste' ? CHART_COLORS.neutral : CHART_COLORS.active,
+          value: kg,
+          sourceCol: 1,
+          targetCol: 2,
+          meta,
+        })
+      }
+      return { links: out, excludedNonUnitCount: skipped }
+    }
+
+    // Legacy preset / stage view
+    if (auditResult && auditResult.stage_breakdowns.length > 0) {
+      const factorLabel = auditResult.factor_versions?.join(', ') || null
+      if (unit === 'tco2e') {
+        for (const s of auditResult.stage_breakdowns) {
+          const midId = `stg-${s.stage_id}`
+          const meta: RawLink['meta'] = {
+            factorVersion: factorLabel,
+            isIllustrative: auditResult.is_illustrative,
+          }
+          if (s.scope1_co2e_kg > 0) {
+            out.push({
+              id: `ls1-${s.stage_id}`,
+              source: 'src-s1',
+              sourceLabel: t('overview.scope1'),
+              sourceColor: CHART_COLORS.scope1,
+              target: midId,
+              targetLabel: s.stage_name,
+              targetColor: CHART_COLORS.scope1,
+              value: s.scope1_co2e_kg / 1000,
+              sourceCol: 0,
+              targetCol: 1,
+              meta,
+            })
+          }
+          if (s.scope2_co2e_kg > 0) {
+            out.push({
+              id: `ls2-${s.stage_id}`,
+              source: 'src-s2',
+              sourceLabel: t('overview.scope2'),
+              sourceColor: CHART_COLORS.scope2,
+              target: midId,
+              targetLabel: s.stage_name,
+              targetColor: CHART_COLORS.scope2,
+              value: s.scope2_co2e_kg / 1000,
+              sourceCol: 0,
+              targetCol: 1,
+              meta,
+            })
+          }
+          if (s.scope3_co2e_kg > 0) {
+            out.push({
+              id: `ls3-${s.stage_id}`,
+              source: 'src-s3',
+              sourceLabel: t('overview.scope3'),
+              sourceColor: CHART_COLORS.scope3,
+              target: midId,
+              targetLabel: s.stage_name,
+              targetColor: CHART_COLORS.scope3,
+              value: s.scope3_co2e_kg / 1000,
+              sourceCol: 0,
+              targetCol: 1,
+              meta,
+            })
+          }
+          if (s.total_co2e_kg > 0) {
+            out.push({
+              id: `lout-${s.stage_id}`,
+              source: midId,
+              sourceLabel: s.stage_name,
+              sourceColor: s.is_pareto_hotspot ? CHART_COLORS.scope1 : CHART_COLORS.active,
+              target: 'dst-em-total',
+              targetLabel: t('overview.totalEmissions'),
+              targetColor: CHART_COLORS.active,
+              value: s.total_co2e_kg / 1000,
+              sourceCol: 1,
+              targetCol: 2,
+              meta,
+            })
+          }
+        }
+        return { links: out, excludedNonUnitCount: 0 }
+      }
+
+      if (unit === 'kwh' && auditInput) {
+        for (const s of auditInput.stages) {
+          if (s.electricity_kwh <= 0) {
+            skipped += 1
+            continue
+          }
+          const midId = `stg-${s.id}`
+          out.push({
+            id: `lsk1-${s.id}`,
+            source: 'src-grid',
+            sourceLabel: 'Grid electricity',
+            sourceColor: CHART_COLORS.scope2,
+            target: midId,
+            targetLabel: s.name,
+            targetColor: CHART_COLORS.scope2,
+            value: s.electricity_kwh,
+            sourceCol: 0,
+            targetCol: 1,
+            meta: { factorVersion: factorLabel, isIllustrative: auditResult.is_illustrative },
+          })
+          out.push({
+            id: `lsk2-${s.id}`,
+            source: midId,
+            sourceLabel: s.name,
+            sourceColor: CHART_COLORS.scope2,
+            target: 'dst-kwh-total',
+            targetLabel: 'Stage electricity (kWh)',
+            targetColor: CHART_COLORS.active,
+            value: s.electricity_kwh,
+            sourceCol: 1,
+            targetCol: 2,
+          })
+        }
+        return { links: out, excludedNonUnitCount: skipped }
+      }
+
+      if (unit === 'kg' && auditInput) {
+        for (const s of auditInput.stages) {
+          const midId = `stg-${s.id}`
+          const matKg = s.raw_materials.reduce((acc, m) => acc + Math.max(0, m.amount_kg), 0)
+          const fuelKg =
+            s.fuel_type && s.fuel_type !== 'none'
+              ? normalizeToKg(s.fuel_consumption_amount, s.fuel_unit) ?? 0
+              : 0
+          const wasteKg = s.waste_streams.reduce((acc, w) => acc + Math.max(0, w.amount_kg), 0)
+          if (
+            s.fuel_type &&
+            s.fuel_type !== 'none' &&
+            s.fuel_consumption_amount > 0 &&
+            normalizeToKg(s.fuel_consumption_amount, s.fuel_unit) === null
+          ) {
+            skipped += 1
+          }
+          if (matKg > 0) {
+            out.push({
+              id: `lsm-${s.id}`,
+              source: 'src-mat-kg',
+              sourceLabel: 'Raw materials (kg)',
+              sourceColor: CHART_COLORS.scope3,
+              target: midId,
+              targetLabel: s.name,
+              targetColor: CHART_COLORS.scope3,
+              value: matKg,
+              sourceCol: 0,
+              targetCol: 1,
+            })
+          }
+          if (fuelKg > 0) {
+            out.push({
+              id: `lsf-${s.id}`,
+              source: 'src-fuel-kg',
+              sourceLabel: 'Solid fuel (kg)',
+              sourceColor: CHART_COLORS.scope1,
+              target: midId,
+              targetLabel: s.name,
+              targetColor: CHART_COLORS.scope1,
+              value: fuelKg,
+              sourceCol: 0,
+              targetCol: 1,
+            })
+          }
+          const outProductKg = Math.max(0, s.monthly_production_output_kg)
+          if (outProductKg > 0 && (matKg > 0 || fuelKg > 0)) {
+            out.push({
+              id: `lsp-${s.id}`,
+              source: midId,
+              sourceLabel: s.name,
+              sourceColor: CHART_COLORS.active,
+              target: 'dst-product-kg',
+              targetLabel: 'Finished output (kg)',
+              targetColor: CHART_COLORS.active,
+              value: outProductKg,
+              sourceCol: 1,
+              targetCol: 2,
+            })
+          }
+          if (wasteKg > 0) {
+            out.push({
+              id: `lsw-${s.id}`,
+              source: midId,
+              sourceLabel: s.name,
+              sourceColor: CHART_COLORS.neutral,
+              target: 'dst-waste',
+              targetLabel: 'Waste streams (kg)',
+              targetColor: CHART_COLORS.neutral,
+              value: wasteKg,
+              sourceCol: 1,
+              targetCol: 2,
+            })
+          }
+        }
+        return { links: out, excludedNonUnitCount: skipped }
+      }
+    }
+
+    return { links: out, excludedNonUnitCount: 0 }
+  }, [ledgerCalc, auditResult, auditInput, unit, t])
+
+  const { nodes, layoutLinks } = useMemo(() => buildSankeyLayout(links), [links])
+  const highlightId = activeNodeId ?? selectedNodeId
+
+  const selectedNode = useMemo(
+    () => nodes.find((n) => n.id === selectedNodeId) ?? null,
+    [nodes, selectedNodeId]
   )
 
-  const scope1Tonnes = (auditResult.scope1_total_kg / 1000).toFixed(1)
-  const scope2Tonnes = (auditResult.scope2_total_kg / 1000).toFixed(1)
-  const scope3Tonnes = (auditResult.scope3_total_kg / 1000).toFixed(1)
-  const totalTonnes = auditResult.total_emissions_co2e_tonnes.toFixed(1)
-  const totalOutputTonnes = (
-    auditResult.total_production_output_kg / 1000
-  ).toFixed(1)
+  const factorSummary: Array<{
+    version_tag: string
+    code?: string
+    is_illustrative?: boolean
+  }> = useMemo(() => {
+    if (ledgerCalc?.factor_versions_used?.length) {
+      return ledgerCalc.factor_versions_used
+    }
+    if (auditResult?.factor_versions?.length) {
+      return auditResult.factor_versions.map((tag) => ({
+        version_tag: tag,
+        is_illustrative: auditResult.is_illustrative,
+      }))
+    }
+    return []
+  }, [ledgerCalc, auditResult])
 
-  const selectedStage = auditResult.stage_breakdowns.find(
-    (s) => s.stage_id === selectedNode
-  )
-  const selectedStageInput = auditInput.stages.find(
-    (s) => s.id === selectedNode
-  )
+  const formatVal = (val: number) => `${formatNumberIN(val, unit === 'tco2e' ? 2 : 0)} ${unitLabel}`
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* Header */}
+    <div className="space-y-5">
       <Card>
-        <CardContent className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
-              <GitFork className="w-4 h-4" />
+        <CardHeader className="pb-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <GitFork className="h-4 w-4 text-primary" aria-hidden="true" />
+                  {t('flow.title')}
+                </CardTitle>
+                <Badge variant="outline" className="tabular-nums">
+                  {unitLabel}
+                </Badge>
+                {ledgerCalc?.is_illustrative || auditResult?.is_illustrative ? (
+                  <StatusBadge status="illustrative" />
+                ) : null}
+              </div>
+              <CardDescription>{t('flow.subtitle')}</CardDescription>
             </div>
-            <div>
-              <CardTitle className="text-base sm:text-lg">
-                Where Energy & Materials Flow
-              </CardTitle>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Follow how fuel, electricity, and raw materials get turned into real product vs. what gets lost or wasted
-              </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex rounded-lg border border-border bg-muted p-0.5"
+                role="tablist"
+                aria-label={t('common.unit')}
+              >
+                {(['tco2e', 'kwh', 'kg'] as FlowUnit[]).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    role="tab"
+                    aria-selected={unit === u}
+                    onClick={() => {
+                      setUnit(u)
+                      setActiveNodeId(null)
+                      setSelectedNodeId(null)
+                    }}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                      unit === u
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {u === 'tco2e'
+                      ? t('flow.unitTco2e')
+                      : u === 'kwh'
+                        ? t('flow.unitKwh')
+                        : t('flow.unitKg')}
+                  </button>
+                ))}
+              </div>
+              {onOpenSolutions ? (
+                <Button size="sm" variant="outline" onClick={onOpenSolutions}>
+                  {t('nav.upgrades')}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              ) : null}
             </div>
           </div>
+        </CardHeader>
 
-          <Badge variant="outline" className="text-xs self-start sm:self-auto">
-            Waste vs. Recycling
-          </Badge>
-        </CardContent>
-      </Card>
-
-      {/* 3-Tier Flow Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
-        
-        {/* Tier 1: Inflow */}
-        <Card className="space-y-3 p-4 sm:p-5">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between pb-2 border-b border-slate-100">
-            <span>1. What Goes In</span>
-            <span className="text-[10px] text-slate-400 font-mono">Energy & Materials</span>
-          </div>
-
-          <div className="space-y-2.5">
-            <div
-              onClick={() => setSelectedNode('fuel')}
-              className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                selectedNode === 'fuel'
-                  ? 'border-orange-500 bg-orange-50/50 shadow-sm ring-2 ring-orange-500/20'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Flame className="w-3.5 h-3.5 text-orange-500" /> Boiler & Heating Fuels
-                </span>
-                <span className="font-mono font-bold text-orange-600">
-                  {scope1Tonnes} t
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-400 mt-0.5">Fuels burned on-site (coal, gas, oil)</p>
-            </div>
-
-            <div
-              onClick={() => setSelectedNode('grid')}
-              className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                selectedNode === 'grid'
-                  ? 'border-amber-500 bg-amber-50/50 shadow-sm ring-2 ring-amber-500/20'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-amber-500" /> Electricity from Grid
-                </span>
-                <span className="font-mono font-bold text-amber-600">
-                  {scope2Tonnes} t
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-400 mt-0.5">Power lines & monthly electric bill</p>
-            </div>
-
-            <div
-              onClick={() => setSelectedNode('feedstocks')}
-              className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                selectedNode === 'feedstocks'
-                  ? 'border-blue-500 bg-blue-50/50 shadow-sm ring-2 ring-blue-500/20'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Box className="w-3.5 h-3.5 text-blue-500" /> Raw Materials & Supplies
-                </span>
-                <span className="font-mono font-bold text-blue-600">
-                  {scope3Tonnes} t
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-400 mt-0.5">Cotton, scrap iron, chemicals, packaging</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Tier 2: Transformation Nodes */}
-        <Card className="space-y-3 p-4 sm:p-5">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between pb-2 border-b border-slate-100">
-            <span>2. Factory Machines & Stages</span>
-            <span className="text-[10px] text-slate-400 font-mono">
-              {auditResult.stage_breakdowns.length} Stages
+        <CardContent className="space-y-4">
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span>
+              {t('flow.oneUnitRule')}
+              {excludedNonUnitCount > 0
+                ? ` (${excludedNonUnitCount} records in other units excluded from ${unitLabel} scale.)`
+                : ''}
             </span>
           </div>
 
-          <div className="space-y-2.5">
-            {auditResult.stage_breakdowns.map((stage) => {
-              const isHotspot = stage.is_pareto_hotspot
-              const isSelected = selectedNode === stage.stage_id
-
-              return (
-                <div
-                  key={stage.stage_id}
-                  onClick={() => setSelectedNode(stage.stage_id)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-emerald-500 bg-emerald-50/50 shadow-sm ring-2 ring-emerald-500/20'
-                      : isHotspot
-                      ? 'border-rose-200 bg-rose-50/20 hover:border-rose-300'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
+          {layoutLinks.length === 0 ? (
+            <EmptyState
+              icon={<GitFork className="h-5 w-5" aria-hidden="true" />}
+              title={`No ${unitLabel} flow data`}
+              description={`No active records or process stages contain values convertible to ${unitLabel} for this view. Switch units above or add records in the ledger.`}
+            />
+          ) : (
+            <>
+              {/* Desktop / Tablet Responsive True SVG Sankey */}
+              <div className="hidden md:block rounded-xl border border-border bg-card p-3 overflow-x-auto">
+                <svg
+                  viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+                  className="w-full h-auto max-h-[460px]"
+                  role="img"
+                  aria-label={`${t('flow.title')} (${unitLabel})`}
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-900 truncate mr-2">
-                      {stage.stage_name}
-                    </span>
-                    <span className="font-mono font-bold text-slate-700 shrink-0">
-                      {(stage.total_co2e_kg / 1000).toFixed(1)} t
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] mt-1">
-                    <span className="text-slate-400 capitalize">{stage.category} Stage</span>
-                    <Badge
-                      variant={isHotspot ? 'hotspot' : 'outline'}
-                      className="text-[9px] py-0 px-1.5"
+                  <title>{`${t('flow.title')} — ${unitLabel}`}</title>
+                  {/* Column Headers */}
+                  <text
+                    x={COL_X[0] + NODE_WIDTH / 2}
+                    y={14}
+                    textAnchor="middle"
+                    fill="hsl(var(--muted-foreground))"
+                    fontSize={11}
+                    fontWeight={600}
+                  >
+                    1. Sources ({unitLabel})
+                  </text>
+                  <text
+                    x={COL_X[1] + NODE_WIDTH / 2}
+                    y={14}
+                    textAnchor="middle"
+                    fill="hsl(var(--muted-foreground))"
+                    fontSize={11}
+                    fontWeight={600}
+                  >
+                    2. Records / Stages ({unitLabel})
+                  </text>
+                  <text
+                    x={COL_X[2] + NODE_WIDTH / 2}
+                    y={14}
+                    textAnchor="middle"
+                    fill="hsl(var(--muted-foreground))"
+                    fontSize={11}
+                    fontWeight={600}
+                  >
+                    3. Totals ({unitLabel})
+                  </text>
+
+                  {/* Bezier Ribbons */}
+                  <g>
+                    {layoutLinks.map((link) => {
+                      const isConnected =
+                        !highlightId ||
+                        link.source.id === highlightId ||
+                        link.target.id === highlightId
+                      return (
+                        <path
+                          key={link.id}
+                          d={link.path}
+                          fill={link.color}
+                          fillOpacity={isConnected ? (highlightId ? 0.55 : 0.28) : 0.06}
+                          stroke={link.color}
+                          strokeOpacity={isConnected ? 0.4 : 0.05}
+                          strokeWidth={0.5}
+                          className="transition-all duration-150 cursor-pointer"
+                          onMouseEnter={() => setActiveNodeId(link.source.col === 0 ? link.target.id : link.source.id)}
+                          onMouseLeave={() => setActiveNodeId(null)}
+                          onClick={() => setSelectedNodeId(link.source.col === 0 ? link.target.id : link.source.id)}
+                        >
+                          <title>{`${link.source.label} → ${link.target.label}: ${formatVal(link.value)}`}</title>
+                        </path>
+                      )
+                    })}
+                  </g>
+
+                  {/* Nodes */}
+                  <g>
+                    {nodes.map((node) => {
+                      const isHighlighted =
+                        !highlightId ||
+                        node.id === highlightId ||
+                        layoutLinks.some(
+                          (l) =>
+                            (l.source.id === highlightId && l.target.id === node.id) ||
+                            (l.target.id === highlightId && l.source.id === node.id)
+                        )
+                      const labelOnLeft = node.col === 0
+                      const labelOnRight = node.col === 2
+                      const textX = labelOnLeft
+                        ? node.x - 10
+                        : labelOnRight
+                          ? node.x + node.width + 10
+                          : node.x + node.width / 2
+                      const textAnchor = labelOnLeft ? 'end' : labelOnRight ? 'start' : 'middle'
+                      const labelY = node.col === 1 ? node.y - 4 : node.y + node.height / 2
+
+                      return (
+                        <g
+                          key={node.id}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${node.label}: ${formatVal(node.value)}`}
+                          onMouseEnter={() => setActiveNodeId(node.id)}
+                          onMouseLeave={() => setActiveNodeId(null)}
+                          onFocus={() => setActiveNodeId(node.id)}
+                          onBlur={() => setActiveNodeId(null)}
+                          onClick={() => setSelectedNodeId(node.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setSelectedNodeId(node.id)
+                            }
+                          }}
+                          className="cursor-pointer focus:outline-none"
+                          opacity={isHighlighted ? 1 : 0.35}
+                        >
+                          <rect
+                            x={node.x}
+                            y={node.y}
+                            width={node.width}
+                            height={node.height}
+                            rx={3}
+                            fill={node.color}
+                            stroke={selectedNodeId === node.id ? 'hsl(var(--foreground))' : 'hsl(var(--card))'}
+                            strokeWidth={selectedNodeId === node.id ? 2 : 1}
+                          />
+                          {node.col === 1 ? (
+                            <text
+                              x={textX}
+                              y={Math.max(26, labelY)}
+                              textAnchor={textAnchor}
+                              fill="hsl(var(--foreground))"
+                              fontSize={10.5}
+                              fontWeight={600}
+                            >
+                              {truncate(node.label, 24)} · {formatNumberIN(node.value, unit === 'tco2e' ? 2 : 0)}
+                            </text>
+                          ) : (
+                            <>
+                              <text
+                                x={textX}
+                                y={labelY - 3}
+                                textAnchor={textAnchor}
+                                fill="hsl(var(--foreground))"
+                                fontSize={11.5}
+                                fontWeight={600}
+                              >
+                                {truncate(node.label, 22)}
+                              </text>
+                              <text
+                                x={textX}
+                                y={labelY + 11}
+                                textAnchor={textAnchor}
+                                fill="hsl(var(--muted-foreground))"
+                                fontSize={10.5}
+                                className="tabular-nums"
+                              >
+                                {formatVal(node.value)}
+                              </text>
+                            </>
+                          )}
+                        </g>
+                      )
+                    })}
+                  </g>
+                </svg>
+              </div>
+
+              {/* Accessible Mobile List Alternative */}
+              <div className="md:hidden space-y-2">
+                {nodes
+                  .filter((n) => n.col === 1)
+                  .map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => setSelectedNodeId(n.id)}
+                      className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                        selectedNodeId === n.id
+                          ? 'border-primary bg-accent/40'
+                          : 'border-border bg-card hover:bg-muted/40'
+                      }`}
                     >
-                      {stage.percentage_of_total}% share
-                    </Badge>
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="font-medium text-foreground truncate">{n.label}</span>
+                        <span className="font-semibold tabular-nums shrink-0">{formatVal(n.value)}</span>
+                      </div>
+                      {n.meta?.factorVersion ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {t('ledger.factorVersion')}: {n.meta.factorVersion}
+                        </p>
+                      ) : null}
+                    </button>
+                  ))}
+              </div>
+
+              {/* Node / Factor Drill-down Panel (Zero hardcoded 0.81!) */}
+              <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-semibold text-foreground">
+                    {selectedNode
+                      ? `${selectedNode.label} — ${formatVal(selectedNode.value)}`
+                      : `Factor & conversion basis (${unitLabel})`}
                   </div>
+                  {selectedNode?.meta?.isIllustrative ? (
+                    <StatusBadge status="illustrative" />
+                  ) : null}
                 </div>
-              )
-            })}
-          </div>
-        </Card>
 
-        {/* Tier 3: Partitioning */}
-        <Card className="space-y-3 p-4 sm:p-5">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between pb-2 border-b border-slate-100">
-            <span>3. What Comes Out</span>
-            <span className="text-[10px] text-slate-400 font-mono">Product vs. Lost Waste</span>
-          </div>
+                {selectedNode?.meta ? (
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <p>
+                      {t('ledger.factorVersion')}:{' '}
+                      <span className="font-medium text-foreground">
+                        {selectedNode.meta.factorVersion || t('app.notAvailable')}
+                      </span>
+                      {selectedNode.meta.factorValue !== null &&
+                      selectedNode.meta.factorValue !== undefined
+                        ? ` (${selectedNode.meta.factorValue} ${selectedNode.meta.factorUnit || ''})`
+                        : ''}
+                    </p>
+                    {selectedNode.meta.detail ? (
+                      <p className="font-mono text-[11px] text-foreground tabular-nums">
+                        {selectedNode.meta.detail}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : factorSummary.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {factorSummary.map((f, idx) => (
+                      <Badge key={`${f.version_tag}-${idx}`} variant="outline">
+                        {f.version_tag}
+                        {f.code ? ` · ${f.code}` : ''}
+                        {f.is_illustrative ? ` (${t('statuses.illustrative')})` : ''}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Select any node above to inspect its exact value and factor version metadata from the backend calculation.
+                  </p>
+                )}
+              </div>
 
-          <div className="space-y-2.5">
-            <div
-              onClick={() => setSelectedNode('product')}
-              className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                selectedNode === 'product'
-                  ? 'border-emerald-500 bg-emerald-50/50 shadow-sm ring-2 ring-emerald-500/20'
-                  : 'border-emerald-200 bg-emerald-50/30 hover:border-emerald-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-emerald-950 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Finished Goods (Sold)
-                </span>
-                <span className="font-mono font-bold text-emerald-700">
-                  {totalOutputTonnes} t
-                </span>
-              </div>
-              <p className="text-[10px] text-emerald-800/80 mt-0.5">
-                Good quality products ready for customers
-              </p>
-            </div>
-
-            <div
-              onClick={() => setSelectedNode('stack')}
-              className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                selectedNode === 'stack'
-                  ? 'border-rose-500 bg-rose-50/50 shadow-sm ring-2 ring-rose-500/20'
-                  : 'border-rose-200 bg-rose-50/30 hover:border-rose-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-rose-950 flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600" /> Smoke & Heat Lost to Air
-                </span>
-                <span className="font-mono font-bold text-rose-700">
-                  {totalTonnes} t
-                </span>
-              </div>
-              <p className="text-[10px] text-rose-800/80 mt-0.5">
-                Hot chimney smoke and electrical heat losses
-              </p>
-            </div>
-
-            <div
-              onClick={() => setSelectedNode('effluent')}
-              className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                selectedNode === 'effluent'
-                  ? 'border-amber-500 bg-amber-50/50 shadow-sm ring-2 ring-amber-500/20'
-                  : 'border-amber-200 bg-amber-50/30 hover:border-amber-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-amber-950 flex items-center gap-1.5">
-                  <Recycle className="w-3.5 h-3.5 text-amber-600" /> Recycling Opportunity
-                </span>
-                <span className="font-mono font-bold text-amber-700">
-                  {auditResult.circularity_index}%
-                </span>
-              </div>
-              <p className="text-[10px] text-amber-800/80 mt-0.5">
-                Hot water, chimney heat, and scrap ready to reuse
-              </p>
-            </div>
-          </div>
-        </Card>
-
-      </div>
-
-      {/* Dynamic Node Detail Inspector */}
-      <Card className="border-slate-200 bg-white overflow-hidden shadow-sm">
-        <CardContent className="p-4 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
-                {selectedNode === 'fuel' && <Flame className="w-4 h-4 text-orange-500" />}
-                {selectedNode === 'grid' && <Zap className="w-4 h-4 text-amber-500" />}
-                {selectedNode === 'feedstocks' && <Box className="w-4 h-4 text-blue-500" />}
-                {selectedNode === 'product' && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
-                {selectedNode === 'stack' && <AlertTriangle className="w-4 h-4 text-rose-600" />}
-                {selectedNode === 'effluent' && <Recycle className="w-4 h-4 text-amber-600" />}
-                {selectedStage && <Activity className="w-4 h-4 text-emerald-600" />}
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                  Interactive Node Inspector
-                </span>
-                <h3 className="text-sm sm:text-base font-bold text-slate-950">
-                  {selectedNode === 'fuel' && 'Boiler & Heating Fuels (Scope 1)'}
-                  {selectedNode === 'grid' && 'Electricity from the Grid (Scope 2)'}
-                  {selectedNode === 'feedstocks' && 'Raw Materials & Factory Supplies (Scope 3)'}
-                  {selectedNode === 'product' && 'Finished Commercial Products'}
-                  {selectedNode === 'stack' && 'Hot Chimney Smoke & Heat Loss'}
-                  {selectedNode === 'effluent' && 'Recycling & Reuse Opportunity'}
-                  {selectedStage && `${selectedStage.stage_name} (${selectedStage.category.toUpperCase()} STAGE)`}
-                </h3>
-              </div>
-            </div>
-
-            {onOpenSolutions && (
-              <Button
-                size="sm"
-                onClick={onOpenSolutions}
-                className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 self-start sm:self-auto rounded-xl shadow-xs"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>View Solutions & Savings</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            )}
-          </div>
-
-          {/* Detailed Inspector Metrics */}
-          {selectedNode === 'fuel' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-              <div className="bg-orange-50/60 border border-orange-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-orange-800 uppercase block">Total Smoke from Burning Fuel</span>
-                <span className="text-xl font-black text-orange-950 font-mono">{scope1Tonnes} tonnes CO2/mo</span>
-                <p className="text-[11px] text-orange-700/90">{auditResult.scope1_percentage}% of total factory smoke</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Fuels Burned</span>
-                <p className="text-slate-800 font-semibold">
-                  {Array.from(new Set(auditInput.stages.map((s) => s.fuel_type).filter((f) => f && f !== 'none'))).join(', ') || 'Solid/Liquid Fuels'}
-                </p>
-                <p className="text-[11px] text-slate-500">Hot smoke escaping up chimney and heat leaking from pipes</p>
-              </div>
-              <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Best Way to Cut this Waste</span>
-                <p className="font-semibold text-emerald-950">Chimney Heat Saver + Clean Crop Pellets</p>
-                <p className="text-[11px] text-emerald-700">Cuts up to 65% of boiler smoke and fuel bills</p>
-              </div>
-            </div>
-          )}
-
-          {selectedNode === 'grid' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-              <div className="bg-amber-50/60 border border-amber-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-amber-800 uppercase block">Electricity Smoke & Pollution</span>
-                <span className="text-xl font-black text-amber-950 font-mono">{scope2Tonnes} tonnes CO2/mo</span>
-                <p className="text-[11px] text-amber-700/90">{auditResult.scope2_percentage}% of total factory smoke</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Power Grid Cleanliness</span>
-                <span className="font-mono font-bold text-slate-900 block text-base">0.81 kg CO2 per unit</span>
-                <p className="text-[11px] text-slate-500">{auditResult.grid_region} regional electricity grid</p>
-              </div>
-              <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Best Way to Cut this Waste</span>
-                <p className="font-semibold text-emerald-950">Smart Energy-Saving Motors + Rooftop Solar Panels</p>
-                <p className="text-[11px] text-emerald-700">Pays for itself in under 28 months</p>
-              </div>
-            </div>
-          )}
-
-          {selectedNode === 'feedstocks' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-              <div className="bg-blue-50/60 border border-blue-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-blue-800 uppercase block">Raw Material Footprint</span>
-                <span className="text-xl font-black text-blue-950 font-mono">{scope3Tonnes} tonnes CO2/mo</span>
-                <p className="text-[11px] text-blue-700/90">{auditResult.scope3_percentage}% of total factory smoke</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Materials Used</span>
-                <p className="text-slate-800 font-semibold truncate">
-                  {Array.from(new Set(auditInput.stages.flatMap((s) => s.raw_materials.map((m) => m.name)))).slice(0, 4).join(', ') || 'Industrial feedstocks'}
-                </p>
-                <p className="text-[11px] text-slate-500">Pollution created when miners or suppliers made these raw items</p>
-              </div>
-              <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Best Way to Cut this Waste</span>
-                <p className="font-semibold text-emerald-950">Crush & Melt Scrap Metal + Filter & Reuse Chemicals</p>
-                <p className="text-[11px] text-emerald-700">Replaces up to 35% of expensive new raw materials</p>
-              </div>
-            </div>
-          )}
-
-          {selectedStage && (
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 text-xs">
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Total Machine Smoke</span>
-                <span className="text-xl font-black text-slate-900 font-mono">{(selectedStage.total_co2e_kg / 1000).toFixed(1)} t</span>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <Badge variant={selectedStage.is_pareto_hotspot ? 'hotspot' : 'outline'} className="text-[10px]">
-                    {selectedStage.percentage_of_total}% share
-                  </Badge>
-                  <span className="text-[10px] text-slate-500">{selectedStage.leak_severity}</span>
+              {/* Accessible Flow Table Alternative */}
+              <details className="rounded-lg border border-border bg-card">
+                <summary className="cursor-pointer px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-muted/40">
+                  Accessible flow table ({layoutLinks.length} links, {unitLabel})
+                </summary>
+                <div className="border-t border-border p-2">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>From</TableHead>
+                        <TableHead>To</TableHead>
+                        <TableHead className="text-right">{unitLabel}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {layoutLinks.map((l) => (
+                        <TableRow key={l.id}>
+                          <TableCell className="font-medium">{l.source.label}</TableCell>
+                          <TableCell>{l.target.label}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatNumberIN(l.value, unit === 'tco2e' ? 2 : 0)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Smoke Breakdown</span>
-                <div className="space-y-0.5 font-mono text-[11px]">
-                  <p className="text-orange-600">Fuel: {(selectedStage.scope1_co2e_kg / 1000).toFixed(1)} t</p>
-                  <p className="text-amber-600">Power: {(selectedStage.scope2_co2e_kg / 1000).toFixed(1)} t</p>
-                  <p className="text-blue-600">Materials: {(selectedStage.scope3_co2e_kg / 1000).toFixed(1)} t</p>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Energy Efficiency</span>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-xl font-black text-emerald-600 font-mono">{selectedStage.efficiency_score}</span>
-                  <span className="text-xs text-slate-400">/ 100</span>
-                </div>
-                <p className="text-[10px] text-slate-500 font-mono">
-                  {selectedStageInput ? `${selectedStageInput.electricity_kwh.toLocaleString()} kWh/mo` : 'Metered load'}
-                </p>
-              </div>
-
-              <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Main Problem Found</span>
-                <p className="font-semibold text-emerald-950 capitalize">
-                  {selectedStage.leak_point_type === 'thermal_combustion_inefficiency'
-                    ? 'Heat Leaking from Chimney'
-                    : selectedStage.leak_point_type === 'grid_electricity_overdraw'
-                    ? 'High Power Consumption'
-                    : selectedStage.leak_point_type === 'embedded_material_waste_stream'
-                    ? 'Wasting Raw Materials'
-                    : 'Normal Operation'}
-                </p>
-                <p className="text-[10px] text-emerald-700">High-priority machine to upgrade for fast savings</p>
-              </div>
-            </div>
-          )}
-
-          {selectedNode === 'product' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-              <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Finished Goods Shipped</span>
-                <span className="text-xl font-black text-emerald-950 font-mono">{totalOutputTonnes} tonnes/mo</span>
-                <p className="text-[11px] text-emerald-700">High quality products sent to customers</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Pollution per Kg of Product</span>
-                <span className="font-mono font-bold text-slate-900 block text-base">{auditResult.emission_intensity_kg_per_unit.toFixed(2)} kg CO2 / kg</span>
-                <p className="text-[11px] text-slate-500">Industry goal: Under 0.40 kg CO2 per kg product</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Export & Customer Advantage</span>
-                <p className="font-semibold text-slate-900">Green Certified & Export Ready</p>
-                <p className="text-[11px] text-slate-500">Helps qualify for premium global buyers and avoids carbon import taxes</p>
-              </div>
-            </div>
-          )}
-
-          {selectedNode === 'stack' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-              <div className="bg-rose-50/60 border border-rose-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-rose-800 uppercase block">Total Smoke Released to Air</span>
-                <span className="text-xl font-black text-rose-950 font-mono">{totalTonnes} tonnes CO2/mo</span>
-                <p className="text-[11px] text-rose-700">Smoke from burning coal/gas plus lost power line heat</p>
-              </div>
-              <div className="bg-amber-50/60 border border-amber-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-amber-800 uppercase block">Heat You Can Trap & Reuse</span>
-                <span className="font-mono font-bold text-amber-950 block text-base">~{(parseFloat(totalTonnes) * 0.22).toFixed(1)} tonnes CO2 / mo</span>
-                <p className="text-[11px] text-amber-700">Caught using heat pipes to warm water for free</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">Govt Pollution Compliance</span>
-                <p className="font-semibold text-slate-900">Meets State Pollution Board Limits</p>
-                <p className="text-[11px] text-slate-500">Cuts air pollution fines and cools down chimney fumes</p>
-              </div>
-            </div>
-          )}
-
-          {selectedNode === 'effluent' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-              <div className="bg-amber-50/60 border border-amber-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-amber-800 uppercase block">Current Factory Recycling Score</span>
-                <span className="text-xl font-black text-amber-950 font-mono">{auditResult.circularity_index} / 100</span>
-                <p className="text-[11px] text-amber-700">Currently mostly one-time use and throw away</p>
-              </div>
-              <div className="bg-emerald-50/60 border border-emerald-200/80 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Potential Score with Upgrades</span>
-                <span className="font-mono font-bold text-emerald-950 block text-base">82 - 94 / 100</span>
-                <p className="text-[11px] text-emerald-700">Achieved by filtering water and recycling metal scrap</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block">What You Save</span>
-                <p className="font-semibold text-slate-900">Save Water, Fuel, and Chemicals</p>
-                <p className="text-[11px] text-slate-500">Recovers up to 85% of factory water and washing chemicals</p>
-              </div>
-            </div>
+              </details>
+            </>
           )}
         </CardContent>
       </Card>

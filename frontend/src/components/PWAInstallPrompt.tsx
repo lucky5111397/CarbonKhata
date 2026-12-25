@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
-import { Download, CheckCircle2, Wifi, X } from 'lucide-react'
+import { Download, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { useI18n } from '@/lib/i18n'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -9,6 +9,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export const PWAInstallPrompt: React.FC = () => {
+  const { lang } = useI18n()
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isInstalled, setIsInstalled] = useState<boolean>(false)
   const [isDismissed, setIsDismissed] = useState<boolean>(false)
@@ -52,52 +53,39 @@ export const PWAInstallPrompt: React.FC = () => {
   }
 
   return (
-    <div className="bg-emerald-50/90 border border-emerald-200/80 backdrop-blur-sm rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm transition-all">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 print:hidden">
+      <div className="flex items-center gap-3 min-w-0">
         <img
-          src="/carbonkhata-logo.png"
-          alt="CarbonKhata Logo"
-          className="w-9 h-9 object-contain rounded-xl shadow-xs shrink-0"
+          src="/carbonkhata-logo.svg"
+          alt="CarbonKhata"
+          className="h-8 w-8 rounded-md shrink-0"
         />
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-900">Install CarbonKhata App</span>
-            <Badge variant="success" className="text-[10px] px-1.5 py-0">
-              <Wifi className="w-3 h-3 mr-1" />
-              Offline Ready PWA
-            </Badge>
-          </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            Install on your phone or desktop for instant zero-latency industrial audits without an app store.
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">
+            {lang === 'hi' ? 'CarbonKhata डेस्कटॉप/फ़ोन पर इंस्टॉल करें' : 'Install CarbonKhata app'}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {lang === 'hi'
+              ? 'ऐप शेल त्वरित खुलता है। निजी बिल, दस्तावेज़ और API डेटा कैश नहीं होते।'
+              : 'Quick access app shell. Private documents, API data, and reports are never cached offline.'}
           </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 self-end sm:self-auto">
+      <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 text-[11px] text-slate-500 hover:text-slate-700"
           onClick={() => setIsDismissed(true)}
+          aria-label={lang === 'hi' ? 'बंद करें' : 'Dismiss'}
         >
-          <X className="w-3.5 h-3.5 mr-1" />
-          Dismiss
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          {lang === 'hi' ? 'हटाएं' : 'Dismiss'}
         </Button>
-        {deferredPrompt ? (
-          <Button
-            size="sm"
-            className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded-xl"
-            onClick={handleInstallClick}
-          >
-            <Download className="w-3.5 h-3.5 mr-1" />
-            Install App
-          </Button>
-        ) : (
-          <div className="flex items-center text-[11px] text-emerald-700 font-medium bg-emerald-100/60 px-2.5 py-1 rounded-lg">
-            <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-            PWA Standalone Enabled
-          </div>
-        )}
+        <Button size="sm" onClick={handleInstallClick}>
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          {lang === 'hi' ? 'इंस्टॉल करें' : 'Install'}
+        </Button>
       </div>
     </div>
   )

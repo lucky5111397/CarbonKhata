@@ -1,407 +1,496 @@
-import React, { useState } from 'react'
+import React from 'react'
 import {
-  Factory,
-  FileText,
-  Sliders,
-  Download,
-  Menu,
-  Check,
+  Building2,
+  Calendar,
   ChevronDown,
-  Sparkles,
-  Flame,
-  GitFork,
-  LayoutDashboard,
-  Plus,
+  Factory,
+  Languages,
+  LogOut,
+  Menu,
+  MessageSquareText,
+  Monitor,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sun,
+  UserCircle2,
+  Wand2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
+import { useTheme } from '@/lib/theme'
+import { useI18n } from '@/lib/i18n'
+import { getNavGroupsForRole, type AppRoute } from '@/components/BottomNav'
+import type {
+  AuthContext,
+  Facility,
+  ReportingPeriod,
+  Role,
+} from '@/types/platform'
 
-interface NavbarProps {
-  currentPreset: string
-  facilityName?: string
-  facilityLocation?: string
-  onSelectPreset: (key: string) => void
-  onOpenReport: () => void
-  onOpenWizard: () => void
-  onExportCSV: () => void
-  onExportOperationalCSV?: () => void
-  activeTab: 'overview' | 'pareto' | 'flow' | 'recommendations' | 'simulator'
-  setActiveTab: (tab: 'overview' | 'pareto' | 'flow' | 'recommendations' | 'simulator') => void
+export interface DesktopSidebarProps {
+  activeRoute: AppRoute
+  onSelectRoute: (route: AppRoute) => void
+  collapsed: boolean
+  onToggleCollapsed: () => void
+  role?: Role | null
+  orgName?: string | null
+  onOpenWizard?: () => void
 }
 
-const PRESET_OPTIONS = [
-  { key: 'textile', label: 'Surat Textile Mill', region: 'Pandesara GIDC', image: '/assets/sector-textile.jpg' },
-  { key: 'foundry', label: 'Rajkot Metal Foundry', region: 'Aji GIDC', image: '/assets/sector-steel.jpg' },
-  { key: 'chemical', label: 'Ankleshwar Chemicals', region: 'GIDC Ankleshwar', image: '/assets/sector-chemical.jpg' },
-  { key: 'food_processing', label: 'Anand Agro & Dairy', region: 'Anand Hub', image: '/assets/sector-dairy.jpg' },
-] as const
-
-export const Navbar: React.FC<NavbarProps> = ({
-  currentPreset,
-  facilityName,
-  facilityLocation,
-  onSelectPreset,
-  onOpenReport,
+export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
+  activeRoute,
+  onSelectRoute,
+  collapsed,
+  onToggleCollapsed,
+  role,
+  orgName,
   onOpenWizard,
-  onExportCSV,
-  onExportOperationalCSV,
-  activeTab,
-  setActiveTab,
 }) => {
-  const [isPresetDropdownOpen, setIsPresetDropdownOpen] = useState(false)
-  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false)
-  const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false)
-
-  const currentOption =
-    currentPreset === 'custom'
-      ? {
-          key: 'custom',
-          label: facilityName || 'Custom Factory',
-          region: facilityLocation || 'Active Telemetry',
-        }
-      : PRESET_OPTIONS.find((p) => p.key === currentPreset) || {
-          key: 'custom',
-          label: facilityName || 'Custom Factory',
-          region: facilityLocation || 'Active Telemetry',
-        }
+  const { t } = useI18n()
+  const groups = getNavGroupsForRole(role)
 
   return (
-    <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-md sticky top-0 z-40 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-8 lg:px-12">
-        <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
-          {/* Logo & Brand */}
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/carbonkhata-logo.png"
-              alt="CarbonKhata Logo"
-              className="w-9 h-9 sm:w-10 sm:h-10 object-contain rounded-xl shadow-xs shrink-0"
-            />
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#102A43]">
-                  Carbon<span className="text-[#005F4B]">Khata</span>
-                </span>
-                <span className="lg:hidden text-[10px] font-bold text-[#005F4B] bg-[#00876C]/10 border border-[#00876C]/25 px-1.5 py-0.5 rounded-md capitalize">
-                  {activeTab === 'pareto' ? 'Hotspots' : activeTab === 'recommendations' ? 'Solutions' : activeTab}
-                </span>
+    <aside
+      aria-label={t('app.name')}
+      className={cn(
+        'hidden lg:flex flex-col shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 print:hidden',
+        collapsed ? 'w-[64px]' : 'w-[244px]'
+      )}
+    >
+      {/* Brand header */}
+      <div
+        className={cn(
+          'flex h-14 items-center border-b border-sidebar-border px-3',
+          collapsed ? 'justify-center' : 'justify-between'
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => onSelectRoute(role === 'buyer_reviewer' ? 'buyer_reports' : 'overview')}
+          className="flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <img
+            src="/carbonkhata-logo.svg"
+            alt="CarbonKhata"
+            className="h-7 w-7 rounded-md shrink-0"
+          />
+          {!collapsed ? (
+            <div className="min-w-0 text-left">
+              <div className="text-sm font-semibold tracking-tight text-foreground truncate">
+                {t('app.name')}
               </div>
-              <p className="text-[10px] text-slate-500 hidden md:block">
-                MSME Carbon Accounting &amp; Decision Support
-              </p>
+              {orgName ? (
+                <div className="text-[11px] text-muted-foreground truncate">{orgName}</div>
+              ) : null}
             </div>
-          </div>
+          ) : null}
+        </button>
 
-          {/* Desktop Navigation Tabs */}
-          <nav className="hidden lg:flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/60">
-            <button
-              onClick={() => setActiveTab('overview')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'overview'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              Overview
-            </button>
-            <button
-              onClick={() => setActiveTab('pareto')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'pareto'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Flame className="w-3.5 h-3.5 text-rose-500" />
-              Hotspots
-            </button>
-            <button
-              onClick={() => setActiveTab('flow')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'flow'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <GitFork className="w-3.5 h-3.5 text-blue-500" />
-              Flow
-            </button>
-            <button
-              onClick={() => setActiveTab('recommendations')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'recommendations'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-              Solutions
-            </button>
-            <button
-              onClick={() => setActiveTab('simulator')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'simulator'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5 text-amber-500" />
-              Simulator
-            </button>
-          </nav>
+        {!collapsed ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 shrink-0 text-muted-foreground"
+            onClick={onToggleCollapsed}
+            aria-label={t('common.collapse')}
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        ) : null}
+      </div>
 
-          {/* Preset Selector Dropdown (Desktop & Tablet) */}
-          <div className="relative hidden md:block">
-            <button
-              onClick={() => setIsPresetDropdownOpen(!isPresetDropdownOpen)}
-              className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 shadow-sm transition-all"
-            >
-              <Factory className="w-3.5 h-3.5 text-emerald-600" />
-              <div className="text-left">
-                <span className="font-semibold text-slate-900 block leading-tight">
-                  {currentOption.label}
-                </span>
-                <span className="text-[10px] text-slate-400 block leading-tight">
-                  {currentOption.region}
-                </span>
+      {/* Grouped Navigation */}
+      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        {groups.map((group) => (
+          <div key={group.id} className="space-y-0.5">
+            {!collapsed ? (
+              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {t(group.labelKey)}
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-1" />
-            </button>
-
-            {isPresetDropdownOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsPresetDropdownOpen(false)}
-                />
-                <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-1.5 animate-in fade-in zoom-in-95">
-                  <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Industrial SME Presets
-                  </div>
-                  {PRESET_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.key}
-                      onClick={() => {
-                        onSelectPreset(opt.key)
-                        setIsPresetDropdownOpen(false)
-                      }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-left transition-colors ${
-                        currentPreset === opt.key
-                          ? 'bg-emerald-50 text-emerald-950 font-semibold ring-1 ring-emerald-200'
-                          : 'hover:bg-slate-50 text-slate-700'
-                      }`}
-                    >
-                      <img
-                        src={opt.image}
-                        alt={opt.label}
-                        className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-slate-900 truncate">{opt.label}</div>
-                        <div className="text-[10px] text-slate-400 truncate">{opt.region}</div>
-                      </div>
-                      {currentPreset === opt.key && (
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                      )}
-                    </button>
-                  ))}
-
-                  <div className="pt-1.5 mt-1 border-t border-slate-100">
-                    <button
-                      onClick={() => {
-                        setIsPresetDropdownOpen(false)
-                        onOpenWizard()
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                        <Plus className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 min-w-0 text-left">
-                        <div className="text-slate-900 font-bold">Add / Onboard Factory</div>
-                        <div className="text-[10px] text-emerald-600 font-normal">Quick 3-step setup or bill OCR</div>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Actions & Report Trigger */}
-          <div className="hidden sm:flex items-center gap-2">
-            <Button
-              size="sm"
-              onClick={onOpenWizard}
-              className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs gap-1.5 shadow-xs"
-              title="Onboard a new company or update machinery parameters"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Setup Factory
-            </Button>
-
-            <div className="relative">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsExportDropdownOpen(!isExportDropdownOpen)}
-                className="h-8 gap-1.5 text-slate-600"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Export
-                <ChevronDown className="w-3 h-3 text-slate-400" />
-              </Button>
-
-              {isExportDropdownOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setIsExportDropdownOpen(false)}
-                  />
-                  <div className="absolute right-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-1.5 animate-in fade-in zoom-in-95">
-                    <button
-                      onClick={() => {
-                        if (onExportOperationalCSV) onExportOperationalCSV()
-                        setIsExportDropdownOpen(false)
-                      }}
-                      className="w-full flex flex-col text-left px-3 py-2 rounded-xl hover:bg-emerald-50 transition-colors"
-                    >
-                      <span className="text-xs font-bold text-slate-900">Operational Data (.csv)</span>
-                      <span className="text-[10px] text-slate-500">Machine stages, fuels & materials (re-import ready)</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        onExportCSV()
-                        setIsExportDropdownOpen(false)
-                      }}
-                      className="w-full flex flex-col text-left px-3 py-2 rounded-xl hover:bg-emerald-50 transition-colors"
-                    >
-                      <span className="text-xs font-bold text-slate-900">BRSR GHG Inventory (.csv)</span>
-                      <span className="text-[10px] text-slate-500">Scope 1/2/3 footprints & Pareto leak diagnostics</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <Button
-              size="sm"
-              onClick={onOpenReport}
-              className="h-8 bg-emerald-600 text-white hover:bg-emerald-700 gap-1.5 shadow-xs"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              BRSR Report
-            </Button>
-          </div>
-
-          {/* Mobile Sheet Trigger */}
-          <div className="flex sm:hidden items-center gap-2">
-            <Button
-              size="sm"
-              onClick={onOpenReport}
-              className="h-8 px-2.5 bg-emerald-600 text-white text-[11px] gap-1 rounded-xl shadow-xs"
-            >
-              <FileText className="w-3 h-3" />
-              BRSR
-            </Button>
-
-            <Sheet open={isMobileSheetOpen} onOpenChange={setIsMobileSheetOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="h-8 w-8 rounded-xl border-slate-200"
+            ) : null}
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const isActive = activeRoute === item.id
+              const btn = (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectRoute(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn(
+                    'flex w-full items-center gap-2.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    collapsed ? 'justify-center px-0 py-2' : 'px-2.5 py-1.5',
+                    isActive
+                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                      : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                  )}
                 >
-                  <Menu className="w-4 h-4 text-slate-700" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="bottom" className="p-6">
-                <SheetHeader className="text-left mb-4">
-                  <SheetTitle>Facility & Audit Controls</SheetTitle>
-                </SheetHeader>
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {!collapsed ? <span className="truncate">{t(item.labelKey)}</span> : null}
+                </button>
+              )
 
-                <div className="space-y-4">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                      Switch Industrial Cluster
-                    </span>
-                    <div className="grid grid-cols-1 gap-2">
-                      {PRESET_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.key}
-                          onClick={() => {
-                            onSelectPreset(opt.key)
-                            setIsMobileSheetOpen(false)
-                          }}
-                          className={`flex items-center gap-3 p-2.5 rounded-xl border text-left text-xs transition-all ${
-                            currentPreset === opt.key
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold shadow-xs'
-                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          <img
-                            src={opt.image}
-                            alt={opt.label}
-                            className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="truncate">{opt.label}</div>
-                            <div className="text-[10px] text-slate-400 font-normal truncate">
-                              {opt.region}
-                            </div>
-                          </div>
-                          {currentPreset === opt.key && (
-                            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+              if (collapsed) {
+                return (
+                  <Tooltip key={item.id}>
+                    <TooltipTrigger asChild>{btn}</TooltipTrigger>
+                    <TooltipContent side="right">{t(item.labelKey)}</TooltipContent>
+                  </Tooltip>
+                )
+              }
+              return btn
+            })}
 
-                  <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
-                    <Button
-                      className="w-full justify-start gap-2 h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs"
-                      onClick={() => {
-                        onOpenWizard()
-                        setIsMobileSheetOpen(false)
-                      }}
+            {group.showWizardButton && onOpenWizard ? (
+              collapsed ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={onOpenWizard}
+                      className="flex w-full items-center justify-center rounded-md py-2 text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={t('nav.wizard')}
                     >
-                      <Plus className="w-4 h-4" />
-                      Setup / Onboard Factory
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full justify-start gap-2 h-10"
-                      onClick={() => {
-                        if (onExportOperationalCSV) onExportOperationalCSV()
-                        setIsMobileSheetOpen(false)
-                      }}
-                    >
-                      <Download className="w-4 h-4 text-slate-500" />
-                      Export Operational Data (CSV)
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full justify-start gap-2 h-10"
-                      onClick={() => {
-                        onExportCSV()
-                        setIsMobileSheetOpen(false)
-                      }}
-                    >
-                      <Download className="w-4 h-4 text-slate-500" />
-                      Export BRSR GHG Inventory (CSV)
-                    </Button>
-                  </div>
-                </div>
-              </SheetContent>
-            </Sheet>
+                      <Wand2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{t('nav.wizard')}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenWizard}
+                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Wand2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t('nav.wizard')}</span>
+                </button>
+              )
+            ) : null}
           </div>
+        ))}
+      </nav>
+
+      {/* Expand button when collapsed */}
+      {collapsed ? (
+        <div className="border-t border-sidebar-border p-2 flex justify-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-muted-foreground"
+            onClick={onToggleCollapsed}
+            aria-label={t('common.expand')}
+          >
+            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      ) : null}
+    </aside>
+  )
+}
+
+export interface NavbarProps {
+  auth: AuthContext
+  periods: ReportingPeriod[]
+  activePeriodId: string | null
+  onSwitchOrg: (orgId: string) => void
+  onSwitchFacility: (facilityId: string) => void
+  onSwitchPeriod: (periodId: string) => void
+  onOpenMobileMenu: () => void
+  onOpenAssistant: () => void
+  onSignOut: () => void
+  primaryAction?: {
+    label: string
+    onClick: () => void
+    icon?: React.ReactNode
+  } | null
+}
+
+export const Navbar: React.FC<NavbarProps> = ({
+  auth,
+  periods,
+  activePeriodId,
+  onSwitchOrg,
+  onSwitchFacility,
+  onSwitchPeriod,
+  onOpenMobileMenu,
+  onOpenAssistant,
+  onSignOut,
+  primaryAction,
+}) => {
+  const { t, lang, setLang } = useI18n()
+  const { theme, setTheme } = useTheme()
+
+  const activeOrg = auth.active_org
+  const activeFacility: Facility | null = auth.active_facility
+  const activePeriod = periods.find((p) => p.id === activePeriodId) || null
+  const isBuyer = auth.role === 'buyer_reviewer'
+
+  return (
+    <header className="sticky top-0 z-30 h-14 border-b border-border bg-card print:hidden">
+      <div className="flex h-full items-center justify-between gap-2 px-3 sm:px-5">
+        {/* Left: mobile menu + context switchers */}
+        <div className="flex items-center gap-2 min-w-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="lg:hidden h-9 w-9 shrink-0"
+            onClick={onOpenMobileMenu}
+            aria-label={t('nav.openMenu')}
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </Button>
+
+          <img
+            src="/carbonkhata-logo.svg"
+            alt="CarbonKhata"
+            className="h-7 w-7 rounded-md lg:hidden shrink-0"
+          />
+
+          {/* Org switcher */}
+          {auth.orgs.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="hidden sm:inline-flex h-8 max-w-[180px] gap-1.5 text-xs font-medium"
+                >
+                  <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                  <span className="truncate">{activeOrg?.name || t('common.organisation')}</span>
+                  <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-60">
+                <DropdownMenuLabel>{t('common.organisation')}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {auth.orgs.map((org) => (
+                  <DropdownMenuItem
+                    key={org.id}
+                    onClick={() => onSwitchOrg(org.id)}
+                    className={cn(
+                      'flex flex-col items-start gap-0.5',
+                      org.id === activeOrg?.id && 'bg-accent text-accent-foreground'
+                    )}
+                  >
+                    <span className="font-medium truncate w-full">{org.name}</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {t(`settings.role${org.role === 'owner' ? 'Owner' : org.role === 'operator' ? 'Operator' : 'Buyer'}`)}
+                      {org.is_demo_sandbox ? ` · ${t('demoBanner.badge')}` : ''}
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+
+          {/* Facility switcher (supplier workspace) */}
+          {!isBuyer && auth.facilities.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 max-w-[170px] gap-1.5 text-xs font-medium"
+                >
+                  <Factory className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                  <span className="truncate">{activeFacility?.name || t('common.facility')}</span>
+                  <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuLabel>{t('common.facility')}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {auth.facilities.map((fac) => (
+                  <DropdownMenuItem
+                    key={fac.id}
+                    onClick={() => onSwitchFacility(fac.id)}
+                    className={cn(fac.id === activeFacility?.id && 'bg-accent text-accent-foreground')}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{fac.name}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {fac.code} · {fac.state}
+                      </div>
+                    </div>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+
+          {/* Reporting period switcher */}
+          {!isBuyer && periods.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="hidden md:inline-flex h-8 max-w-[165px] gap-1.5 text-xs font-medium"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                  <span className="truncate">{activePeriod?.label || t('common.period')}</span>
+                  <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-52">
+                <DropdownMenuLabel>{t('common.period')}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {periods.map((p) => (
+                  <DropdownMenuItem
+                    key={p.id}
+                    onClick={() => onSwitchPeriod(p.id)}
+                    className={cn(p.id === activePeriodId && 'bg-accent text-accent-foreground')}
+                  >
+                    <span className="truncate">{p.label}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
+
+        {/* Right: contextual action, assistant, lang, theme, account */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {primaryAction ? (
+            <Button
+              type="button"
+              size="sm"
+              className="hidden sm:inline-flex h-8 text-xs"
+              onClick={primaryAction.onClick}
+            >
+              {primaryAction.icon}
+              <span>{primaryAction.label}</span>
+            </Button>
+          ) : null}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={onOpenAssistant}
+          >
+            <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden md:inline">{t('nav.assistant')}</span>
+          </Button>
+
+          {/* Language toggle */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs font-medium"
+            onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}
+            aria-label={t('auth.languageNote')}
+          >
+            <Languages className="h-3.5 w-3.5 sm:mr-1" aria-hidden="true" />
+            <span className="hidden sm:inline">{lang === 'en' ? 'हिन्दी' : 'EN'}</span>
+          </Button>
+
+          {/* Theme dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label={
+                  theme === 'light'
+                    ? t('app.themeLight')
+                    : theme === 'dark'
+                      ? t('app.themeDark')
+                      : t('app.themeSystem')
+                }
+              >
+                {theme === 'light' ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : theme === 'dark' ? (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Monitor className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setTheme('light')}>
+                <Sun className="h-4 w-4" aria-hidden="true" />
+                {t('app.themeLight')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTheme('dark')}>
+                <Moon className="h-4 w-4" aria-hidden="true" />
+                {t('app.themeDark')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTheme('system')}>
+                <Monitor className="h-4 w-4" aria-hidden="true" />
+                {t('app.themeSystem')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Account menu */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label={auth.user.full_name || auth.user.email}
+              >
+                <UserCircle2 className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="font-normal">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-foreground truncate">
+                    {auth.user.full_name}
+                  </p>
+                  <p className="text-xs text-muted-foreground truncate">{auth.user.email}</p>
+                  {auth.role ? (
+                    <p className="text-[11px] text-primary font-medium pt-0.5">
+                      {t(
+                        `settings.role${
+                          auth.role === 'owner'
+                            ? 'Owner'
+                            : auth.role === 'operator'
+                              ? 'Operator'
+                              : 'Buyer'
+                        }`
+                      )}
+                    </p>
+                  ) : null}
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={onSignOut} className="text-destructive focus:text-destructive">
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                {t('nav.signOut')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </header>

@@ -21,9 +21,9 @@ export default defineConfig({
         name: 'CarbonKhata — MSME Carbon Accounting & Decision Support',
         short_name: 'CarbonKhata',
         description:
-          'Carbon accounting and financial decision-support platform for MSME suppliers.',
+          'Evidence-backed carbon accounting and financial decision-support workspace for MSME suppliers.',
         theme_color: '#005F4B',
-        background_color: '#F7FAF9',
+        background_color: '#F7F7F2',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',
@@ -48,25 +48,48 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/api$/,
+          /^\/docs(\/|$)/,
+          /^\/redoc(\/|$)/,
+          /^\/openapi\.json$/,
+        ],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'carbonkhata-google-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
+            // Never cache API, auth, private documents, downloads, or reports
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith('/api/') ||
+              url.pathname === '/api' ||
+              /\/(documents|reports|exports|download|auth|ledger|orgs|planning|factors|chat)(\/|$)/i.test(
+                url.pathname
+              ),
+            handler: 'NetworkOnly',
           },
         ],
       },
     }),
   ],
+  build: {
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-')) {
+            return 'vendor-charts'
+          }
+          if (id.includes('node_modules/jspdf-autotable')) {
+            return 'vendor-pdf-table'
+          }
+          if (id.includes('node_modules/jspdf') || id.includes('node_modules/html2canvas')) {
+            return 'vendor-pdf'
+          }
+          return undefined
+        },
+      },
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: 5173,

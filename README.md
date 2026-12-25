@@ -8,10 +8,10 @@
 
 **Team AUTOBOT** — Build to Lead Challenge 2026–27 (BIMTECH × Reskilll) · Track: *Sustainability &amp; Climate*
 
-[![Status](https://img.shields.io/badge/Phase_1-Setup_%26_Rebrand_Complete-005F4B.svg?style=for-the-badge)](docs/CHANGELOG.md)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.168-00876C.svg?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![React 19](https://img.shields.io/badge/React-19.3-102A43.svg?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Status](https://img.shields.io/badge/Status-Implemented%2C_Untested-005F4B.svg?style=for-the-badge)](docs/IMPLEMENTATION_STATUS.md)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Python_3.12-00876C.svg?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![React 19](https://img.shields.io/badge/React-19-102A43.svg?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Vite_PWA-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/License-MIT-005F4B.svg?style=for-the-badge)](LICENSE)
 
 </div>
@@ -20,10 +20,9 @@
 
 ## Project Overview
 
-**CarbonKhata** is a software-only carbon accounting and financial decision-support platform designed for Indian MSME suppliers. It builds upon the open-source [EcoSpot](https://github.com/sizwinz/EcoSpot) foundation (`MIT` License, commit `6b467b26d28e60f88a42dd53ec7153c52ee3def4`) and is being developed by **Team AUTOBOT** to help small and medium manufacturers respond to enterprise buyer emissions requests with auditable, financially grounded reduction plans.
+**CarbonKhata** is a software-only carbon accounting and financial decision-support platform designed for Indian MSME suppliers. Built on top of the open-source [EcoSpot](https://github.com/sizwinz/EcoSpot) foundation (`MIT` License, commit `6b467b26d28e60f88a42dd53ec7153c52ee3def4`), it helps small and medium manufacturers turn electricity bills, fuel logs, purchase records, and TallyPrime exports into an auditable Scope 1, 2, and 3 ledger (*Khata*), evaluate budget-constrained reduction measures with transparent ROI/payback math, and share supplier-approved buyer reports under strict role-based access control.
 
-> **Current Phase**: **Phase 1 — Cloning, Rebranding, Brand Identity &amp; Local Environment Setup.**  
-> No new CarbonKhata-specific product features have been implemented yet; see *Planned CarbonKhata Features* below.
+> **Current Status**: **Implemented, untested.** Source code across backend infrastructure, AI provider abstraction, calculation engines, API routers, frontend design system, and application views has been written, but automated tests, lint checks, type checks, production builds, database migrations, live AI provider probes, and browser QA have **not** been executed in this session. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the section-by-section ledger and remaining manual steps.
 
 ---
 
@@ -36,200 +35,97 @@
 
 ---
 
-## Proposed Solution
+## Platform Scope
 
-CarbonKhata turns routine supplier documents (electricity bills, fuel invoices, and purchase records) into:
-1. A structured **Scope 1, Scope 2, and relevant Scope 3** emissions ledger (*Khata*),
-2. Automated data-quality checks (duplicate and conflicting record detection — *planned*),
-3. **ROI-ranked reduction pathways** showing capital cost, annual savings, and payback period, and
-4. **Supplier-approved reports** exportable for enterprise buyers.
+CarbonKhata is **100% software-based** (no IoT sensors, Arduino, or Raspberry Pi required):
 
-The platform is **100% software-based** — no IoT hardware, physical sensors, Arduino, or Raspberry Pi required.
+- **Data &amp; Access Foundation**: SQLAlchemy 2.0 + Alembic schema (25 tables for SQLite dev / PostgreSQL prod), Argon2id password hashing, HttpOnly `ck_session` + double-submit `ck_csrf` cookies, org/facility RBAC (`owner`, `operator`, `buyer_reviewer`), optimistic `version` locking, copyable single-use expiring invitations, and secret-free audit logs.
+- **Evidence &amp; Ingestion**: Private server-side document storage (15 MiB cap, magic-byte checks, encrypted-PDF detection, bounded image rendering via `pypdfium2`), local-first digital PDF/TXT/CSV parsing, opt-in cloud vision/text extraction (AMD Token Lab `Qwen3.8-27B` primary, Google Gemini `gemini-3.5-flash-lite` optional fallback, with PII/secret redaction and untrusted-data prompt framing), and `defusedxml`-based TallyPrime XML / configurable accounting CSV import.
+- **Deterministic Calculation Authority**: Python `Decimal`-only ledger engine separating active unique records from exact duplicates and conflicts, version-locked `FactorVersion` snapshots (`Demo v1` illustrative factors kept strictly separate from `Reference Preset v1`), `fuel_purchase` vs `fuel_consumption` double-count prevention, unit normalization, and GERC bill component decomposition.
+- **Investment Planning &amp; Forecasting**: Budget-constrained upgrade evaluator (payback, simple return, NPV, guarded single-sign-change IRR, greedy heuristic portfolio labeled non-optimal, EN/HI explanations), tariff/budget sensitivity simulator, implementation follow-up tracker, consumption-vs-factor bridge decomposition, and rolling baseline forecasts flagged `Insufficient history` below threshold.
+- **Supplier-Controlled Buyer Sharing**: Lifecycle state machine (`draft` → `review_required` → `ready_for_approval` → `approved` → `shared`, plus `withdrawn`/`superseded`), immutable `ReportRevision` snapshots, strict 20-field server-side buyer allowlist, multi-facility rollup disclosing missing sites and boundary overlaps, and buyer clarification Q&amp;A threads.
+- **Design System &amp; Localization**: shadcn/ui primitives on Pearl Light / Obsidian Dark semantic tokens, English &amp; Hindi (`en`/`hi`) localization, formula-safe CSV exports, lazy-loaded jsPDF internal/buyer reports, and Workbox PWA rules that never cache `/api/*` or private documents.
+- **Isolated Sample Workspace**: Repeatable **Kanpur Metal Works** sandbox (`is_demo_sandbox=True`) alongside the four preserved Gujarat industrial presets inherited from EcoSpot (Textile, Foundry, Chemical/Pharma, Food &amp; Dairy).
 
----
-
-## Current vs. Planned Functionality
-
-### Existing Working Functionality (Inherited from EcoSpot Foundation)
-- Five-tab React dashboard: **Overview**, **Hotspots (Pareto 80/20)**, **Flow Inspector**, **Solutions**, and **What-If Simulator**.
-- Four calibrated Gujarat SME sample presets (Textile, Metal Foundry, Chemical/Pharma, Food &amp; Dairy).
-- Scope 1 / 2 / 3 emissions calculation and Pareto hotspot ranking (`emission_engine.py`).
-- Sector-matched decarbonization recommendations with search, filter, sort, grid/table views (`circular_recommender.py`, `RecommendationCards.tsx`).
-- Interactive What-If simulator with solar offset, scrap blend, and thermal recovery sliders (`scenario_simulator.py`).
-- 30-second Quick Setup wizard &amp; advanced process-stage editor (`quick_estimator.py`, `AuditWizard.tsx`).
-- Digital PDF / TXT utility bill &amp; coal challan text extraction (`pypdf` + optional Ollama/Gemini + regex fallback).
-- Client-side PDF (jsPDF + AutoTable), JSON manifest, and CSV exports.
-- Contextual AI chat assistant (optional local Ollama `qwen3:8b` → optional Gemini `2.5-flash` → deterministic policy rules).
-- Progressive Web App (PWA) install prompt and offline static asset caching.
-
-### Planned CarbonKhata-Specific Functionality (Phase 2 — Not Yet Implemented)
-- MSME supplier onboarding &amp; profile management
-- AI-assisted invoice extraction for electricity, fuel, and purchase records
-- Duplicate invoice detection &amp; conflicting-record identification
-- Version-controlled emission factor registry (shared across backend &amp; frontend)
-- Budget-constrained recommendation engine with NPV / ROI / payback analysis
-- Supplier-controlled, enterprise-buyer-ready report workflows
-- Historical emissions dashboard &amp; enterprise buyer dashboard
-- Role-based access control (RBAC) &amp; database persistence
-- Production deployment
+> **Disclaimer**: Illustrative demo factors and supplier-reported estimates are for internal decision support and demonstration only — they are **not** regulatory compliance filings or external assurance.
 
 ---
 
 ## Technology Stack
 
-| Layer | Technologies (Verified Installed Versions) |
+| Layer | Key Technologies |
 | :--- | :--- |
-| **Frontend** | React `19.3.0`, TypeScript `6.0.3`, Vite `8.4.5`, Tailwind CSS `3.4.17`, Radix UI Primitives, Recharts `3.10.1`, Lucide React `1.45.0`, jsPDF `4.2.1`, jsPDF-AutoTable `5.0.8`, react-markdown `10.1.0`, vite-plugin-pwa `1.3.0`, oxlint `1.82.0` |
-| **Backend** | Python `3.12.10`, FastAPI `0.168.4`, Uvicorn `0.58.0`, Pydantic `2.14.4`, python-multipart `0.0.37`, pypdf `7.4.2`, python-dotenv `1.2.4`, pytest `9.2.0` |
-| **Optional AI** | Local Ollama (`qwen3:8b` via `OLLAMA_BASE_URL`) or Google Gemini REST API (`gemini-2.5-flash` via `GEMINI_API_KEY`) |
-| **Runtime** | Node.js `v24.17.0` / npm `11.13.0` (LTS v18+ supported), Python `3.12` (3.11+ compatible) |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS 3, shadcn/ui + Radix UI Primitives, Recharts, Lucide React, Sonner, jsPDF + jsPDF-AutoTable, `react-markdown`, `vite-plugin-pwa` (Workbox) |
+| **Backend** | Python 3.12 (3.11+ compatible), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2, Alembic, `psycopg[binary]`, `argon2-cffi`, `httpx`, `pypdf`, `pypdfium2`, Pillow, `defusedxml`, `python-dotenv`, `python-multipart` |
+| **Database** | Explicit `sqlite_dev` mode (`backend/.data/carbonkhata.db`) for local development; explicit `postgres` mode (`DATABASE_URL`) for production — zero silent fallback |
+| **Optional AI** | Primary: **AMD Token Lab** (`Qwen3.8-27B`, OpenAI-compatible REST endpoint) · Optional fallback: **Google Gemini** (`gemini-3.5-flash-lite` REST API) · Local/manual deterministic mode works with no API keys |
 
 ---
 
-## System Architecture
-
-```mermaid
-flowchart LR
-    Browser["React 19 + Vite PWA\n(http://localhost:5173)"]
-    API["FastAPI Backend\n(http://127.0.0.1:8000)"]
-    Engines["Calculation Engines\n(Emissions, Recommender,\nSimulator, Quick Estimator,\nBill Parser, GERC Tariffs)"]
-    Ollama["Optional: Local Ollama\n(qwen3:8b @ :11434)"]
-    Gemini["Optional: Gemini REST API\n(gemini-2.5-flash)"]
-    Rules["Deterministic Fallback\n(Regex & Policy Rules)"]
-
-    Browser -- "JSON / Multipart HTTP" --> API
-    API --> Engines
-    Engines -. "Primary AI" .-> Ollama
-    Engines -. "Secondary AI" .-> Gemini
-    Engines --> Rules
-```
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for sequence and bill-processing diagrams.
-
----
-
-## Project Folder Structure
-
-```text
-CarbonKhata/
-├── backend/
-│   ├── app/
-│   │   ├── main.py                      # FastAPI entrypoint, .env loading, CORS
-│   │   ├── models/                      # Pydantic schemas & 4 in-memory presets
-│   │   ├── routers/                     # audit, recommend, simulate, chat
-│   │   └── services/                    # emission, recommender, simulator, bill, tariff, chat
-│   ├── tests/                           # 17 pytest unit tests
-│   ├── .env.example                     # Backend environment template
-│   ├── requirements.txt                 # Python dependencies (incl. pypdf, python-dotenv)
-│   └── run.py                           # Local Uvicorn launcher
-├── frontend/
-│   ├── public/                          # CarbonKhata SVG/PNG/ICO/PWA icons, photos, samples
-│   ├── src/
-│   │   ├── components/                  # Dashboard, Wizard, Report, Chat, UI primitives
-│   │   ├── data/presetAudits.ts         # Frontend mirror of sample presets
-│   │   ├── services/                    # api.ts, csvParser.ts, pdfGenerator.ts
-│   │   └── types/                       # audit.ts, chat.ts
-│   ├── .env.example                     # Frontend environment template
-│   ├── package.json                     # carbonkhata-frontend v1.0.0
-│   └── vite.config.ts                   # Vite + PWA manifest configuration
-├── sample_data/
-│   ├── anand_dairy_audit.csv
-│   ├── ankleshwar_chemical_audit.csv
-│   ├── rajkot_foundry_audit.csv
-│   └── surat_textile_audit.csv
-├── docs/
-│   ├── brand/                           # Light/dark wordmarks & transparent PNG mark
-│   ├── ARCHITECTURE.md                  # Architecture & Mermaid diagrams
-│   ├── CHANGELOG.md                     # Change log
-│   ├── CODEBASE_AUDIT.md                # Full upstream codebase audit
-│   ├── ENVIRONMENT_VARIABLES.md         # Env var reference
-│   ├── KNOWN_ISSUES.md                  # Fixed & Phase 2 deferred issues
-│   ├── LOCAL_SETUP.md                   # Detailed setup & troubleshooting
-│   └── UPSTREAM_README.md               # Archived original EcoSpot README
-├── setup.bat / setup.ps1                # One-command Windows setup
-├── start.bat / start.ps1                # One-command Windows launcher
-├── render.yaml                          # Blueprint reference (autoDeploy: false)
-├── THIRD_PARTY_NOTICES.md               # Upstream attribution & MIT notice
-└── LICENSE                              # Original MIT License preserved
-```
-
----
-
-## Local Installation &amp; Quick Start (Windows)
+## Quick Windows Start
 
 ```bat
-:: 1. First-time setup (checks Python/Node, creates venv, installs deps, creates .env files)
+:: 1. First-time setup (checks Python/Node, creates venv, installs deps, copies missing .env files)
 setup.bat
 
-:: 2. Start both FastAPI backend and Vite frontend
+:: 2. Initialize the local database manually (NOT run automatically by setup/start)
+cd backend
+venv\Scripts\python.exe scripts\init_db.py
+venv\Scripts\python.exe scripts\create_owner.py
+:: Optional isolated demo workspace:
+venv\Scripts\python.exe scripts\seed_demo.py
+cd ..
+
+:: 3. Start both FastAPI backend and Vite frontend
 start.bat
 ```
 
-Or using PowerShell:
+Or in PowerShell:
+
 ```powershell
 .\setup.ps1
 .\start.ps1
 ```
 
-Manual setup steps for Windows, macOS, and Linux are documented in [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md).
+Both `setup.ps1` and `start.ps1` handle Windows paths with spaces safely, never overwrite existing `.env` files, and never drop or auto-seed databases. Full step-by-step instructions (including TallyPrime export/import, manual AI diagnostics, and verification commands for later) live in [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md).
 
 ### Local Service URLs
-- **Frontend Application**: http://localhost:5173 (also http://127.0.0.1:5173)
-- **Backend API**: http://127.0.0.1:8000
-- **Health Check**: http://127.0.0.1:8000/health
-- **Interactive Swagger Docs**: http://127.0.0.1:8000/docs
+
+- **Frontend App**: `http://localhost:5173` (or `http://127.0.0.1:5173`)
+- **Backend API**: `http://127.0.0.1:8000`
+- **Health Check**: `http://127.0.0.1:8000/health`
+- **Interactive OpenAPI Docs**: `http://127.0.0.1:8000/docs`
 
 ---
 
-## Environment Variables
+## Environment Configuration
 
-Copy `.env.example` to `.env` inside `backend/` and `frontend/` (automated by `setup.bat`). No paid API key is required for local startup. Full details: [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md).
+- **`frontend/.env`**: contains only `VITE_API_URL=http://127.0.0.1:8000/api`. Never put backend secrets or tokens in Vite env files.
+- **`backend/.env`**: configures `APP_ENV`, `DATABASE_MODE`, `DATABASE_URL`, `PRIVATE_STORAGE_DIR`, `SESSION_SECRET`, `COOKIE_SECURE`, `SESSION_TTL_HOURS`, `CORS_ORIGINS`, optional `AMD_TOKENLAB_API_KEY` / `AMD_TOKENLAB_BASE_URL` / `AMD_TOKENLAB_MODEL`, optional `GEMINI_API_KEY` / `GEMINI_MODEL`, and optional read-only `TALLY_CONNECTOR_URL`.
 
-- **Frontend (`frontend/.env`)**: `VITE_API_URL=http://127.0.0.1:8000/api`
-- **Backend (`backend/.env`)**: `HOST`, `PORT`, `CORS_ORIGINS`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, optional `GEMINI_API_KEY` / `GOOGLE_API_KEY`
-
----
-
-## API Documentation
-
-Interactive OpenAPI/Swagger documentation is served at `http://127.0.0.1:8000/docs`. Key routes:
-
-| Method | Route | Description |
-| :--- | :--- | :--- |
-| `GET` | `/health` | Service health check (`carbonkhata-api`) |
-| `POST` | `/api/audit/calculate` | Compute Scope 1–3 emissions, Pareto hotspots, circularity |
-| `POST` | `/api/audit/quick-estimate` | Calibrated stage model from bills &amp; monthly spend |
-| `POST` | `/api/audit/parse-bill` | Extract electricity bill / fuel challan fields |
-| `GET` | `/api/audit/tariffs` | GERC industrial tariff schedules (`HTP-I`, `LTMD`) |
-| `GET` | `/api/audit/presets` | List sample facility presets |
-| `GET` | `/api/audit/presets/{key}` | Fetch a sample facility preset |
-| `POST` | `/api/recommend/generate` | Generate ranked circular recommendations |
-| `POST` | `/api/simulate/scenario` | Run sensitivity &amp; intervention simulations |
-| `POST` | `/api/chat` | Contextual advisory chat |
-| `GET` | `/api/chat/status` | Report active AI provider |
+No API keys are required to run CarbonKhata in manual/local mode. Full reference: [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md).
 
 ---
 
-## Testing Instructions
+## Documentation Index
 
-```powershell
-# Backend tests (pytest)
-cd backend
-.\venv\Scripts\python.exe -m pytest tests/ -v
-
-# Frontend lint & production build
-cd frontend
-npm run lint
-npm run build
-```
-
-> **Note**: Upstream test `tests/test_bill_extractor.py::test_dgvcl_bill_parsing` expects `confidence_score >= 0.90`, whereas deterministic regex fallback returns `0.85`. See [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+- [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) — Section 1–12 status ledger, paths, manual steps, and blockers
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Component, evidence/ingestion, and approval/sharing Mermaid diagrams
+- [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md) — Windows setup, DB init, owner account, demo seed, AI diagnostics, TallyPrime connector notes
+- [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md) — Complete backend &amp; frontend environment variable reference
+- [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) — Status of `CALC-01..06`, `BUG-01..08`, `SEC-01..02`, `DEBT-01..03`, and `TEST-01`
+- [docs/CODEBASE_AUDIT.md](docs/CODEBASE_AUDIT.md) — Historical upstream baseline audit (preserved)
+- [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md) — Archived original EcoSpot README (preserved)
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Open-source attribution and MIT license text
 
 ---
 
-## Troubleshooting
+## Reference Links
 
-See [docs/LOCAL_SETUP.md#troubleshooting](docs/LOCAL_SETUP.md#troubleshooting) for Python alias issues, port conflicts, `localhost` vs `127.0.0.1`, AI fallback badges, and PowerShell execution policy notes.
+- [AMD Token Lab Documentation](https://tokenlab.amd.com/) — OpenAI-compatible inference platform (`Qwen3.8-27B` primary model configuration)
+- [Qwen3.8-27B](https://huggingface.co/Qwen) — Configured primary model ID (`AMD_TOKENLAB_MODEL=Qwen3.8-27B`)
+- [Google Gemini API Documentation](https://ai.google.dev/gemini-api/docs) — Optional fallback provider (`gemini-3.5-flash-lite`)
+- [shadcn/ui Documentation](https://ui.shadcn.com/) — Accessible component primitives used with Tailwind CSS and Radix UI
 
 ---
 
@@ -243,7 +139,7 @@ See [docs/LOCAL_SETUP.md#troubleshooting](docs/LOCAL_SETUP.md#troubleshooting) f
 
 ## Open-Source Acknowledgements
 
-CarbonKhata is built on the open-source [EcoSpot](https://github.com/sizwinz/EcoSpot) repository (upstream commit `6b467b26d28e60f88a42dd53ec7153c52ee3def4`), originally created by the **EcoSpot Team (HackOut'26 DA-IICT)**. Team AUTOBOT does not claim authorship of the upstream EcoSpot codebase. Complete commit history, copyright notice, and license terms are preserved in [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
+CarbonKhata builds upon the open-source [EcoSpot](https://github.com/sizwinz/EcoSpot) repository (upstream commit `6b467b26d28e60f88a42dd53ec7153c52ee3def4`), originally created by the **EcoSpot Team (HackOut'26 DA-IICT)**. Team AUTOBOT does not claim authorship of the upstream EcoSpot codebase. Complete commit history, copyright notice, and license terms are preserved in [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
 
 ---
 

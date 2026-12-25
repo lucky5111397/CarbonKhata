@@ -9,7 +9,7 @@ echo   CarbonKhata - Starting Local Development Servers
 echo ==================================================================
 echo.
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT_DIR%\start.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT_DIR%\start.ps1" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

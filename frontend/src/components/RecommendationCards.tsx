@@ -1,627 +1,1524 @@
-import React, { useState, useMemo } from 'react'
-import type { CircularIntervention } from '@/types/audit'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
-  Sliders,
-  ShieldCheck,
-  Plus,
-  Sparkles,
-  Timer,
+  CartesianGrid,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  ZAxis,
+} from 'recharts'
+import {
   Check,
-  LayoutGrid,
-  Table,
-  Search,
-  ArrowUpDown,
-  RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
 } from 'lucide-react'
-import { Card, CardTitle, CardContent } from '@/components/ui/card'
+import {
+  ApiError,
+  addImplementationReading,
+  createImplementation,
+  createUpgradeOption,
+  deleteUpgradeOption,
+  listImplementations,
+  listUpgradeOptions,
+  optimizeUpgrades,
+  updateImplementation,
+  updateUpgradeOption,
+} from '@/services/api'
+import type { CircularIntervention } from '@/types/audit'
+import type {
+  BudgetOptimizationResult,
+  EvaluatedUpgradeOption,
+  ImplementationItem,
+  OptimizationObjective,
+  Role,
+  UpgradeOption,
+} from '@/types/platform'
+import { useI18n } from '@/lib/i18n'
+import { formatINR, formatNumberIN, formatTCO2e, parseNumberIN } from '@/lib/utils'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Slider } from '@/components/ui/slider'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
+import { Skeleton } from '@/components/ui/skeleton'
+import { toast } from '@/components/ui/sonner'
 
-interface RecommendationCardsProps {
-  recommendations: CircularIntervention[]
-  activeInterventionIds: string[];
-  onToggleIntervention: (id: string) => void
-  onOpenSimulator: () => void
+export interface RecommendationCardsProps {
+  orgId?: string
+  facilityId?: string
+  periodId?: string
+  role?: Role
+  isDemo?: boolean
+  tariffInr?: number
+  budgetInr?: number
+  electricityFactor?: number
+  baselineAnnualKwh?: number
+  recommendations?: CircularIntervention[]
+  activeInterventionIds?: string[]
+  onToggleIntervention?: (id: string) => void
+  onOpenSimulator?: () => void
 }
 
-const formatInterventionType = (type: string): string => {
-  switch (type) {
-    case 'heat_recovery':
-      return 'Chimney Heat Saver'
-    case 'fuel_substitution':
-      return 'Clean Crop Pellets'
-    case 'steam_recovery':
-      return 'Steam & Water Recycler'
-    case 'material_circularity':
-      return 'Scrap Crusher & Melter'
-    case 'sand_reclamation':
-      return 'Sand Cleaner'
-    case 'water_closed_loop':
-      return 'Water Filter Recycler'
-    case 'energy_efficiency':
-      return 'Energy-Saving Motors'
-    case 'renewable_energy':
-      return 'Rooftop Solar'
-    case 'solvent_recovery':
-      return 'Solvent Recycler'
-    default:
-      return type.replace(/_/g, ' ')
-  }
+interface OptionFormState {
+  title: string
+  category: string
+  description: string
+  upfront_cost_inr: string
+  monthly_kwh_saved: string
+  extra_annual_cost_inr: string
+  lifetime_years: string
+  depends_on_id: string
+  mutually_exclusive_group: string
+  overlap_group: string
+  evidence_source: string
 }
 
-const getSolutionImage = (rec: CircularIntervention): string => {
-  const id = (rec.id || '').toUpperCase()
-  const text = ((rec.title || '') + ' ' + (rec.description || '') + ' ' + (rec.intervention_type || '')).toLowerCase()
-
-  // 1. Steam Condensate Return System
-  if (id.includes('INT-STEAM') || text.includes('condensate') || text.includes('steam trap') || text.includes('steam & water')) {
-    return '/assets/solution-condensate.jpg'
-  }
-
-  // 2. Secondary Scrap Re-melting & Briquetting
-  if (id.includes('INT-MAT') || text.includes('scrap') || text.includes('re-melting') || text.includes('briquetting') || text.includes('crusher') || text.includes('swarf') || text.includes('sand')) {
-    return '/assets/solution-scrap.jpg'
-  }
-
-  // 3. Flue Gas Economizer / Recuperator
-  if (id.includes('INT-HEAT') || text.includes('economizer') || text.includes('flue gas') || text.includes('chimney') || text.includes('heat saver') || text.includes('preheater')) {
-    return '/assets/solution-heat.jpg'
-  }
-
-  // 4. Biomass Pellet Fuel Substitution
-  if (id.includes('INT-FUEL') || text.includes('biomass') || text.includes('pellet') || text.includes('crop-waste') || text.includes('briquette')) {
-    return '/assets/solution-biomass.jpg'
-  }
-
-  // 5. Water & Effluent Recycling (ZLD, RO, UF)
-  if (id.includes('INT-WATER') || text.includes('water') || text.includes('effluent') || text.includes('filter recycler') || text.includes('zld') || text.includes('membrane') || text.includes('reverse osmosis')) {
-    return '/assets/solution-water.jpg'
-  }
-
-  // 6. Super-Premium Motors & VFDs
-  if (id.includes('INT-VFD') || text.includes('vfd') || text.includes('motor') || text.includes('variable frequency') || text.includes('energy-saving')) {
-    return '/assets/solution-vfd.jpg'
-  }
-
-  // 7. Rooftop Solar PV & Storage
-  if (id.includes('INT-SOLAR') || text.includes('solar') || text.includes('rooftop') || text.includes('photovoltaic')) {
-    return '/assets/solution-solar.jpg'
-  }
-
-  // 8. Fractional Solvent Recovery
-  if (id.includes('INT-SOLVENT') || text.includes('solvent') || text.includes('distillation') || text.includes('chemical & solvent') || text.includes('scrubber')) {
-    return '/assets/solution-solvent.jpg'
-  }
-
-  return '/assets/solution-heat.jpg'
+const EMPTY_OPTION_FORM: OptionFormState = {
+  title: '',
+  category: 'custom',
+  description: '',
+  upfront_cost_inr: '',
+  monthly_kwh_saved: '',
+  extra_annual_cost_inr: '0',
+  lifetime_years: '10',
+  depends_on_id: '',
+  mutually_exclusive_group: '',
+  overlap_group: '',
+  evidence_source: '',
 }
 
 export const RecommendationCards: React.FC<RecommendationCardsProps> = ({
-  recommendations,
-  activeInterventionIds,
+  orgId,
+  facilityId,
+  periodId,
+  role,
+  isDemo = false,
+  tariffInr,
+  budgetInr,
+  electricityFactor,
+  baselineAnnualKwh,
+  recommendations = [],
+  activeInterventionIds = [],
   onToggleIntervention,
   onOpenSimulator,
 }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState<string>('all')
-  const [sortField, setSortField] = useState<'payback' | 'capex' | 'savings' | 'pollution' | 'roi'>('payback')
-  const [sortAsc, setSortAsc] = useState(true)
+  const { t, lang } = useI18n()
+  const isBuyer = role === 'buyer_reviewer'
+  const isOwner = role === 'owner'
+  const canEdit = isOwner
+  const isRestrictedPlanning = isBuyer || (Boolean(role) && !isOwner)
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amount)
+  const [activeTab, setActiveTab] = useState<'planner' | 'tracker'>('planner')
+  const [budget, setBudget] = useState<number>(budgetInr ?? (isDemo ? 100000 : 0))
+  const [budgetText, setBudgetText] = useState<string>(
+    budgetInr !== undefined ? String(budgetInr) : isDemo ? '100000' : '0'
+  )
+  const [tariff, setTariff] = useState<number>(tariffInr ?? (isDemo ? 8 : 0))
+  const [tariffText, setTariffText] = useState<string>(
+    tariffInr !== undefined ? String(tariffInr) : isDemo ? '8' : ''
+  )
+  const [objective, setObjective] = useState<OptimizationObjective>('shortest_payback')
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [lifetimeYears, setLifetimeYears] = useState<number>(10)
+  const [discountRate, setDiscountRate] = useState<number>(8)
+  const [factorOverride, setFactorOverride] = useState<string>(
+    electricityFactor !== undefined ? String(electricityFactor) : ''
+  )
+  const [baselineKwhText, setBaselineKwhText] = useState<string>(
+    baselineAnnualKwh !== undefined ? String(baselineAnnualKwh) : ''
+  )
+
+  const [options, setOptions] = useState<UpgradeOption[]>([])
+  const [optResult, setOptResult] = useState<BudgetOptimizationResult | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<ApiError | Error | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
+
+  // Option CRUD Dialog
+  const [optionDialogOpen, setOptionDialogOpen] = useState(false)
+  const [editingOption, setEditingOption] = useState<UpgradeOption | null>(null)
+  const [optionForm, setOptionForm] = useState<OptionFormState>(EMPTY_OPTION_FORM)
+  const [deleteTarget, setDeleteTarget] = useState<UpgradeOption | null>(null)
+  const [savingOption, setSavingOption] = useState(false)
+
+  // Implementation Tracker state
+  const [implementations, setImplementations] = useState<ImplementationItem[]>([])
+  const [trackerLoading, setTrackerLoading] = useState(false)
+  const [implDialogOpen, setImplDialogOpen] = useState(false)
+  const [implTitle, setImplTitle] = useState('')
+  const [implOptionId, setImplOptionId] = useState<string>('')
+  const [implStartDate, setImplStartDate] = useState('')
+  const [implProjSavings, setImplProjSavings] = useState('')
+  const [implProjAvoided, setImplProjAvoided] = useState('')
+  const [implNotes, setImplNotes] = useState('')
+  const [readingTarget, setReadingTarget] = useState<ImplementationItem | null>(null)
+  const [readingPeriod, setReadingPeriod] = useState('')
+  const [readingKwh, setReadingKwh] = useState('')
+  const [readingCost, setReadingCost] = useState('')
+  const [readingCo2, setReadingCo2] = useState('')
+  const [readingNotes, setReadingNotes] = useState('')
+
+  useEffect(() => {
+    if (budgetInr !== undefined && Number.isFinite(budgetInr)) {
+      setBudget(budgetInr)
+      setBudgetText(String(budgetInr))
+    }
+  }, [budgetInr])
+
+  useEffect(() => {
+    if (tariffInr !== undefined && Number.isFinite(tariffInr)) {
+      setTariff(tariffInr)
+      setTariffText(String(tariffInr))
+    }
+  }, [tariffInr])
+
+  useEffect(() => {
+    if (isRestrictedPlanning || !orgId) return
+    const controller = new AbortController()
+    listUpgradeOptions(facilityId, { signal: controller.signal })
+      .then((res) => setOptions(res))
+      .catch(() => {
+        // Error surfaced in optimize call below
+      })
+    return () => controller.abort()
+  }, [orgId, facilityId, isRestrictedPlanning, reloadNonce])
+
+  useEffect(() => {
+    if (isRestrictedPlanning || !orgId || !(tariff > 0)) {
+      setOptResult(null)
+      setLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    setLoading(true)
+    setError(null)
+    const parsedFactor = parseNumberIN(factorOverride)
+    const parsedBaseline = parseNumberIN(baselineKwhText)
+
+    optimizeUpgrades(
+      {
+        facility_id: facilityId || null,
+        period_id: periodId || null,
+        budget_inr: Math.max(0, budget),
+        tariff_inr_per_kwh: Math.max(0, tariff),
+        objective,
+        lifetime_years: lifetimeYears > 0 ? lifetimeYears : 10,
+        discount_rate_pct: discountRate,
+        baseline_annual_kwh: parsedBaseline !== null && parsedBaseline > 0 ? parsedBaseline : null,
+        electricity_factor_kg_per_kwh:
+          parsedFactor !== null && parsedFactor > 0 ? parsedFactor : null,
+        language: lang,
+      },
+      { signal: controller.signal }
+    )
+      .then((res) => setOptResult(res))
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setError(err instanceof Error ? err : new Error('Failed to evaluate upgrades'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [
+    orgId,
+    facilityId,
+    periodId,
+    budget,
+    tariff,
+    objective,
+    lifetimeYears,
+    discountRate,
+    factorOverride,
+    baselineKwhText,
+    lang,
+    isRestrictedPlanning,
+    reloadNonce,
+  ])
+
+  useEffect(() => {
+    if (isRestrictedPlanning || !orgId || activeTab !== 'tracker') return
+    const controller = new AbortController()
+    setTrackerLoading(true)
+    listImplementations(facilityId, { signal: controller.signal })
+      .then((res) => setImplementations(res))
+      .catch(() => {
+        if (!controller.signal.aborted) setImplementations([])
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTrackerLoading(false)
+      })
+    return () => controller.abort()
+  }, [orgId, facilityId, activeTab, isRestrictedPlanning, reloadNonce])
+
+  const allEvaluated = useMemo<EvaluatedUpgradeOption[]>(() => {
+    if (!optResult) return []
+    return [...optResult.eligible_options, ...optResult.ineligible_options]
+  }, [optResult])
+
+  const scatterData = useMemo(
+    () =>
+      allEvaluated.map((item) => ({
+        title: item.option.title,
+        upfrontCost: Number(item.option.upfront_cost_inr) || 0,
+        avoidedTco2e: item.annual_avoided_tco2e,
+        annualSavings: item.annual_net_savings_inr,
+        eligible: item.eligible,
+      })),
+    [allEvaluated]
+  )
+
+  const sliderMax = Math.max(500000, Math.ceil(budget / 50000) * 50000)
+
+  const handleOpenCreateOption = () => {
+    setEditingOption(null)
+    setOptionForm(EMPTY_OPTION_FORM)
+    setOptionDialogOpen(true)
   }
 
-  const activeCount = activeInterventionIds.length
-
-  const availableCategories = useMemo(() => {
-    const cats = new Set<string>()
-    recommendations.forEach((r) => {
-      if (r.intervention_type) cats.add(r.intervention_type)
+  const handleOpenEditOption = (opt: UpgradeOption) => {
+    setEditingOption(opt)
+    setOptionForm({
+      title: opt.title,
+      category: opt.category || 'custom',
+      description: opt.description || '',
+      upfront_cost_inr: String(opt.upfront_cost_inr ?? ''),
+      monthly_kwh_saved: String(opt.monthly_kwh_saved ?? ''),
+      extra_annual_cost_inr: String(opt.extra_annual_cost_inr ?? '0'),
+      lifetime_years: String(opt.lifetime_years ?? '10'),
+      depends_on_id: opt.depends_on_id || '',
+      mutually_exclusive_group: opt.mutually_exclusive_group || '',
+      overlap_group: opt.overlap_group || '',
+      evidence_source: opt.evidence_source || '',
     })
-    return Array.from(cats).map((c) => ({
-      value: c,
-      label: formatInterventionType(c),
-    }))
-  }, [recommendations])
+    setOptionDialogOpen(true)
+  }
 
-  const handleSort = (field: 'payback' | 'capex' | 'savings' | 'pollution' | 'roi') => {
-    if (sortField === field) {
-      setSortAsc(!sortAsc)
-    } else {
-      setSortField(field)
-      setSortAsc(field === 'payback' || field === 'capex')
+  const handleSaveOption = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const upfront = parseNumberIN(optionForm.upfront_cost_inr)
+    const monthlyKwh = parseNumberIN(optionForm.monthly_kwh_saved)
+    const extraAnnual = parseNumberIN(optionForm.extra_annual_cost_inr) ?? 0
+    const life = parseNumberIN(optionForm.lifetime_years) ?? 10
+    if (!optionForm.title.trim() || upfront === null || upfront < 0 || monthlyKwh === null || monthlyKwh < 0) {
+      toast.error('Title, upfront cost, and monthly kWh saved are required.')
+      return
+    }
+    setSavingOption(true)
+    try {
+      const payload = {
+        facility_id: facilityId || null,
+        title: optionForm.title.trim(),
+        category: optionForm.category || 'custom',
+        description: optionForm.description.trim() || null,
+        upfront_cost_inr: upfront,
+        monthly_kwh_saved: monthlyKwh,
+        extra_annual_cost_inr: extraAnnual,
+        lifetime_years: Math.max(1, Math.round(life)),
+        depends_on_id: optionForm.depends_on_id || null,
+        mutually_exclusive_group: optionForm.mutually_exclusive_group.trim() || null,
+        overlap_group: optionForm.overlap_group.trim() || null,
+        evidence_source: optionForm.evidence_source.trim() || null,
+      }
+      if (editingOption) {
+        await updateUpgradeOption(editingOption.id, {
+          ...payload,
+          version: editingOption.version ?? 1,
+        })
+        toast.success('Upgrade option updated.')
+      } else {
+        await createUpgradeOption(payload)
+        toast.success('Upgrade option added.')
+      }
+      setOptionDialogOpen(false)
+      setReloadNonce((n) => n + 1)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save upgrade option.')
+    } finally {
+      setSavingOption(false)
     }
   }
 
-  const filteredRecommendations = useMemo(() => {
-    return recommendations
-      .filter((rec) => {
-        const matchesCategory =
-          selectedCategory === 'all' || rec.intervention_type === selectedCategory
-        const term = searchTerm.toLowerCase().trim()
-        const matchesSearch =
-          !term ||
-          rec.title.toLowerCase().includes(term) ||
-          rec.description.toLowerCase().includes(term) ||
-          rec.target_stage_name.toLowerCase().includes(term) ||
-          formatInterventionType(rec.intervention_type).toLowerCase().includes(term)
-        return matchesCategory && matchesSearch
+  const handleDeleteOption = async () => {
+    if (!deleteTarget) return
+    try {
+      await deleteUpgradeOption(deleteTarget.id)
+      toast.success('Upgrade option deleted.')
+      setDeleteTarget(null)
+      setReloadNonce((n) => n + 1)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete upgrade option.')
+    }
+  }
+
+  const handleCreateImplementation = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!implTitle.trim()) return
+    try {
+      await createImplementation({
+        facility_id: facilityId || null,
+        upgrade_option_id: implOptionId || null,
+        title: implTitle.trim(),
+        status: 'planned',
+        start_date: implStartDate || null,
+        projected_annual_savings_inr: parseNumberIN(implProjSavings),
+        projected_annual_avoided_tco2e: parseNumberIN(implProjAvoided),
+        notes: implNotes.trim() || null,
       })
-      .sort((a, b) => {
-        let diff = 0
-        switch (sortField) {
-          case 'payback':
-            diff = a.payback_period_months - b.payback_period_months
-            break
-          case 'capex':
-            diff = a.estimated_capex_inr - b.estimated_capex_inr
-            break
-          case 'savings':
-            diff = b.annual_opex_savings_inr - a.annual_opex_savings_inr
-            break
-          case 'pollution':
-            diff = b.annual_co2_reduction_tonnes - a.annual_co2_reduction_tonnes
-            break
-          case 'roi':
-            diff = b.roi_percentage - a.roi_percentage
-            break
-          default:
-            diff = a.payback_period_months - b.payback_period_months
-        }
-        return sortAsc ? diff : -diff
+      toast.success('Implementation item added.')
+      setImplDialogOpen(false)
+      setImplTitle('')
+      setImplOptionId('')
+      setImplStartDate('')
+      setImplProjSavings('')
+      setImplProjAvoided('')
+      setImplNotes('')
+      setReloadNonce((n) => n + 1)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add implementation item.')
+    }
+  }
+
+  const handleStatusChange = async (item: ImplementationItem, status: string) => {
+    try {
+      await updateImplementation(item.id, { status, version: item.version })
+      setReloadNonce((n) => n + 1)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Status update failed.')
+    }
+  }
+
+  const handleAddReading = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!readingTarget || !readingPeriod.trim()) return
+    try {
+      await addImplementationReading(readingTarget.id, {
+        period_label: readingPeriod.trim(),
+        measured_kwh_saved: parseNumberIN(readingKwh),
+        measured_cost_savings_inr: parseNumberIN(readingCost),
+        measured_tco2e_avoided: parseNumberIN(readingCo2),
+        notes: readingNotes.trim() || null,
       })
-  }, [recommendations, selectedCategory, searchTerm, sortField, sortAsc])
+      toast.success('Measured follow-up reading recorded.')
+      setReadingTarget(null)
+      setReadingPeriod('')
+      setReadingKwh('')
+      setReadingCost('')
+      setReadingCo2('')
+      setReadingNotes('')
+      setReloadNonce((n) => n + 1)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not record reading.')
+    }
+  }
+
+  if (isBuyer) {
+    return <ErrorState kind="permission" message={t('errors.forbidden')} />
+  }
+
+  if (isRestrictedPlanning && orgId) {
+    return (
+      <ErrorState
+        kind="permission"
+        message="Upgrade planning, commercial costs, and implementation tracking are restricted to organisation owners."
+      />
+    )
+  }
+
+  const portfolio = optResult?.portfolio
+  const portfolioExplanation =
+    lang === 'hi'
+      ? portfolio?.explanation_hi || portfolio?.explanation_en
+      : portfolio?.explanation_en
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Header Card with View Switcher */}
-      <Card className="border-slate-200 shadow-2xs">
-        <CardContent className="p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0 shadow-2xs">
-              <Sparkles className="w-4 h-4" />
+    <div className="space-y-5">
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-lg">{t('planning.title')}</CardTitle>
+                {optResult?.is_demo || isDemo ? <StatusBadge status="illustrative" /> : null}
+              </div>
+              <CardDescription>{t('planning.subtitle')}</CardDescription>
             </div>
-            <div>
-              <CardTitle className="text-base sm:text-lg text-slate-900">
-                Clean Money-Saving Solutions
-              </CardTitle>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Ranked by payback velocity and operational savings (fastest payback first)
-              </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {canEdit && orgId ? (
+                <Button size="sm" onClick={handleOpenCreateOption}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('planning.addOption')}
+                </Button>
+              ) : null}
+              {onOpenSimulator ? (
+                <Button size="sm" variant="outline" onClick={onOpenSimulator}>
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('nav.simulator')}
+                </Button>
+              ) : null}
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            {/* View Mode Segmented Control */}
-            <div className="flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                  viewMode === 'grid'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-                title="Cards Grid View"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Cards</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                  viewMode === 'table'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-                title="Tabular Data View"
-              >
-                <Table className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Table View</span>
-              </button>
-            </div>
-
-            <Badge variant="success" className="text-xs py-1 px-2.5">
-              {recommendations.length} Solutions
-            </Badge>
-
-            <Button
-              size="sm"
-              onClick={onOpenSimulator}
-              className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-2xs"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              Test in Simulator ({activeCount})
-            </Button>
-          </div>
-        </CardContent>
+        </CardHeader>
       </Card>
 
-      {/* Search & Quick Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 p-2.5 bg-white border border-slate-200 rounded-xl shadow-2xs text-xs">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search solutions, process stages, or keywords..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-emerald-600 transition-colors"
-          />
-        </div>
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'planner' | 'tracker')}>
+        <TabsList>
+          <TabsTrigger value="planner">{t('planning.tabPlanner')}</TabsTrigger>
+          <TabsTrigger value="tracker">{t('planning.tabTracker')}</TabsTrigger>
+        </TabsList>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0">
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-emerald-600 shrink-0"
-          >
-            <option value="all">All Solution Types ({recommendations.length})</option>
-            {availableCategories.map((cat) => (
-              <option key={cat.value} value={cat.value}>
-                {cat.label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={`${sortField}-${sortAsc ? 'asc' : 'desc'}`}
-            onChange={(e) => {
-              const [field, dir] = e.target.value.split('-')
-              setSortField(field as any)
-              setSortAsc(dir === 'asc')
-            }}
-            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-emerald-600 shrink-0"
-          >
-            <option value="payback-asc">Sort: Fastest Payback</option>
-            <option value="savings-desc">Sort: Highest Yearly Savings</option>
-            <option value="pollution-desc">Sort: Highest Pollution Cut</option>
-            <option value="capex-asc">Sort: Lowest Setup Cost</option>
-            <option value="roi-desc">Sort: Highest ROI %</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Empty State */}
-      {filteredRecommendations.length === 0 ? (
-        <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-3">
-          <p className="text-slate-600 text-xs">
-            No solutions found matching your search or category filter.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setSearchTerm('')
-              setSelectedCategory('all')
-            }}
-            className="text-xs h-8 gap-1.5 border-slate-300"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset Filters
-          </Button>
-        </div>
-      ) : viewMode === 'table' ? (
-        /* ========================================================================= */
-        /* TABULAR DATA VIEW */
-        /* ========================================================================= */
-        <div className="w-full overflow-hidden rounded-2xl bg-white border border-slate-200 shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs min-w-[760px]">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-bold tracking-wider uppercase">
-                  <th className="py-3 px-3.5 sm:px-4">Solution & Target Stage</th>
-                  <th
-                    className="py-3 px-3 cursor-pointer hover:text-slate-900 transition-colors select-none"
-                    onClick={() => handleSort('capex')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Setup Cost
-                      <ArrowUpDown className="w-3 h-3 text-slate-400" />
-                    </div>
-                  </th>
-                  <th
-                    className="py-3 px-3 cursor-pointer hover:text-slate-900 transition-colors select-none"
-                    onClick={() => handleSort('savings')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Yearly Savings
-                      <ArrowUpDown className="w-3 h-3 text-slate-400" />
-                    </div>
-                  </th>
-                  <th
-                    className="py-3 px-3 cursor-pointer hover:text-slate-900 transition-colors select-none"
-                    onClick={() => handleSort('pollution')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Pollution Cut
-                      <ArrowUpDown className="w-3 h-3 text-slate-400" />
-                    </div>
-                  </th>
-                  <th
-                    className="py-3 px-3 cursor-pointer hover:text-slate-900 transition-colors select-none"
-                    onClick={() => handleSort('payback')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Payback & ROI
-                      <ArrowUpDown className="w-3 h-3 text-slate-400" />
-                    </div>
-                  </th>
-                  <th className="py-3 px-3 hidden lg:table-cell">Standards</th>
-                  <th className="py-3 px-3.5 sm:px-4 text-right">Simulation Plan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredRecommendations.map((rec) => {
-                  const isActive = activeInterventionIds.includes(rec.id)
-
-                  return (
-                    <tr
-                      key={rec.id}
-                      className={`transition-colors ${
-                        isActive
-                          ? 'bg-emerald-50/50 hover:bg-emerald-50/80 border-l-4 border-l-emerald-600'
-                          : 'hover:bg-slate-50/70'
-                      }`}
-                    >
-                      {/* Solution Info */}
-                      <td className="py-3.5 px-3.5 sm:px-4">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={getSolutionImage(rec)}
-                            alt={rec.title}
-                            className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 shadow-2xs hidden sm:block"
-                            loading="lazy"
-                          />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-bold text-slate-900 text-xs sm:text-sm">
-                                {rec.title}
-                              </span>
-                              <Badge
-                                variant="outline"
-                                className="text-[9px] bg-slate-50 text-slate-600 border-slate-200 py-0"
-                              >
-                                {formatInterventionType(rec.intervention_type)}
-                              </Badge>
-                            </div>
-                            <p className="text-[11px] text-slate-500 truncate max-w-xs sm:max-w-md mt-0.5">
-                              Stage: <span className="font-semibold text-slate-700">{rec.target_stage_name}</span> - {rec.description}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Setup Cost */}
-                      <td className="py-3.5 px-3 font-mono">
-                        <span className="font-bold text-slate-900 block text-xs">
-                          {formatCurrency(rec.estimated_capex_inr)}
+        <TabsContent value="planner" className="mt-4 space-y-5">
+          {orgId ? (
+            <>
+              {/* Controls Card: Slider + Precise Keyboard Inputs */}
+              <Card>
+                <CardContent className="pt-5 space-y-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    {/* Budget Slider + Numeric */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="planner-budget-input" className="text-xs font-semibold">
+                          {t('planning.budgetLabel')}
+                        </Label>
+                        <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                          {formatINR(budget)}
                         </span>
-                        <span className="text-[10px] text-slate-400 font-sans block">One-time CAPEX</span>
-                      </td>
-
-                      {/* Yearly Savings */}
-                      <td className="py-3.5 px-3 font-mono">
-                        <span className="font-bold text-emerald-700 block text-xs">
-                          {formatCurrency(rec.annual_opex_savings_inr)}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-sans block">/ year saved</span>
-                      </td>
-
-                      {/* Pollution Cut */}
-                      <td className="py-3.5 px-3 font-mono">
-                        <span className="font-bold text-blue-700 block text-xs">
-                          {rec.annual_co2_reduction_tonnes} t/yr
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-sans block">CO2e avoided</span>
-                      </td>
-
-                      {/* Payback & ROI */}
-                      <td className="py-3.5 px-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-slate-900 text-xs">
-                            {rec.payback_period_months} mo
-                          </span>
-                          <span className="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                            {rec.roi_percentage}% ROI
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Standards */}
-                      <td className="py-3.5 px-3 hidden lg:table-cell">
-                        <div className="flex flex-wrap gap-1 max-w-[170px]">
-                          {rec.applicable_standards.slice(0, 2).map((std) => (
-                            <span
-                              key={std}
-                              className="inline-flex items-center gap-1 text-[9px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded"
-                            >
-                              <ShieldCheck className="w-2.5 h-2.5 text-slate-400" />
-                              {std}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-
-                      {/* Action Button */}
-                      <td className="py-3.5 px-3.5 sm:px-4 text-right">
-                        <Button
-                          size="sm"
-                          variant={isActive ? 'default' : 'outline'}
-                          className={`h-7 sm:h-8 text-xs px-3 rounded-lg gap-1.5 transition-all ${
-                            isActive
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                              : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-800'
-                          }`}
-                          onClick={() => onToggleIntervention(rec.id)}
-                        >
-                          {isActive ? (
-                            <>
-                              <Check className="w-3.5 h-3.5" />
-                              In Plan
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="w-3.5 h-3.5" />
-                              Add to Plan
-                            </>
-                          )}
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : (
-        /* ========================================================================= */
-        /* CARDS GRID VIEW */
-        /* ========================================================================= */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredRecommendations.map((rec) => {
-            const isActive = activeInterventionIds.includes(rec.id)
-
-            return (
-              <Card
-                key={rec.id}
-                className={`overflow-hidden transition-all duration-200 ${
-                  isActive
-                    ? 'border-emerald-500 ring-2 ring-emerald-500/20 shadow-md'
-                    : 'hover:border-slate-300 hover:shadow-sm'
-                }`}
-              >
-                {/* Solution Photo Banner */}
-                <div className="relative h-40 w-full overflow-hidden bg-slate-100">
-                  <img
-                    src={getSolutionImage(rec)}
-                    alt={rec.title}
-                    className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
-                    loading="lazy"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
-                  <div className="absolute top-2.5 left-2.5">
-                    <span className="text-[10px] font-semibold text-white bg-slate-950/60 backdrop-blur-md px-2 py-0.5 rounded-md border border-white/10">
-                      {rec.target_stage_name}
-                    </span>
-                  </div>
-                  <div className="absolute top-2.5 right-2.5">
-                    <Badge
-                      variant={isActive ? 'success' : 'outline'}
-                      className={`text-[10px] capitalize backdrop-blur-md ${
-                        isActive
-                          ? 'bg-emerald-600 text-white border-transparent'
-                          : 'bg-white/90 text-slate-900 border-white/40'
-                      }`}
-                    >
-                      {formatInterventionType(rec.intervention_type)}
-                    </Badge>
-                  </div>
-                  <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-white text-[11px] font-mono">
-                    <span className="font-bold flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-emerald-400" /> Cuts {rec.annual_co2_reduction_tonnes} t smoke/yr
-                    </span>
-                    <span className="text-emerald-300 font-bold bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-500/30">
-                      {rec.roi_percentage}% ROI
-                    </span>
-                  </div>
-                </div>
-
-                <CardContent className="p-4 sm:p-5 flex flex-col justify-between space-y-3.5">
-                  {/* Title */}
-                  <div>
-                    <h3 className="font-bold text-slate-950 text-sm leading-snug">
-                      {rec.title}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                      {rec.description}
-                    </p>
-                  </div>
-
-                  {/* Visual Financial & Carbon KPI Strip */}
-                  <div className="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-100 p-2.5 rounded-xl font-mono text-center">
-                    <div>
-                      <span className="text-[9px] uppercase font-bold text-slate-400 block font-sans">
-                        Setup Cost
-                      </span>
-                      <span className="text-xs font-black text-slate-900 block mt-0.5">
-                        {formatCurrency(rec.estimated_capex_inr)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] uppercase font-bold text-emerald-700 block font-sans">
-                        Yearly Savings
-                      </span>
-                      <span className="text-xs font-black text-emerald-700 block mt-0.5">
-                        {formatCurrency(rec.annual_opex_savings_inr)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] uppercase font-bold text-blue-700 block font-sans">
-                        Pollution Cut
-                      </span>
-                      <span className="text-xs font-black text-blue-700 block mt-0.5">
-                        {rec.annual_co2_reduction_tonnes} t/yr
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Bottom Bar: Payback Pill & Toggle Button */}
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 font-mono">
-                      <Timer className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Pays back in {rec.payback_period_months} months</span>
+                      </div>
+                      <Input
+                        id="planner-budget-input"
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={budgetText}
+                        onChange={(e) => {
+                          setBudgetText(e.target.value)
+                          const parsed = parseNumberIN(e.target.value)
+                          if (parsed !== null && parsed >= 0) setBudget(parsed)
+                        }}
+                        className="tabular-nums"
+                      />
+                      <Slider
+                        value={[Math.min(budget, sliderMax)]}
+                        min={0}
+                        max={sliderMax}
+                        step={5000}
+                        aria-label={t('planning.budgetLabel')}
+                        onValueChange={([val]) => {
+                          setBudget(val)
+                          setBudgetText(String(val))
+                        }}
+                      />
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant={isActive ? 'default' : 'outline'}
-                      className={`h-8 text-xs px-3 rounded-xl gap-1.5 transition-all ${
-                        isActive
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-800'
-                      }`}
-                      onClick={() => onToggleIntervention(rec.id)}
-                    >
-                      {isActive ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          In Plan
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3.5 h-3.5" />
-                          Add to Plan
-                        </>
-                      )}
-                    </Button>
-                  </div>
+                    {/* Tariff Input */}
+                    <div className="space-y-2">
+                      <Label htmlFor="planner-tariff-input" className="text-xs font-semibold">
+                        {t('planning.tariffLabel')}
+                      </Label>
+                      <Input
+                        id="planner-tariff-input"
+                        type="number"
+                        min={0}
+                        step={0.1}
+                        value={tariffText}
+                        onChange={(e) => {
+                          setTariffText(e.target.value)
+                          const parsed = parseNumberIN(e.target.value)
+                          if (parsed !== null && parsed >= 0) setTariff(parsed)
+                        }}
+                        className="tabular-nums"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Used to convert monthly kWh saved into ₹/yr gross bill savings.
+                      </p>
+                    </div>
 
-                  {/* Standards Pills */}
-                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    {rec.applicable_standards.map((std) => (
-                      <span
-                        key={std}
-                        className="inline-flex items-center gap-1 text-[9px] font-medium text-slate-500 bg-slate-100/90 px-1.5 py-0.5 rounded-md"
+                    {/* Objective Selector */}
+                    <div className="space-y-2">
+                      <Label htmlFor="planner-objective" className="text-xs font-semibold">
+                        {t('planning.objectiveLabel')}
+                      </Label>
+                      <Select
+                        value={objective}
+                        onValueChange={(v) => setObjective(v as OptimizationObjective)}
                       >
-                        <ShieldCheck className="w-2.5 h-2.5 text-slate-400" />
-                        {std}
-                      </span>
-                    ))}
+                        <SelectTrigger id="planner-objective">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="shortest_payback">
+                            {t('planning.objShortestPayback')}
+                          </SelectItem>
+                          <SelectItem value="max_net_savings">
+                            {t('planning.objMaxSavings')}
+                          </SelectItem>
+                          <SelectItem value="max_avoided_emissions">
+                            {t('planning.objMaxEmissions')}
+                          </SelectItem>
+                          <SelectItem value="max_npv">
+                            {t('planning.objMaxNpv')}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
+
+                  {/* Expandable Advanced Assumptions */}
+                  <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+                    <CollapsibleTrigger asChild>
+                      <Button type="button" variant="ghost" size="sm" className="px-2 text-xs">
+                        {advancedOpen ? (
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {t('planning.advancedAssumptions')}
+                      </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="pt-3">
+                      <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/30 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="space-y-1">
+                          <Label htmlFor="adv-lifetime" className="text-xs">
+                            {t('planning.lifetimeYears')}
+                          </Label>
+                          <Input
+                            id="adv-lifetime"
+                            type="number"
+                            min={1}
+                            max={40}
+                            value={lifetimeYears}
+                            onChange={(e) => setLifetimeYears(Math.max(1, Number(e.target.value) || 10))}
+                            className="tabular-nums"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="adv-discount" className="text-xs">
+                            {t('planning.discountRate')}
+                          </Label>
+                          <Input
+                            id="adv-discount"
+                            type="number"
+                            min={0}
+                            max={40}
+                            step={0.5}
+                            value={discountRate}
+                            onChange={(e) => setDiscountRate(Math.max(0, Number(e.target.value) || 0))}
+                            className="tabular-nums"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="adv-factor" className="text-xs">
+                            Grid factor (kg CO₂e/kWh)
+                          </Label>
+                          <Input
+                            id="adv-factor"
+                            type="number"
+                            min={0}
+                            step={0.01}
+                            value={factorOverride}
+                            onChange={(e) => setFactorOverride(e.target.value)}
+                            placeholder="From registry"
+                            className="tabular-nums"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="adv-baseline-kwh" className="text-xs">
+                            Baseline annual kWh cap
+                          </Label>
+                          <Input
+                            id="adv-baseline-kwh"
+                            type="number"
+                            min={0}
+                            value={baselineKwhText}
+                            onChange={(e) => setBaselineKwhText(e.target.value)}
+                            placeholder="Optional cap"
+                            className="tabular-nums"
+                          />
+                        </div>
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
                 </CardContent>
               </Card>
-            )
-          })}
-        </div>
-      )}
+
+              {error ? (
+                <ErrorState
+                  kind={
+                    error instanceof ApiError && error.isForbidden
+                      ? 'permission'
+                      : error instanceof ApiError && (error.isUnavailable || error.isNetwork)
+                        ? 'unavailable'
+                        : 'generic'
+                  }
+                  message={error.message}
+                  onRetry={() => setReloadNonce((n) => n + 1)}
+                />
+              ) : loading ? (
+                <Skeleton className="h-64 w-full" />
+              ) : optResult ? (
+                <>
+                  {/* Portfolio Summary (explicitly labeled Heuristic!) */}
+                  <Card className="border-primary/30">
+                    <CardHeader className="pb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <CardTitle className="text-base">{t('planning.portfolioSummary')}</CardTitle>
+                        <Badge variant="info">Heuristic — NOT globally optimal</Badge>
+                      </div>
+                      <CardDescription>{t('disclaimers.heuristicPortfolio')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                        <div className="rounded-lg border border-border bg-muted/30 p-3">
+                          <span className="text-xs text-muted-foreground block">Selected</span>
+                          <span className="text-lg font-bold tabular-nums">
+                            {portfolio?.selected_titles.length ?? 0}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-border bg-muted/30 p-3">
+                          <span className="text-xs text-muted-foreground block">
+                            {t('planning.upfrontCost')}
+                          </span>
+                          <span className="text-lg font-bold tabular-nums">
+                            {formatINR(portfolio?.total_upfront_inr ?? 0)}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-border bg-muted/30 p-3">
+                          <span className="text-xs text-muted-foreground block">Remaining budget</span>
+                          <span className="text-lg font-bold tabular-nums">
+                            {formatINR(portfolio?.remaining_budget_inr ?? budget)}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-border bg-muted/30 p-3">
+                          <span className="text-xs text-muted-foreground block">
+                            {t('planning.annualNetSavings')}
+                          </span>
+                          <span className="text-lg font-bold tabular-nums text-primary">
+                            {formatINR(portfolio?.total_annual_net_savings_inr ?? 0)}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-border bg-muted/30 p-3">
+                          <span className="text-xs text-muted-foreground block">
+                            {t('planning.avoidedTco2e')}
+                          </span>
+                          <span className="text-lg font-bold tabular-nums">
+                            {formatTCO2e(portfolio?.total_annual_avoided_tco2e ?? 0, 2)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {portfolioExplanation ? (
+                        <p className="text-sm text-foreground leading-relaxed rounded-lg border border-border bg-background p-3">
+                          {portfolioExplanation}
+                        </p>
+                      ) : null}
+
+                      <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Electricity factor used:{' '}
+                          <strong className="tabular-nums text-foreground">
+                            {optResult.electricity_factor_kg_per_kwh} kg CO₂e/kWh
+                          </strong>{' '}
+                          · Discount rate: <strong className="tabular-nums text-foreground">{optResult.discount_rate_pct}%</strong> · Lifetime:{' '}
+                          <strong className="tabular-nums text-foreground">{optResult.lifetime_years} yr</strong>
+                          {optResult.is_demo ? ` · ${t('disclaimers.demoFactors')}` : ''}
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Ranked Comparison Table */}
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">
+                        Ranked Upgrade Comparison ({allEvaluated.length})
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-1">
+                      {allEvaluated.length === 0 ? (
+                        <EmptyState
+                          title="No upgrade options configured"
+                          description="Add a custom upgrade option to evaluate payback, NPV, IRR, and budget fit."
+                          actions={
+                            canEdit ? (
+                              <Button size="sm" onClick={handleOpenCreateOption}>
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                {t('planning.addOption')}
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      ) : (
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Measure</TableHead>
+                              <TableHead className="text-right">{t('planning.upfrontCost')}</TableHead>
+                              <TableHead className="text-right">{t('planning.annualNetSavings')}</TableHead>
+                              <TableHead className="text-right">{t('planning.paybackMonths')}</TableHead>
+                              <TableHead className="text-right">{t('planning.avoidedTco2e')}</TableHead>
+                              <TableHead className="hidden lg:table-cell text-right">
+                                {t('planning.npv')}
+                              </TableHead>
+                              <TableHead className="hidden lg:table-cell text-right">
+                                {t('planning.irr')}
+                              </TableHead>
+                              <TableHead>{t('planning.eligibility')}</TableHead>
+                              {canEdit ? (
+                                <TableHead className="text-right">{t('common.actions')}</TableHead>
+                              ) : null}
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {allEvaluated.map((ev) => {
+                              const explanation =
+                                lang === 'hi'
+                                  ? ev.explanation_hi || ev.explanation_en
+                                  : ev.explanation_en
+                              const isSelected = portfolio?.selected_option_ids.includes(
+                                ev.option.id
+                              )
+                              return (
+                                <TableRow
+                                  key={ev.option.id}
+                                  className={isSelected ? 'bg-accent/35' : undefined}
+                                >
+                                  <TableCell className="min-w-[210px]">
+                                    <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                                      <span>{ev.option.title}</span>
+                                      {ev.option.is_demo ? <StatusBadge status="illustrative" /> : null}
+                                      {isSelected ? (
+                                        <Badge variant="success" className="gap-1">
+                                          <Check className="h-3 w-3" aria-hidden="true" />
+                                          Selected
+                                        </Badge>
+                                      ) : null}
+                                    </div>
+                                    {explanation ? (
+                                      <p className="mt-1 text-xs text-muted-foreground leading-snug">
+                                        {explanation}
+                                      </p>
+                                    ) : null}
+                                    {ev.option.evidence_source ? (
+                                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                        Source: {ev.option.evidence_source}
+                                      </p>
+                                    ) : null}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {formatINR(ev.option.upfront_cost_inr)}
+                                  </TableCell>
+                                  <TableCell className="text-right font-medium tabular-nums">
+                                    {formatINR(ev.annual_net_savings_inr)}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {ev.simple_payback_months !== null ? (
+                                      `${formatNumberIN(ev.simple_payback_months, 1)} ${t('planning.months')}`
+                                    ) : (
+                                      <span className="text-xs text-muted-foreground">
+                                        {ev.payback_note || 'N/A'}
+                                      </span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {formatNumberIN(ev.annual_avoided_tco2e, 2)}
+                                  </TableCell>
+                                  <TableCell className="hidden lg:table-cell text-right tabular-nums">
+                                    {ev.npv_inr !== null ? formatINR(ev.npv_inr) : '—'}
+                                  </TableCell>
+                                  <TableCell className="hidden lg:table-cell text-right tabular-nums">
+                                    {ev.irr_status === 'computed' && ev.irr_pct !== null ? (
+                                      `${formatNumberIN(ev.irr_pct, 1)}%`
+                                    ) : (
+                                      <span className="text-xs text-muted-foreground">
+                                        {ev.irr_note || ev.irr_status}
+                                      </span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="min-w-[160px]">
+                                    <StatusBadge status={ev.eligible ? 'eligible' : 'ineligible'} />
+                                    {!ev.eligible && ev.exclusion_reason ? (
+                                      <p className="mt-1 text-xs text-muted-foreground">
+                                        {ev.exclusion_reason}
+                                      </p>
+                                    ) : null}
+                                  </TableCell>
+                                  {canEdit ? (
+                                    <TableCell className="text-right">
+                                      <div className="inline-flex items-center gap-1">
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          aria-label={t('planning.editOption')}
+                                          onClick={() => handleOpenEditOption(ev.option)}
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </Button>
+                                        {isOwner && !ev.option.is_demo ? (
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            aria-label={t('planning.deleteOption')}
+                                            onClick={() => setDeleteTarget(ev.option)}
+                                          >
+                                            <Trash2 className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+                                          </Button>
+                                        ) : null}
+                                      </div>
+                                    </TableCell>
+                                  ) : null}
+                                </TableRow>
+                              )
+                            })}
+                          </TableBody>
+                        </Table>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {/* Cost vs Carbon Reduction Scatter Chart (supplier-only) */}
+                  {scatterData.length > 0 ? (
+                    <Card>
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-base">
+                          Upfront Cost vs Avoided Emissions (supplier-only)
+                        </CardTitle>
+                        <CardDescription>
+                          Compares upfront investment (₹) on X-axis against annual avoided emissions (tCO₂e/yr) on Y-axis. Paired with the ranked table above.
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="h-72 w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <ScatterChart margin={{ top: 12, right: 20, bottom: 20, left: 10 }}>
+                              <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" />
+                              <XAxis
+                                type="number"
+                                dataKey="upfrontCost"
+                                name={t('planning.upfrontCost')}
+                                tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                                tickFormatter={(v) => `₹${formatNumberIN(Number(v), 0)}`}
+                              />
+                              <YAxis
+                                type="number"
+                                dataKey="avoidedTco2e"
+                                name={t('planning.avoidedTco2e')}
+                                tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                                unit=" t"
+                              />
+                              <ZAxis type="number" dataKey="annualSavings" range={[70, 260]} />
+                              <Tooltip
+                                cursor={{ strokeDasharray: '3 3' }}
+                                content={({ active, payload }) => {
+                                  if (!active || !payload?.length) return null
+                                  const d = payload[0].payload as (typeof scatterData)[number]
+                                  return (
+                                    <div className="rounded-lg border border-border bg-popover p-3 text-xs shadow-md space-y-1">
+                                      <p className="font-semibold text-foreground">{d.title}</p>
+                                      <p className="tabular-nums">Cost: {formatINR(d.upfrontCost)}</p>
+                                      <p className="tabular-nums">Avoided: {formatTCO2e(d.avoidedTco2e, 2)}/yr</p>
+                                      <p className="tabular-nums">Net savings: {formatINR(d.annualSavings)}/yr</p>
+                                    </div>
+                                  )
+                                }}
+                              />
+                              <Scatter
+                                name="Eligible"
+                                data={scatterData.filter((d) => d.eligible)}
+                                fill="hsl(var(--chart-1))"
+                              />
+                              <Scatter
+                                name="Excluded"
+                                data={scatterData.filter((d) => !d.eligible)}
+                                fill="hsl(var(--chart-5))"
+                              />
+                            </ScatterChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          ) : null}
+
+          {/* Legacy Preset Recommendations Table (when viewing standalone Gujarat presets) */}
+          {recommendations.length > 0 ? (
+            <Card>
+              <CardHeader className="pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base">Process-Stage Upgrade Options</CardTitle>
+                  <Badge variant="outline" className="tabular-nums">
+                    {recommendations.length} options
+                  </Badge>
+                </div>
+                <CardDescription>
+                  Estimated from the active Gujarat sector preset or stage editor. Not regulatory compliance or guaranteed quotes.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-1">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Measure</TableHead>
+                      <TableHead className="text-right">{t('planning.upfrontCost')}</TableHead>
+                      <TableHead className="text-right">{t('planning.annualNetSavings')}</TableHead>
+                      <TableHead className="text-right">{t('planning.paybackMonths')}</TableHead>
+                      <TableHead className="text-right">{t('planning.avoidedTco2e')}</TableHead>
+                      {onToggleIntervention ? (
+                        <TableHead className="text-right">Simulator</TableHead>
+                      ) : null}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recommendations.map((rec) => {
+                      const active = activeInterventionIds.includes(rec.id)
+                      return (
+                        <TableRow key={rec.id}>
+                          <TableCell className="min-w-[220px]">
+                            <div className="font-medium text-foreground">{rec.title}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {rec.target_stage_name} · {rec.description}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatINR(rec.estimated_capex_inr)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatINR(rec.annual_opex_savings_inr)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {rec.payback_period_months !== null
+                              ? `${formatNumberIN(rec.payback_period_months, 1)} ${t('planning.months')}`
+                              : '—'}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatNumberIN(rec.annual_co2_reduction_tonnes, 2)}
+                          </TableCell>
+                          {onToggleIntervention ? (
+                            <TableCell className="text-right">
+                              <Button
+                                size="sm"
+                                variant={active ? 'default' : 'outline'}
+                                onClick={() => onToggleIntervention(rec.id)}
+                              >
+                                {active ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                    In plan
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Add
+                                  </>
+                                )}
+                              </Button>
+                            </TableCell>
+                          ) : null}
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          ) : !orgId ? (
+            <EmptyState
+              title="No upgrade options loaded"
+              description="Open the sample workspace, add records, or load a sector preset to evaluate upgrade options."
+            />
+          ) : null}
+        </TabsContent>
+
+        {/* Implementation Tracker Tab */}
+        <TabsContent value="tracker" className="mt-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {t('disclaimers.projectedVsMeasured')}
+            </p>
+            {canEdit && orgId ? (
+              <Button size="sm" onClick={() => setImplDialogOpen(true)}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Track implementation
+              </Button>
+            ) : null}
+          </div>
+
+          {!orgId ? (
+            <EmptyState
+              title={t('planning.tabTracker')}
+              description="Sign in to an organisation workspace to track implementation status and measured follow-up readings."
+            />
+          ) : trackerLoading ? (
+            <Skeleton className="h-48 w-full" />
+          ) : implementations.length === 0 ? (
+            <EmptyState
+              title="No tracked implementations yet"
+              description="Add a planned upgrade to log start date, status, and actual follow-up readings against projections."
+            />
+          ) : (
+            <div className="space-y-4">
+              {implementations.map((item) => (
+                <Card key={item.id}>
+                  <CardHeader className="pb-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-base">{item.title}</CardTitle>
+                        <CardDescription>
+                          Start date: {item.start_date || 'Not set'}
+                        </CardDescription>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={item.status} />
+                        {canEdit ? (
+                          <Select
+                            value={item.status}
+                            onValueChange={(val) => handleStatusChange(item, val)}
+                          >
+                            <SelectTrigger className="h-8 w-36 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="planned">Planned</SelectItem>
+                              <SelectItem value="in_progress">In progress</SelectItem>
+                              <SelectItem value="completed">Completed</SelectItem>
+                              <SelectItem value="paused">Paused</SelectItem>
+                              <SelectItem value="cancelled">Cancelled</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : null}
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+                      <div className="rounded-lg border border-border bg-muted/30 p-3">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-muted-foreground font-medium">Projected / yr</span>
+                          <StatusBadge status="projected" />
+                        </div>
+                        <p className="font-semibold tabular-nums">
+                          {formatINR(item.projected_annual_savings_inr)} ·{' '}
+                          {formatTCO2e(item.projected_annual_avoided_tco2e, 2)}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between rounded-lg border border-border bg-background p-3">
+                        <div>
+                          <span className="text-muted-foreground font-medium block">
+                            Follow-up readings
+                          </span>
+                          <span className="font-semibold tabular-nums">
+                            {item.readings.length} measured entries
+                          </span>
+                        </div>
+                        {canEdit ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setReadingTarget(item)}
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Log reading
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {item.readings.length > 0 ? (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>{t('common.period')}</TableHead>
+                            <TableHead>Type</TableHead>
+                            <TableHead className="text-right">kWh saved</TableHead>
+                            <TableHead className="text-right">Cost savings</TableHead>
+                            <TableHead className="text-right">Avoided tCO₂e</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {item.readings.map((rd) => (
+                            <TableRow key={rd.id}>
+                              <TableCell>{rd.period_label}</TableCell>
+                              <TableCell>
+                                <StatusBadge status="measured" />
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {formatNumberIN(rd.measured_kwh_saved, 0)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {formatINR(rd.measured_cost_savings_inr)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {formatNumberIN(rd.measured_tco2e_avoided, 2)}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    ) : null}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {/* Add / Edit Upgrade Option Dialog */}
+      <Dialog open={optionDialogOpen} onOpenChange={setOptionDialogOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>
+              {editingOption ? t('planning.editOption') : t('planning.addOption')}
+            </DialogTitle>
+            <DialogDescription>
+              Private upgrade assumptions stay inside your supplier workspace and are never shared with buyers.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveOption} className="space-y-3 text-sm">
+            <div className="space-y-1">
+              <Label htmlFor="opt-title" className="text-xs">Title *</Label>
+              <Input
+                id="opt-title"
+                required
+                value={optionForm.title}
+                onChange={(e) => setOptionForm({ ...optionForm, title: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="opt-cat" className="text-xs">Category</Label>
+              <Select
+                value={optionForm.category}
+                onValueChange={(v) => setOptionForm({ ...optionForm, category: v })}
+              >
+                <SelectTrigger id="opt-cat">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="motor_controls">Motor controls</SelectItem>
+                  <SelectItem value="led_retrofit">LED retrofit</SelectItem>
+                  <SelectItem value="compressor_upgrade">Compressor upgrade</SelectItem>
+                  <SelectItem value="custom">Custom upgrade</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="opt-upfront" className="text-xs">Upfront cost (₹) *</Label>
+                <Input
+                  id="opt-upfront"
+                  type="number"
+                  min={0}
+                  required
+                  value={optionForm.upfront_cost_inr}
+                  onChange={(e) => setOptionForm({ ...optionForm, upfront_cost_inr: e.target.value })}
+                  className="tabular-nums"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="opt-kwh" className="text-xs">Monthly kWh saved *</Label>
+                <Input
+                  id="opt-kwh"
+                  type="number"
+                  min={0}
+                  required
+                  value={optionForm.monthly_kwh_saved}
+                  onChange={(e) => setOptionForm({ ...optionForm, monthly_kwh_saved: e.target.value })}
+                  className="tabular-nums"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="opt-extra" className="text-xs">{t('planning.extraAnnualCost')}</Label>
+                <Input
+                  id="opt-extra"
+                  type="number"
+                  min={0}
+                  value={optionForm.extra_annual_cost_inr}
+                  onChange={(e) => setOptionForm({ ...optionForm, extra_annual_cost_inr: e.target.value })}
+                  className="tabular-nums"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="opt-life" className="text-xs">{t('planning.lifetimeYears')}</Label>
+                <Input
+                  id="opt-life"
+                  type="number"
+                  min={1}
+                  max={40}
+                  value={optionForm.lifetime_years}
+                  onChange={(e) => setOptionForm({ ...optionForm, lifetime_years: e.target.value })}
+                  className="tabular-nums"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="opt-mutex" className="text-xs">Mutually exclusive group</Label>
+                <Input
+                  id="opt-mutex"
+                  value={optionForm.mutually_exclusive_group}
+                  onChange={(e) => setOptionForm({ ...optionForm, mutually_exclusive_group: e.target.value })}
+                  placeholder="Optional"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="opt-overlap" className="text-xs">Overlap group</Label>
+                <Input
+                  id="opt-overlap"
+                  value={optionForm.overlap_group}
+                  onChange={(e) => setOptionForm({ ...optionForm, overlap_group: e.target.value })}
+                  placeholder="Optional"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="opt-dep" className="text-xs">Depends on option</Label>
+              <Select
+                value={optionForm.depends_on_id || '__none__'}
+                onValueChange={(v) =>
+                  setOptionForm({ ...optionForm, depends_on_id: v === '__none__' ? '' : v })
+                }
+              >
+                <SelectTrigger id="opt-dep">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">None</SelectItem>
+                  {options
+                    .filter((o) => o.id !== editingOption?.id)
+                    .map((o) => (
+                      <SelectItem key={o.id} value={o.id}>
+                        {o.title}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="opt-source" className="text-xs">Evidence source</Label>
+              <Input
+                id="opt-source"
+                value={optionForm.evidence_source}
+                onChange={(e) => setOptionForm({ ...optionForm, evidence_source: e.target.value })}
+                placeholder="Vendor quote ref or engineering note"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="opt-desc" className="text-xs">Description</Label>
+              <Textarea
+                id="opt-desc"
+                rows={2}
+                value={optionForm.description}
+                onChange={(e) => setOptionForm({ ...optionForm, description: e.target.value })}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOptionDialogOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={savingOption}>
+                {savingOption ? t('common.saving') : t('common.save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Upgrade Option Confirmation */}
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('planning.deleteOption')}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Remove "{deleteTarget?.title}" from this workspace?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteOption}>
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Create Implementation Dialog */}
+      <Dialog open={implDialogOpen} onOpenChange={setImplDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Track Implementation</DialogTitle>
+            <DialogDescription>
+              Record projected annual values now and log measured readings later.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateImplementation} className="space-y-3 text-sm">
+            <div className="space-y-1">
+              <Label htmlFor="impl-title" className="text-xs">Title *</Label>
+              <Input
+                id="impl-title"
+                required
+                value={implTitle}
+                onChange={(e) => setImplTitle(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="impl-opt" className="text-xs">Link upgrade option</Label>
+              <Select value={implOptionId || '__none__'} onValueChange={(v) => setImplOptionId(v === '__none__' ? '' : v)}>
+                <SelectTrigger id="impl-opt">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">None</SelectItem>
+                  {options.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="impl-date" className="text-xs">Start date</Label>
+                <Input
+                  id="impl-date"
+                  type="date"
+                  value={implStartDate}
+                  onChange={(e) => setImplStartDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="impl-savings" className="text-xs">Projected savings (₹/yr)</Label>
+                <Input
+                  id="impl-savings"
+                  type="number"
+                  value={implProjSavings}
+                  onChange={(e) => setImplProjSavings(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="impl-co2" className="text-xs">Projected avoided (tCO₂e/yr)</Label>
+              <Input
+                id="impl-co2"
+                type="number"
+                step="0.01"
+                value={implProjAvoided}
+                onChange={(e) => setImplProjAvoided(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="impl-notes" className="text-xs">{t('common.notes')}</Label>
+              <Textarea id="impl-notes" rows={2} value={implNotes} onChange={(e) => setImplNotes(e.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setImplDialogOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit">{t('common.save')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Log Measured Reading Dialog */}
+      <Dialog open={Boolean(readingTarget)} onOpenChange={(o) => !o && setReadingTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Log Measured Follow-Up Reading</DialogTitle>
+            <DialogDescription>
+              {readingTarget?.title} — actual measured values are stored separately from projections.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAddReading} className="space-y-3 text-sm">
+            <div className="space-y-1">
+              <Label htmlFor="rd-period" className="text-xs">Period label *</Label>
+              <Input
+                id="rd-period"
+                required
+                placeholder="e.g. January 2027"
+                value={readingPeriod}
+                onChange={(e) => setReadingPeriod(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="rd-kwh" className="text-xs">Measured kWh saved</Label>
+                <Input id="rd-kwh" type="number" value={readingKwh} onChange={(e) => setReadingKwh(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="rd-cost" className="text-xs">Measured ₹ saved</Label>
+                <Input id="rd-cost" type="number" value={readingCost} onChange={(e) => setReadingCost(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="rd-co2" className="text-xs">Measured tCO₂e</Label>
+                <Input id="rd-co2" type="number" step="0.01" value={readingCo2} onChange={(e) => setReadingCo2(e.target.value)} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="rd-notes" className="text-xs">{t('common.notes')}</Label>
+              <Textarea id="rd-notes" rows={2} value={readingNotes} onChange={(e) => setReadingNotes(e.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setReadingTarget(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit">{t('common.save')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
