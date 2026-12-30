@@ -18,29 +18,16 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.config import get_settings  # noqa: E402
+from app.services.ai_provider import diagnose_providers  # noqa: E402
 
 
 def main() -> int:
-    settings = get_settings()
-    try:
-        from app.services import ai_provider
-    except ImportError as exc:
-        print(f"Error: ai_provider module unavailable: {exc}", file=sys.stderr)
-        return 1
-
-    print(
-        f"Configured flags (no secrets printed): "
-        f"amd_tokenlab={settings.is_amd_configured} (model={settings.amd_tokenlab_model}), "
-        f"gemini={settings.is_gemini_configured} (model={settings.gemini_model})"
-    )
-
-    if hasattr(ai_provider, "diagnose_providers"):
-        result = ai_provider.diagnose_providers()
-    else:
-        result = ai_provider.get_provider_status()
-
-    print(json.dumps(result, indent=2, default=str))
+    outcomes = diagnose_providers()["results"]
+    safe_fields = ("configured", "ok", "http_status", "error_code", "refused", "key_format_mismatch")
+    print(json.dumps({
+        provider: {field: result.get(field) for field in safe_fields}
+        for provider, result in outcomes.items()
+    }, indent=2))
     return 0
 
 

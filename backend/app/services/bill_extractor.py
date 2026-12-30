@@ -108,6 +108,8 @@ class _CloudExtractionPayload(BaseModel):
     document_type: DocumentTypeTag = "unknown"
     issuer: _CloudField = Field(default_factory=_CloudField)
     consumer_name: _CloudField = Field(default_factory=_CloudField)
+    invoice_number: _CloudField = Field(default_factory=_CloudField)
+    account_number: _CloudField = Field(default_factory=_CloudField)
     invoice_or_account_number: _CloudField = Field(default_factory=_CloudField)
     issue_date: _CloudField = Field(default_factory=_CloudField)
     billing_period: _CloudField = Field(default_factory=_CloudField)
@@ -193,7 +195,7 @@ def _extraction_system_prompt() -> str:
         "   - For fuel weighbridge slips, prefer Net Weight over Gross/Tare weight and capture the printed unit.\n"
         "5. Include 1-indexed source_page and a short verbatim source_excerpt (max 200 chars) for every non-null field.\n"
         "Schema keys: document_type ('electricity_bill'|'fuel_challan'|'material_invoice'|'combined'|'unknown'), "
-        "issuer, consumer_name, invoice_or_account_number, issue_date, billing_period, tariff_category, "
+        "issuer, consumer_name, invoice_number, account_number, invoice_or_account_number, issue_date, billing_period, tariff_category, "
         "active_energy_kwh, previous_meter_reading_kwh, current_meter_reading_kwh, "
         "maximum_demand_kva, contract_demand_kva, power_factor, fuel_type, fuel_quantity, fuel_unit, "
         "energy_charge_inr, fsa_charge_inr, demand_charge_inr, total_bill_amount_inr "
@@ -251,6 +253,8 @@ def _empty_fields(status: FieldReviewStatus = "manual_required") -> Dict[str, Ex
     specs: List[Tuple[str, Optional[str]]] = [
         ("issuer", None),
         ("consumer_name", None),
+        ("invoice_number", None),
+        ("account_number", None),
         ("invoice_or_account_number", None),
         ("issue_date", None),
         ("billing_period", None),
@@ -357,9 +361,13 @@ _ISSUE_DATE_RE = re.compile(
 _CONSUMER_NAME_RE = re.compile(
     r"(?i)\b(?:consumer\s*name|name\s*of\s*consumer|consignee|buyer\s*name|customer\s*name)\s*[:\-]\s*([^\r\n]+)"
 )
-_DOC_NO_RE = re.compile(
-    r"(?i)\b(?:challan\s*no\.?|invoice\s*no\.?|bill\s*no\.?|voucher\s*no\.?|consumer\s*no\.?|service\s*no\.?|connection\s*no\.?|account\s*no\.?)\s*[:\-]\s*([A-Za-z0-9][A-Za-z0-9/\-_.]*)"
+_INVOICE_NO_RE = re.compile(
+    r"(?i)\b(?:challan\s*(?:no\.?|number|#)|invoice\s*(?:no\.?|number|#)|bill\s*(?:no\.?|number|#)|voucher\s*(?:no\.?|number|#))\s*[:\-]\s*([A-Za-z0-9][A-Za-z0-9/\-_.]*)"
 )
+_ACCOUNT_NO_RE = re.compile(
+    r"(?i)\b(?:consumer\s*(?:no\.?|number|id)|service\s*(?:no\.?|number|id)|connection\s*(?:no\.?|number|id)|account\s*(?:no\.?|number|id)|ca\s*no\.?)\s*[:\-]\s*([A-Za-z0-9][A-Za-z0-9/\-_.]*)"
+)
+_DOC_NO_RE = _INVOICE_NO_RE
 _TARIFF_RE = re.compile(
     r"(?i)\b(?:tariff\s*category|tariff\s*code|tariff)\s*[:\-]\s*([^\r\n]+)"
 )
@@ -416,7 +424,7 @@ def _parse_pages_local_rules(
     if fields["issuer"].value is None:
         for page_no, line in lines[:12]:
             m = re.match(
-                r"(?i)^(?:supplier|issuer|vendor|from)\s*[:\-]\s*([^\r\n]+)$", line
+                r"(?i)^(?:supplier|issuer|vendor|utility|discom|provider|from)\s*[:\-]\s*([^\r\n]+)$", line
             )
             if m:
                 fields["issuer"] = _make_field(
@@ -429,8 +437,13 @@ def _parse_pages_local_rules(
                 r"(?i)\b(?:limited|ltd\.?|pvt\.?|logistics|company|fuels?|power|corp\.?|corporation|enterprises)\b",
                 line,
             ) and not re.search(r"(?i)\b(?:consumer|consignee|bill|invoice|challan|date)\b", line):
+                cleaned_issuer = re.sub(
+                    r"(?i)^(?:supplier|issuer|vendor|utility|discom|provider|from)\s*[:\-]\s*",
+                    "",
+                    line.strip(),
+                )
                 fields["issuer"] = _make_field(
-                    "issuer", line.strip(), source_page=page_no, source_excerpt=line
+                    "issuer", cleaned_issuer.strip(), source_page=page_no, source_excerpt=line
                 )
                 break
 
@@ -444,11 +457,20 @@ def _parse_pages_local_rules(
                     fields["consumer_name"] = _make_field(
                         "consumer_name", val, source_page=page_no, source_excerpt=line
                     )
-        if fields["invoice_or_account_number"].value is None:
-            m = _DOC_NO_RE.search(line)
+        if fields["invoice_number"].value is None:
+            m = _INVOICE_NO_RE.search(line)
             if m:
-                fields["invoice_or_account_number"] = _make_field(
-                    "invoice_or_account_number",
+                fields["invoice_number"] = _make_field(
+                    "invoice_number",
+                    m.group(1).strip(),
+                    source_page=page_no,
+                    source_excerpt=line,
+                )
+        if fields["account_number"].value is None:
+            m = _ACCOUNT_NO_RE.search(line)
+            if m:
+                fields["account_number"] = _make_field(
+                    "account_number",
                     m.group(1).strip(),
                     source_page=page_no,
                     source_excerpt=line,
@@ -489,6 +511,22 @@ def _parse_pages_local_rules(
                         source_page=page_no,
                         source_excerpt=line,
                     )
+
+    # Backward-compatible combined key: ALWAYS prefer bill/invoice number over consumer/account number.
+    if fields["invoice_number"].value is not None:
+        fields["invoice_or_account_number"] = _make_field(
+            "invoice_or_account_number",
+            fields["invoice_number"].value,
+            source_page=fields["invoice_number"].source_page,
+            source_excerpt=fields["invoice_number"].source_excerpt,
+        )
+    elif fields["account_number"].value is not None:
+        fields["invoice_or_account_number"] = _make_field(
+            "invoice_or_account_number",
+            fields["account_number"].value,
+            source_page=fields["account_number"].source_page,
+            source_excerpt=fields["account_number"].source_excerpt,
+        )
 
     # 3. Electricity metrics — strictly separate consumed kWh, meter readings, kVA, contract demand, INR
     for page_no, line in lines:
@@ -840,14 +878,23 @@ def _parse_csv_local_rules(content_bytes: bytes, filename: str) -> DocumentExtra
 
         if idx == 1:
             issuer = _pick(row, "issuer", "vendor", "supplier", "party")
-            doc_no = _pick(row, "document_number", "invoice_number", "invoice_no", "voucher_no", "challan_no")
+            doc_no = _pick(row, "document_number", "invoice_number", "invoice_no", "bill_no", "voucher_no", "challan_no")
+            acct_no = _pick(row, "account_number", "consumer_no", "consumer_number", "service_no", "connection_no")
             period = _pick(row, "billing_period", "period", "month")
             issue_date = _pick(row, "issue_date", "date", "invoice_date")
             if issuer:
                 fields["issuer"] = _make_field("issuer", issuer, source_page=1, source_excerpt=excerpt)
             if doc_no:
+                fields["invoice_number"] = _make_field(
+                    "invoice_number", doc_no, source_page=1, source_excerpt=excerpt
+                )
+            if acct_no:
+                fields["account_number"] = _make_field(
+                    "account_number", acct_no, source_page=1, source_excerpt=excerpt
+                )
+            if doc_no or acct_no:
                 fields["invoice_or_account_number"] = _make_field(
-                    "invoice_or_account_number", doc_no, source_page=1, source_excerpt=excerpt
+                    "invoice_or_account_number", doc_no or acct_no, source_page=1, source_excerpt=excerpt
                 )
             if period:
                 fields["billing_period"] = _make_field("billing_period", period, source_page=1, source_excerpt=excerpt)
@@ -934,6 +981,8 @@ def _cloud_payload_to_result(
     scalar_map = (
         ("issuer", None),
         ("consumer_name", None),
+        ("invoice_number", None),
+        ("account_number", None),
         ("invoice_or_account_number", None),
         ("issue_date", None),
         ("billing_period", None),
@@ -975,6 +1024,23 @@ def _cloud_payload_to_result(
             source_page=cf.source_page,
             source_excerpt=cf.source_excerpt,
         )
+
+    if fields["invoice_number"].value is None and fields["invoice_or_account_number"].value is not None:
+        fields["invoice_number"] = _make_field(
+            "invoice_number",
+            fields["invoice_or_account_number"].value,
+            source_page=fields["invoice_or_account_number"].source_page,
+            source_excerpt=fields["invoice_or_account_number"].source_excerpt,
+        )
+    if fields["invoice_or_account_number"].value is None:
+        chosen = fields["invoice_number"] if fields["invoice_number"].value is not None else fields["account_number"]
+        if chosen.value is not None:
+            fields["invoice_or_account_number"] = _make_field(
+                "invoice_or_account_number",
+                chosen.value,
+                source_page=chosen.source_page,
+                source_excerpt=chosen.source_excerpt,
+            )
 
     material_lines: List[ExtractedMaterialLine] = []
     for idx, ml in enumerate(payload.material_lines[:100], start=1):
@@ -1350,7 +1416,7 @@ def parse_utility_document(
         document_type=res.document_type,
         issuer=_to_str_or_empty(f.get("issuer")),
         consumer_name=_to_str_or_empty(f.get("consumer_name")),
-        consumer_number=_to_str_or_empty(f.get("invoice_or_account_number")),
+        consumer_number=_to_str_or_empty(f.get("account_number")) or _to_str_or_empty(f.get("invoice_or_account_number")),
         billing_period=_to_str_or_empty(f.get("billing_period")),
         tariff_category=_to_str_or_empty(f.get("tariff_category")),
         active_energy_kwh=_to_float_or_zero(f.get("active_energy_kwh")),

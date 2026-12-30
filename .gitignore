@@ -22,6 +22,7 @@ venv/
 *.p12
 credentials.json
 service-account*.json
+.session_secret
 
 # Python bytecode, caches & packaging
 *.pyc
@@ -46,15 +47,22 @@ build/
 *.tsbuildinfo
 frontend/node_modules/.tmp/
 
-# Private uploaded documents & local databases (when added in Phase 2)
+# Private uploads, databases and backups
 uploads/
-backend/uploads/
+private_uploads/
+backups/
 backend/.data/
 *.sqlite
 *.sqlite3
 *.db
-*.db-wal
-*.db-shm
+*.sqlitedb
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+*.sqlitedb-*
+*.dump
+*.sql.gz
+*.bak
 
 # Logs & runtime artifacts
 *.log

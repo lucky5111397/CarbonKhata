@@ -2,12 +2,15 @@ import React, { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Download,
+  ExternalLink,
   FileText,
   History,
   Lock,
   Plus,
   Printer,
+  QrCode,
   Share2,
   ShieldCheck,
   Trash2,
@@ -19,9 +22,12 @@ import {
   fetchReportExport,
   getBuyerPreview,
   getReportRevisions,
+  issueReportPassport,
   listBuyerRelationships,
   listReportGrants,
+  listReportPassports,
   listReports,
+  revokeCarbonPassport,
   revokeReportGrant,
   transitionReport,
 } from '@/services/api'
@@ -33,6 +39,8 @@ import type {
   BuyerRelationship,
   BuyerReportPayload,
   LedgerCalculation,
+  PassportConsentedExtraField,
+  PassportRecord,
   Report,
   ReportRevision,
   ReportStatus,
@@ -43,6 +51,7 @@ import { formatDateIN, formatINR, formatNumberIN, formatTCO2e } from '@/lib/util
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -94,6 +103,7 @@ export interface ComplianceReportProps {
   isDemo?: boolean
   isOpen?: boolean
   onClose?: () => void
+  initialReportId?: string | null
   auditResult?: AuditResult | null
   ledgerCalc?: LedgerCalculation | null
   recommendations?: CircularIntervention[]
@@ -124,6 +134,50 @@ function downloadBlob(blob: Blob, filename: string): void {
   }, 1500)
 }
 
+const EXTRA_FIELD_OPTIONS: PassportConsentedExtraField[] = [
+  'boundary_note',
+  'evidence_coverage_summary',
+  'target_progress_summary',
+  'implementation_verified_summary',
+]
+
+function QrMatrixSvg({
+  matrix,
+  label,
+}: {
+  matrix: number[][] | boolean[][]
+  label: string
+}) {
+  const n = matrix.length
+  if (n === 0) return null
+  const quiet = 4
+  const total = n + quiet * 2
+  const rects: React.ReactNode[] = []
+  for (let r = 0; r < n; r += 1) {
+    const row = matrix[r]
+    if (!Array.isArray(row)) continue
+    for (let c = 0; c < row.length; c += 1) {
+      if (row[c]) {
+        rects.push(
+          <rect key={`${r}-${c}`} x={c + quiet} y={r + quiet} width={1} height={1} fill="#111416" />
+        )
+      }
+    }
+  }
+  return (
+    <svg
+      viewBox={`0 0 ${total} ${total}`}
+      className="h-36 w-36 rounded-md border border-border bg-white p-1 shrink-0"
+      role="img"
+      aria-label={label}
+      shapeRendering="crispEdges"
+    >
+      <rect x={0} y={0} width={total} height={total} fill="#ffffff" />
+      {rects}
+    </svg>
+  )
+}
+
 export const ComplianceReport: React.FC<ComplianceReportProps> = ({
   orgId,
   facilityId,
@@ -132,6 +186,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
   isDemo = false,
   isOpen = false,
   onClose,
+  initialReportId,
   auditResult,
   ledgerCalc,
   recommendations = [],
@@ -144,7 +199,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
   const isBuyer = role === 'buyer_reviewer'
   const canDraft = role === 'owner' || role === 'operator'
 
-  const [tab, setTab] = useState<'internal' | 'buyer' | 'grants' | 'revisions'>(
+  const [tab, setTab] = useState<'internal' | 'buyer' | 'passport' | 'grants' | 'revisions'>(
     isBuyer ? 'buyer' : 'internal'
   )
   const [reports, setReports] = useState<Report[]>([])
@@ -153,9 +208,17 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
   const [revisions, setRevisions] = useState<ReportRevision[]>([])
   const [grants, setGrants] = useState<AccessGrant[]>([])
   const [buyerRelationships, setBuyerRelationships] = useState<BuyerRelationship[]>([])
+  const [passports, setPassports] = useState<PassportRecord[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<ApiError | Error | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
+
+  // Carbon Passport state
+  const [passportExpiry, setPassportExpiry] = useState('')
+  const [passportExtras, setPassportExtras] = useState<PassportConsentedExtraField[]>([])
+  const [issuingPassport, setIssuingPassport] = useState(false)
+  const [revokePassportTarget, setRevokePassportTarget] = useState<PassportRecord | null>(null)
+  const [revokePassportReason, setRevokePassportReason] = useState('')
 
   // Draft dialog
   const [createOpen, setCreateOpen] = useState(false)
@@ -184,6 +247,12 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
   }, [isBuyer])
 
   useEffect(() => {
+    if (initialReportId && reports.some((r) => r.id === initialReportId)) {
+      setSelectedReportId(initialReportId)
+    }
+  }, [initialReportId, reports])
+
+  useEffect(() => {
     if (!orgId || (!inline && !isOpen)) return
     const controller = new AbortController()
     setLoading(true)
@@ -194,7 +263,9 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
     )
       .then((res) => {
         setReports(res)
-        if (res.length > 0 && !res.some((r) => r.id === selectedReportId)) {
+        if (initialReportId && res.some((r) => r.id === initialReportId)) {
+          setSelectedReportId(initialReportId)
+        } else if (res.length > 0 && !res.some((r) => r.id === selectedReportId)) {
           setSelectedReportId(res[0].id)
         }
       })
@@ -206,7 +277,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [orgId, facilityId, periodId, inline, isOpen, reloadNonce])
+  }, [orgId, facilityId, periodId, inline, isOpen, initialReportId, reloadNonce])
 
   const selectedReport = reports.find((r) => r.id === selectedReportId) ?? null
 
@@ -215,16 +286,23 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
       setBuyerPreview(null)
       setRevisions([])
       setGrants([])
+      setPassports([])
       return
     }
     const controller = new AbortController()
     if (isBuyer) {
       setBuyerPreview(selectedReport.buyer_payload ?? null)
+      setPassports([])
     } else {
       getBuyerPreview(selectedReport.id, { signal: controller.signal })
         .then((p) => setBuyerPreview(p))
         .catch(() => {
           if (!controller.signal.aborted) setBuyerPreview(selectedReport.buyer_payload ?? null)
+        })
+      listReportPassports(selectedReport.id, { signal: controller.signal })
+        .then((res) => setPassports(res))
+        .catch(() => {
+          if (!controller.signal.aborted) setPassports([])
         })
     }
     getReportRevisions(selectedReport.id, { signal: controller.signal })
@@ -321,6 +399,68 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
     }
   }
 
+  const activePassport =
+    selectedReport && (selectedReport.status === 'approved' || selectedReport.status === 'shared')
+      ? passports.find((p) => p.status === 'active') ?? null
+      : null
+
+  const handleTogglePassportExtra = (field: PassportConsentedExtraField, checked: boolean) => {
+    setPassportExtras((prev) =>
+      checked ? (prev.includes(field) ? prev : [...prev, field]) : prev.filter((f) => f !== field)
+    )
+  }
+
+  const handleIssuePassport = async () => {
+    if (!selectedReport) return
+    setIssuingPassport(true)
+    try {
+      const expiresIso = passportExpiry ? new Date(passportExpiry).toISOString() : null
+      const created = await issueReportPassport(selectedReport.id, {
+        expires_at: expiresIso,
+        consented_extra_fields: passportExtras,
+      })
+      setPassports((prev) => [
+        created,
+        ...prev.map((p) =>
+          p.status === 'active' ? { ...p, status: 'superseded' as const } : p
+        ),
+      ])
+      setPassportExpiry('')
+      setReloadNonce((n) => n + 1)
+      toast.success(t('passport.statusActive'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('errors.generic'))
+    } finally {
+      setIssuingPassport(false)
+    }
+  }
+
+  const handleRevokePassport = async () => {
+    if (!revokePassportTarget) return
+    try {
+      const updated = await revokeCarbonPassport(revokePassportTarget.id, {
+        reason: revokePassportReason.trim() || null,
+      })
+      setPassports((prev) =>
+        prev.map((p) => (p.id === updated.id ? { ...p, ...updated, status: 'revoked' } : p))
+      )
+      setRevokePassportTarget(null)
+      setRevokePassportReason('')
+      toast.success(t('passport.statusRevoked'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('errors.generic'))
+    }
+  }
+
+  const handleCopyPassportUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success(t('common.copied'))
+    } catch {
+      toast.error(t('errors.generic'))
+    }
+  }
+
   const handleExportPdf = async (kind: 'internal' | 'buyer') => {
     setExportingPdf(true)
     try {
@@ -330,7 +470,17 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           toast.error('Buyer summary preview unavailable.')
           return
         }
-        await exportBuyerPdf(payload, generatedOn)
+        const canEmbedQr =
+          selectedReport !== null &&
+          (selectedReport.status === 'approved' || selectedReport.status === 'shared') &&
+          activePassport?.status === 'active' &&
+          Array.isArray(activePassport.qr_matrix)
+        await exportBuyerPdf(payload, generatedOn, {
+          reportStatus: selectedReport?.status ?? (payload.approval_date ? 'approved' : 'draft'),
+          qrMatrix: canEmbedQr ? activePassport?.qr_matrix ?? null : null,
+          verificationUrl: canEmbedQr ? activePassport?.verification_url ?? null : null,
+          passportExpiresAt: canEmbedQr ? activePassport?.expires_at ?? null : null,
+        })
       } else {
         await exportInternalPdf({
           facilityName: facilityName || auditResult?.facility_name || 'Facility',
@@ -532,7 +682,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         <EmptyState
           icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />}
           title={t('reports.buyerPreviewTitle')}
-          description="Create or select a report draft to inspect the exact server-allowlisted payload visible to buyers before approval."
+          description={t('reports.previewEmpty')}
         />
       )
     }
@@ -549,21 +699,29 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 text-xs">
           <div className="rounded-lg border border-border bg-muted/30 p-3">
-            <span className="text-muted-foreground block">facility_label</span>
+            <span className="text-muted-foreground block">
+              {t('common.facility')} <span className="font-mono text-[10px]">(facility_label)</span>
+            </span>
             <span className="font-semibold text-foreground">{buyerPreview.facility_label}</span>
           </div>
           <div className="rounded-lg border border-border bg-muted/30 p-3">
-            <span className="text-muted-foreground block">{t('reports.reportingPeriodLabel')}</span>
+            <span className="text-muted-foreground block">
+              {t('reports.reportingPeriodLabel')} <span className="font-mono text-[10px]">(period_label)</span>
+            </span>
             <span className="font-semibold text-foreground">{buyerPreview.period_label}</span>
           </div>
           <div className="rounded-lg border border-border bg-muted/30 p-3">
-            <span className="text-muted-foreground block">approval_date</span>
+            <span className="text-muted-foreground block">
+              {t('reports.approvalDateLabel')} <span className="font-mono text-[10px]">(approval_date)</span>
+            </span>
             <span className="font-semibold text-foreground">
-              {buyerPreview.approval_date ? formatDateIN(buyerPreview.approval_date, lang) : 'Pending approval'}
+              {buyerPreview.approval_date ? formatDateIN(buyerPreview.approval_date, lang) : t('reports.pendingApproval')}
             </span>
           </div>
           <div className="rounded-lg border border-border bg-muted/30 p-3">
-            <span className="text-muted-foreground block">report_revision</span>
+            <span className="text-muted-foreground block">
+              {t('reports.revisionLabel')} <span className="font-mono text-[10px]">(report_revision)</span>
+            </span>
             <span className="font-semibold tabular-nums">Rev {buyerPreview.report_revision}</span>
           </div>
         </div>
@@ -571,35 +729,50 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         <div className="flex flex-wrap gap-2">
           <StatusBadge status={buyerPreview.is_partial ? 'partial' : 'complete'} />
           {buyerPreview.is_demo ? <StatusBadge status="illustrative" /> : null}
-          <Badge variant="outline">exclusion_count: {buyerPreview.exclusion_count}</Badge>
+          <Badge variant="outline">{t('reports.exclusionsCountLabel')}: {buyerPreview.exclusion_count}</Badge>
         </div>
 
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Allowlisted Field</TableHead>
-              <TableHead className="text-right">Value</TableHead>
+              <TableHead>{t('reports.allowlistedFieldHeader')}</TableHead>
+              <TableHead className="text-right">{t('common.value')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow>
-              <TableCell>scope1_tco2e</TableCell>
+              <TableCell>
+                <span>{t('overview.scope1')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(scope1_tco2e)</span>
+              </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.scope1_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>scope2_tco2e</TableCell>
+              <TableCell>
+                <span>{t('overview.scope2')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(scope2_tco2e)</span>
+              </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.scope2_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>scope3_tco2e</TableCell>
+              <TableCell>
+                <span>{t('overview.scope3')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(scope3_tco2e)</span>
+              </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.scope3_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow className="font-semibold">
-              <TableCell>total_tco2e</TableCell>
+              <TableCell>
+                <span>{t('overview.totalEmissions')}</span>
+                <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">(total_tco2e)</span>
+              </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.total_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>intensity_per_unit</TableCell>
+              <TableCell>
+                <span>{t('overview.intensity')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(intensity_per_unit)</span>
+              </TableCell>
               <TableCell className="text-right tabular-nums">
                 {buyerPreview.intensity_per_unit !== null && buyerPreview.production_unit
                   ? `${formatNumberIN(buyerPreview.intensity_per_unit, 4)} tCO₂e / ${buyerPreview.production_unit}`
@@ -607,20 +780,40 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
               </TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>methodology</TableCell>
+              <TableCell>
+                <span>{t('reports.methodologyLabel')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(methodology)</span>
+              </TableCell>
               <TableCell className="text-right">{buyerPreview.methodology}</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>factor_versions</TableCell>
+              <TableCell>
+                <span>{t('ledger.factorVersion')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(factor_versions)</span>
+              </TableCell>
               <TableCell className="text-right">{buyerPreview.factor_versions?.join(', ') || '—'}</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>inclusions_summary</TableCell>
-              <TableCell className="text-right text-xs text-muted-foreground">{buyerPreview.inclusions_summary}</TableCell>
+              <TableCell>
+                <span>{t('reports.inclusionsSummaryLabel')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(inclusions_summary)</span>
+              </TableCell>
+              <TableCell className="text-right text-xs text-muted-foreground">
+                {typeof buyerPreview.inclusions_summary === 'object' && buyerPreview.inclusions_summary !== null
+                  ? JSON.stringify(buyerPreview.inclusions_summary)
+                  : String(buyerPreview.inclusions_summary ?? '—')}
+              </TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>exclusions_summary</TableCell>
-              <TableCell className="text-right text-xs text-muted-foreground">{buyerPreview.exclusions_summary}</TableCell>
+              <TableCell>
+                <span>{t('reports.exclusionsSummaryLabel')}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(exclusions_summary)</span>
+              </TableCell>
+              <TableCell className="text-right text-xs text-muted-foreground">
+                {typeof buyerPreview.exclusions_summary === 'object' && buyerPreview.exclusions_summary !== null
+                  ? JSON.stringify(buyerPreview.exclusions_summary)
+                  : String(buyerPreview.exclusions_summary ?? '—')}
+              </TableCell>
             </TableRow>
           </TableBody>
         </Table>
@@ -683,7 +876,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
       {/* Explicit non-compliance disclaimer + Devanagari PDF note */}
       <div className="rounded-lg border border-warning/40 bg-[hsl(var(--warning-surface))] p-3 text-xs text-foreground space-y-1">
         <p className="font-semibold">{t('disclaimers.estimateOnly')}</p>
-        <p className="text-muted-foreground">{t('disclaimers.devanagariPdfNote')}</p>
+        <p className="text-muted-foreground">{t('passport.pdfDevanagariHint')}</p>
       </div>
 
       {error ? (
@@ -704,7 +897,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
                   <Label htmlFor="report-selector" className="text-xs font-semibold">
-                    Report:
+                    {t('reports.reportSelectorLabel')}:
                   </Label>
                   <Select value={selectedReportId} onValueChange={setSelectedReportId}>
                     <SelectTrigger id="report-selector" className="w-72">
@@ -779,8 +972,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                           setPendingTransition({
                             target: 'shared',
                             label: t('reports.shareButton'),
-                            description:
-                              'Separately enables sharing of the allowlisted buyer summary for granted buyer accounts. Private costs, invoices, and upgrades remain excluded.',
+                            description: t('reports.enableShareHelp'),
                           })
                         }
                       >
@@ -837,6 +1029,20 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                 </ol>
               ) : null}
 
+              {/* Invalidation banner when underlying records changed */}
+              {selectedReport?.invalidated_reason ? (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-warning/40 bg-[hsl(var(--warning-surface))] p-3 text-xs text-foreground flex items-start gap-2"
+                >
+                  <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="space-y-0.5">
+                    <span className="font-semibold block">{t('reports.invalidatedTitle')}</span>
+                    <span className="text-muted-foreground">{selectedReport.invalidated_reason}</span>
+                  </div>
+                </div>
+              ) : null}
+
               {/* Blocking issues */}
               {hasBlocking ? (
                 <div className="rounded-lg border border-destructive/40 bg-card p-3 text-xs text-destructive space-y-1">
@@ -855,9 +1061,15 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
       ) : null}
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList className="print:hidden">
+        <TabsList className="print:hidden flex-wrap h-auto">
           {!isBuyer ? <TabsTrigger value="internal">{t('reports.tabInternal')}</TabsTrigger> : null}
           <TabsTrigger value="buyer">{t('reports.tabBuyer')}</TabsTrigger>
+          {!isBuyer && selectedReport ? (
+            <TabsTrigger value="passport" className="gap-1">
+              <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('passport.title')}
+            </TabsTrigger>
+          ) : null}
           {isOwner && selectedReport ? (
             <TabsTrigger value="grants">{t('reports.tabGrants')}</TabsTrigger>
           ) : null}
@@ -878,6 +1090,201 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         <TabsContent value="buyer" className="mt-4">
           {renderBuyerPreviewPanel()}
         </TabsContent>
+
+        {!isBuyer && selectedReport ? (
+          <TabsContent value="passport" className="mt-4 space-y-4">
+            <div className="rounded-lg border border-warning/40 bg-warning-surface p-3 text-xs text-foreground space-y-1">
+              <p className="font-semibold">{t('passport.disclaimer')}</p>
+              <p className="text-muted-foreground">{t('passport.localhostNote')}</p>
+              <p className="text-muted-foreground">{t('passport.noQrInDraft')}</p>
+            </div>
+
+            {isOwner &&
+            (selectedReport.status === 'approved' || selectedReport.status === 'shared') ? (
+              <Card>
+                <CardContent className="pt-4 space-y-3 text-xs">
+                  <div className="font-semibold text-sm text-foreground">
+                    {t('passport.sectionTitle')}
+                  </div>
+                  <p className="text-muted-foreground">{t('passport.sectionDesc')}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="passport-expiry" className="text-xs">
+                        {t('passport.expiresAt')}
+                      </Label>
+                      <Input
+                        id="passport-expiry"
+                        type="datetime-local"
+                        value={passportExpiry}
+                        onChange={(e) => setPassportExpiry(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium text-foreground">
+                      {t('passport.consentExtraTitle')}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {EXTRA_FIELD_OPTIONS.map((field) => (
+                        <label
+                          key={field}
+                          className="flex items-center gap-2 rounded-md border border-border px-2.5 py-2 cursor-pointer"
+                        >
+                          <Checkbox
+                            checked={passportExtras.includes(field)}
+                            onCheckedChange={(checked) =>
+                              handleTogglePassportExtra(field, checked === true)
+                            }
+                          />
+                          <span>{t(`passport.extra_${field}`)}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={issuingPassport}
+                    onClick={handleIssuePassport}
+                  >
+                    <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                    {issuingPassport ? t('passport.issuing') : t('passport.issueButton')}
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                {t('passport.eligibleOnly')}
+              </div>
+            )}
+
+            {passports.length === 0 ? (
+              <EmptyState
+                icon={<QrCode className="h-5 w-5" aria-hidden="true" />}
+                title={t('passport.noPassportsYet')}
+                description={t('passport.eligibleOnly')}
+              />
+            ) : (
+              <div className="space-y-3">
+                {passports.map((p) => (
+                  <Card key={p.id}>
+                    <CardContent className="pt-4 space-y-3 text-xs">
+                      <div className="flex flex-col sm:flex-row gap-4">
+                        {p.status === 'active' && Array.isArray(p.qr_matrix) ? (
+                          <QrMatrixSvg
+                            matrix={p.qr_matrix}
+                            label={`${t('passport.title')} Rev ${p.report_revision}`}
+                          />
+                        ) : null}
+                        <div className="flex-1 space-y-2 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusBadge status={p.status} />
+                            <Badge variant="outline" className="tabular-nums">
+                              Rev {p.report_revision}
+                            </Badge>
+                            {p.expires_at ? (
+                              <span className="text-muted-foreground">
+                                {t('passport.expiryDate')}: {formatDateIN(p.expires_at, lang)}
+                              </span>
+                            ) : null}
+                          </div>
+                          {p.verification_url ? (
+                            <div className="space-y-1.5">
+                              <div className="font-mono text-[11px] rounded border border-border bg-muted/30 px-2 py-1 break-all">
+                                {p.verification_url}
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  onClick={() => handleCopyPassportUrl(p.verification_url!)}
+                                >
+                                  <Copy className="h-3 w-3" aria-hidden="true" />
+                                  {t('passport.copyUrl')}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  asChild
+                                >
+                                  <a
+                                    href={
+                                      p.reference_code
+                                        ? `#/passport/${p.reference_code}`
+                                        : p.verification_url
+                                    }
+                                  >
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                    {t('passport.openVerify')}
+                                  </a>
+                                </Button>
+                                {isOwner && p.status === 'active' ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs text-destructive"
+                                    onClick={() => setRevokePassportTarget(p)}
+                                  >
+                                    {t('passport.revokeButton')}
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : null}
+                          {p.consented_extra_fields?.length > 0 ? (
+                            <div className="text-muted-foreground">
+                              <strong className="text-foreground">
+                                {t('passport.consentedExtras')}:
+                              </strong>{' '}
+                              {p.consented_extra_fields
+                                .map((f) => t(`passport.extra_${f}`, undefined, f))
+                                .join(', ')}
+                            </div>
+                          ) : null}
+                          {p.access_log_summary ? (
+                            <div className="rounded border border-border bg-muted/25 px-2.5 py-2 space-y-1">
+                              <div className="font-semibold text-foreground">
+                                {t('passport.accessLogs')}
+                              </div>
+                              <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-muted-foreground">
+                                <span className="tabular-nums">
+                                  {t('passport.totalAttempts')}:{' '}
+                                  <strong className="text-foreground">
+                                    {p.access_log_summary.total_attempts}
+                                  </strong>
+                                </span>
+                                {p.access_log_summary.last_accessed_at ? (
+                                  <span>
+                                    {t('passport.lastAccessed')}:{' '}
+                                    {formatDateIN(p.access_log_summary.last_accessed_at, lang, true)}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {Object.keys(p.access_log_summary.by_outcome || {}).length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                  {Object.entries(p.access_log_summary.by_outcome).map(([k, v]) => (
+                                    <Badge key={k} variant="outline" className="text-[10px] tabular-nums">
+                                      {k}: {v}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        ) : null}
 
         {isOwner && selectedReport ? (
           <TabsContent value="grants" className="mt-4 space-y-4">
@@ -1007,7 +1414,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="buyer_report">Buyer report (allowlisted summary)</SelectItem>
+                  <SelectItem value="buyer_report">{t('reports.buyerReportOption')}</SelectItem>
                   <SelectItem value="internal_report">Internal working report</SelectItem>
                 </SelectContent>
               </Select>
@@ -1062,6 +1469,40 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={handleConfirmTransition}>
               {t('common.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Revoke Passport Confirmation */}
+      <AlertDialog
+        open={Boolean(revokePassportTarget)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setRevokePassportTarget(null)
+            setRevokePassportReason('')
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('passport.revokeButton')}?</AlertDialogTitle>
+            <AlertDialogDescription>{t('passport.revocationNotice')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1">
+            <Label htmlFor="passport-revoke-reason" className="text-xs">
+              {t('passport.revokeReason')}
+            </Label>
+            <Input
+              id="passport-revoke-reason"
+              value={revokePassportReason}
+              onChange={(e) => setRevokePassportReason(e.target.value)}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRevokePassport}>
+              {t('passport.revokeButton')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

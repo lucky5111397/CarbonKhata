@@ -4,6 +4,10 @@ CarbonKhata keeps backend and frontend environment configuration strictly separa
 
 ---
 
+- **`AMD_TOKENLAB_API_KEY` / `GEMINI_API_KEY` handling**: Existing `backend/.env` keys are preserved untouched (values are never read into documentation or printed). The template `backend/.env.example` keeps `AMD_TOKENLAB_API_KEY=` and `GEMINI_API_KEY=` empty.
+
+---
+
 ## Frontend (`frontend/.env`)
 
 Template: `frontend/.env.example`.
@@ -12,7 +16,7 @@ Template: `frontend/.env.example`.
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `VITE_API_URL` | No | `http://127.0.0.1:8000/api` | Backend API base URL (or bare Render hostname). `frontend/src/services/api.ts` normalizes missing schemes (`https://` for remote hosts) and missing `/api` suffixes. |
+| `VITE_API_URL` | **Yes for the Render static site** | Local Vite dev uses `http://127.0.0.1:8000/api`. Builds fall back to same-origin `/api`. | Set the API origin before building. For separate HTTPS frontend and API domains, use two hosts under one registrable domain. For a local preview, point this at the isolated local API before building. |
 
 ---
 
@@ -20,26 +24,27 @@ Template: `frontend/.env.example`.
 
 Template: `backend/.env.example`. Loaded via `python-dotenv` and parsed by the typed `Settings` dataclass in `backend/app/config.py` (`get_settings()`). Secret values are marked `repr=False` and must never be printed or logged.
 
-### Core Server &amp; Environment
+### Core Server & Environment
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
 | `APP_ENV` | No | `development` | Runtime environment (`development` or `production`). Controls session secret fail-closed enforcement, cookie security enforcement, and SQLite dev allowance. |
 | `HOST` | No | `127.0.0.1` | Host interface bound by Uvicorn when running `backend/run.py`. |
 | `PORT` | No | `8000` | Port bound by Uvicorn when running `backend/run.py`. |
-| `CORS_ORIGINS` | No | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173` | Comma-separated allowed browser origins. If `*` is explicitly supplied, `allow_credentials` is disabled automatically for CORS spec compliance. |
+| `CORS_ORIGINS` | **Yes in production** | Local Vite dev and preview origins on ports `5173` and `4173`. | Comma-separated browser origins. In production, every entry must be an HTTPS origin and the list must include `APP_BASE_URL`. |
+| `APP_BASE_URL` | **Yes in production** | `http://127.0.0.1:5173` | Public frontend origin used in Passport verification links and QR codes. In production, use an HTTPS origin without a path, query or fragment. |
 
-### Database &amp; Private Storage
+### Database & Private Storage
 
 CarbonKhata uses **explicit** database mode selection with **zero silent fallback** from PostgreSQL to SQLite.
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `DATABASE_MODE` | No | `sqlite_dev` | Must be explicitly `sqlite_dev` or `postgres`. |
+| `DATABASE_MODE` | **Yes in production** | `sqlite_dev` | Set `postgres` in production. |
 | `DATABASE_URL` | Conditional | *(empty in dev)* | In `development` + `sqlite_dev` with `DATABASE_URL` empty, resolves to `sqlite:///<backend>/.data/carbonkhata.db` (outside public web directories). When `DATABASE_MODE=postgres` or `APP_ENV=production`, `DATABASE_URL` must be configured explicitly (`postgres://` and `postgresql://` URLs are normalized to `postgresql+psycopg://`). If a configured DB fails to connect, startup/queries fail loudly instead of falling back to SQLite. |
-| `PRIVATE_STORAGE_DIR` | No | `backend/.data/private_uploads` | Directory for server-generated UUID document uploads (`{hex}.{ext}`). Kept strictly outside `frontend/public` and never served by static hosting or PWA caches. On ephemeral cloud tiers (such as Render free tier), configure a persistent disk before production use. |
+| `PRIVATE_STORAGE_DIR` | **Yes in production** | `backend/.data/private_uploads` in development. | Absolute path on the backend's persistent disk. The Render API mounts its disk at `/var/data` and stores uploaded documents at `/var/data/private_uploads`. |
 
-### Session &amp; Cookie Security
+### Session & Cookie Security
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
@@ -77,9 +82,15 @@ The following variables from the upstream EcoSpot baseline have been **removed**
 
 ---
 
-## Fail-Closed &amp; Graceful Degradation Behavior
+## Fail-Closed & Graceful Degradation Behavior
 
-1. **Production fail-closed**: When `APP_ENV=production`, `backend/app/config.py` refuses to start with a missing `SESSION_SECRET`, `COOKIE_SECURE=false`, or unconfigured PostgreSQL `DATABASE_URL`.
+1. Production requires `SESSION_SECRET`, secure cookies, PostgreSQL, an absolute private storage path and a public HTTPS frontend origin in the explicit CORS list.
 2. **Database integrity**: SQLite is only used when explicitly running `DATABASE_MODE=sqlite_dev` in non-production. PostgreSQL connection errors never fall back to SQLite.
 3. **AI status vs live probes**: `GET /api/chat/status` makes **zero** external model calls. It distinguishes `configured`, `connected_last_request`, `temporarily_unavailable`, and `manual_mode` from cached metadata only. Live connectivity checks happen strictly on manual invocation (`backend/scripts/diagnose_ai.py` or `POST /api/chat/diagnose`).
 4. **Without API keys**: Digital PDFs, CSVs, and TXT files parse locally via `pypdf` and deterministic rules; scanned PDFs/images remain flagged `manual_required` instead of decoding binary bytes; chat uses the deterministic rule engine strictly scoped to authorized workspace or buyer-allowlisted data.
+
+## Render services
+
+- Configure the frontend and API on HTTPS custom subdomains of the same registrable domain. Their origins differ, so copy the frontend origin to the API's `APP_BASE_URL` and `CORS_ORIGINS`. Set the API origin as the frontend's `VITE_API_URL`. Separate default `onrender.com` service hosts are cross-site, so `SameSite=Lax` prevents session cookies from being sent between them. [Render custom domains](https://render.com/docs/custom-domains) · [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat)
+- Configure `DATABASE_URL` and `SESSION_SECRET` in the API service. Leave the optional `AMD_TOKENLAB_API_KEY` and `GEMINI_API_KEY` blank unless the corresponding integration is approved. The paid API service provides persistent private storage and runs `alembic upgrade head` as its pre-deploy command. The static service publishes `frontend/dist` with an SPA rewrite. [Blueprint reference](https://render.com/docs/blueprint-spec) · [Persistent disks](https://render.com/docs/disks)
+- Keep service auto-deploy and Blueprint Auto Sync off. Before triggering deployment, back up an existing PostgreSQL database and check the upgrade on a disposable copy. The pre-deploy migration must succeed before API startup. Confirm `/health`, sign-in, an authorised worksheet write, a persisted upload and the Passport URL on the public deployment. [Blueprint auto-sync settings](https://render.com/docs/infrastructure-as-code)

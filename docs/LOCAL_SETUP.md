@@ -2,7 +2,7 @@
 
 Step-by-step guide for initializing, configuring, launching, and later verifying CarbonKhata locally on Windows. All commands are safe for folder paths containing spaces when quoted as shown.
 
-> **Status Note**: Implementation files are in place, but migrations, seed scripts, servers, tests, builds, and live AI probes have **not** been executed yet. Follow these steps when you are ready to run the platform locally.
+> **Status Note**: On **2026-12-29/30**, Phase 1 migration `0002_phase1_evidence_planning` (26 app tables + `alembic_version` = **27 tables**, 4/4 disposable proofs + live DB `659456` bytes verified read-only), isolated `alembic upgrade head`/`current`/`heads`, full backend `pytest tests -q --tb=short` (**`42 passed, 8 warnings in 35.04s`**, exit `0`), `oxlint` (`0` errors, **`55`** warnings), `tsc` (`app` + `node`, exit `0`), and EN/HI parity (**`710`/`710`**) all **passed**. Prior pre-Phase-1 baseline passed `IMPORT_OK 17` and PowerShell AST checks (`setup.ps1`, `start.ps1`: `0` errors). Phase 1 live browser E2E visual QA is **`PARTIAL / PENDING INTERACTIVE RE-TEST`** in [TEST_REPORT.md](TEST_REPORT.md). `npm run build` was not run in Phase 1 (prior 2026-12-25/26 build passed with `46` precached entries). Live AI probes and live PostgreSQL migrations remain pending. Existing `backend/.env` keys are preserved untouched (values never printed), and `backend/.env.example` keeps all API keys empty.
 
 ---
 
@@ -18,7 +18,7 @@ Step-by-step guide for initializing, configuring, launching, and later verifying
 
 ---
 
-## 1. Install Dependencies &amp; Create `.env` Templates
+## 1. Install Dependencies & Create `.env` Templates
 
 From the repository root:
 
@@ -84,7 +84,7 @@ cd backend
 .\venv\Scripts\alembic.exe upgrade head
 ```
 
-This creates the 25-table schema (`alembic/versions/0001_initial_schema.py`) in `backend\.data\carbonkhata.db` (or in your configured PostgreSQL database when `DATABASE_MODE=postgres` and `DATABASE_URL` is set).
+This applies migrations through `0003_phase2_targets_financing_passport` in `backend\.data\carbonkhata.db` by default. With `DATABASE_MODE=postgres`, it applies them to the configured `DATABASE_URL`. Before upgrading an existing database, check the target, back it up and test the upgrade on a disposable copy.
 
 ---
 
@@ -145,7 +145,7 @@ Or in PowerShell:
 
 This checks ports `8000` and `5173`, launches Uvicorn (`backend\run.py`) and Vite (`npm run dev`) in separate terminals using space-safe single-quoted paths, and prints:
 
-- **Frontend App**: `http://localhost:5173` (or `http://127.0.0.1:5173`)
+- **Frontend App**: `http://127.0.0.1:5173` (matches `vite.config.ts` and keeps `ck_session`/`ck_csrf` cookies same-site with `http://127.0.0.1:8000`)
 - **Backend API**: `http://127.0.0.1:8000`
 - **Health Check**: `http://127.0.0.1:8000/health`
 - **Swagger API Docs**: `http://127.0.0.1:8000/docs`
@@ -198,7 +198,9 @@ npx tsc --noEmit
 npm run build
 ```
 
-> **Known Legacy Test Note (`TEST-01`)**: `backend/tests/test_bill_extractor.py` asserts `confidence_score >= 0.90` and `len(suggested_stages) == 4`. Because CarbonKhata removed fabricated confidence scores (`confidence_score=None`) and placeholder stage allocations (`suggested_stages=[]`), that legacy test is expected to fail until the test itself is updated for the honest contract. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+> **Offline Test Env Note (PowerShell)**: In Windows PowerShell, setting `$env:AMD_TOKENLAB_API_KEY = ""` *removes* the variable, which allows `load_dotenv(..., override=False)` in `app/config.py` to read `backend/.env`. For guaranteed no-key runs, pass a single space (`" "`) or disable `load_dotenv` inside the test fixture (already done in `backend/tests/test_final_integration.py`).
+>
+> **Resolved Legacy Test Note (`TEST-01`) & Phase 1 QA**: `backend/tests/test_bill_extractor.py`, `test_chat.py`, and `test_quick_estimator.py` were updated for CarbonKhata's honest non-fabricating contract (`confidence_score is None`, `suggested_stages == []`). Full isolated `pytest tests -q --tb=short` passes (**`42 passed, 8 warnings in 35.04s`** including `test_phase1_acceptance.py` and QA fixes `#89`/`#90`/`#91`). See [TEST_REPORT.md](TEST_REPORT.md) and [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ---
 
@@ -207,8 +209,8 @@ npm run build
 | Symptom | Cause | Resolution |
 | :--- | :--- | :--- |
 | `Python 3.12 was not found` | Microsoft Store alias stub (`WindowsApps\python.exe`) | Install Python 3.12 from python.org and ensure it precedes `WindowsApps` in `PATH`. |
-| `Port 8000` or `5173 is already in use` | Prior dev server still running | Close the existing terminal window or stop the listener on that port. |
-| `ConfigurationError` in production | Missing `SESSION_SECRET`, `COOKIE_SECURE=false`, or missing PostgreSQL `DATABASE_URL` | Fail-closed behavior; configure required production variables explicitly in the host environment. |
+| `Port 8000` or `5173 is already in use` | Another service is using a default port | Pass `-BackendPort` and `-FrontendPort` to either launcher and update `VITE_API_URL`, `APP_BASE_URL` and `CORS_ORIGINS` for those ports. |
+| `ConfigurationError` in production | A production environment value is missing or invalid | Check the variable named in the message against [the production setup](ENVIRONMENT_VARIABLES.md#render-services). |
 | `Manual mode` shown in AI status | Neither `AMD_TOKENLAB_API_KEY` nor `GEMINI_API_KEY` is configured | Expected; all deterministic accounting, planning, and reporting features work without cloud keys. |
 | Scanned PDF/image says `manual_required` | Cloud consent is `local_only`, or no vision-capable provider is configured | Expected; binary images are never decoded as raw text. Enable consent or enter values manually. |
 | PowerShell blocks `.\setup.ps1` | Script execution policy | Run `setup.bat` or `powershell.exe -ExecutionPolicy Bypass -File .\setup.ps1`. |

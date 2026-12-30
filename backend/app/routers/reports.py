@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as ORMSession
 
@@ -17,6 +18,7 @@ from ..db.models import (
     BuyerRelationship,
     BuyerRelationshipStatus,
     CalculationSnapshot,
+    CarbonPassport,
     ClarificationMessage,
     ClarificationStatus,
     ClarificationThread,
@@ -27,6 +29,7 @@ from ..db.models import (
     Membership,
     MembershipStatus,
     Organisation,
+    PassportStatus,
     Report,
     ReportRevision,
     ReportStatus,
@@ -40,6 +43,7 @@ from ..models.schemas import (
     AccessGrantCreateRequest,
     ClarificationCreateRequest,
     ClarificationMessageCreateRequest,
+    PassportConsentedExtraField,
     ReportCreateRequest,
     ReportTransitionRequest,
 )
@@ -53,6 +57,19 @@ from ..security.auth import (
     get_current_user,
     require_csrf,
 )
+from ..services.passport_service import (
+    PASSPORT_DISCLAIMER,
+    REVOCATION_NOTICE,
+    PassportError,
+    build_verification_response,
+    effective_passport_status,
+    get_buyer_grant_for_passport,
+    issue_passport,
+    list_passports_for_report,
+    record_passport_access,
+    revoke_passport,
+    sync_passports_for_report,
+)
 from ..services.report_service import (
     ReportTransitionError,
     build_buyer_report_payload,
@@ -64,6 +81,35 @@ from ..services.report_service import (
 )
 
 router = APIRouter(prefix="/reports", tags=["Buyer Reports, Sharing & Clarifications"])
+
+_NO_STORE_HEADERS: Dict[str, str] = {
+    "Cache-Control": "no-store, private",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+class PassportIssueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expires_at: Optional[datetime] = None
+    consented_extra_fields: List[PassportConsentedExtraField] = Field(default_factory=list)
+    extra_field_values: Optional[Dict[str, Any]] = None
+
+
+class PassportRevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+
+def _is_valid_buyer_revision(rev: Optional[ReportRevision]) -> bool:
+    if rev is None or rev.invalidated_reason:
+        return False
+    return (
+        rev.status_at_snapshot in (ReportStatus.APPROVED.value, ReportStatus.SHARED.value)
+        or rev.approval_date is not None
+    )
 
 
 def _ensure_utc(dt):
@@ -112,14 +158,27 @@ def _get_active_buyer_relationship_ids(
         rel_ids.update(org_rels)
 
     # 2. Relationships linked via single-use invitation accepted by this buyer user.
-    accepted_rel_ids = list(
+    accepted_invs = list(
         db.scalars(
-            select(Invitation.buyer_relationship_id).where(
+            select(Invitation).where(
                 Invitation.accepted_by_user_id == user.id,
                 Invitation.buyer_relationship_id.is_not(None),
             )
         ).all()
     )
+    accepted_rel_ids = []
+    for inv in accepted_invs:
+        mem = db.scalar(
+            select(Membership).where(
+                Membership.org_id == inv.org_id,
+                Membership.user_id == user.id,
+            )
+        )
+        # If supplier revoked or suspended the buyer's membership, block relationship access.
+        if mem is not None and mem.status != MembershipStatus.ACTIVE.value:
+            continue
+        if inv.buyer_relationship_id:
+            accepted_rel_ids.append(inv.buyer_relationship_id)
     if accepted_rel_ids:
         approved_accepted = list(
             db.scalars(
@@ -193,8 +252,9 @@ def _load_consented_buyer_entries(
                 ReportRevision.revision == grant.report_revision,
             )
         )
-        if rev is None:
+        if not _is_valid_buyer_revision(rev):
             continue
+        assert rev is not None
         safe_payload = filter_buyer_allowlist(rev.allowlisted_payload_json or {})
         if period_filter and period_filter.strip().lower() not in str(safe_payload.get("period_label") or "").lower():
             continue
@@ -283,12 +343,22 @@ def get_buyer_feed(
 
 @router.get("/buyer/rollup")
 def get_buyer_rollup(
+    period: Optional[str] = Query(default=None),
+    period_label: Optional[str] = Query(default=None),
+    facility: Optional[str] = Query(default=None),
     expected_facilities: Optional[str] = Query(default=None),
     session_obj: DBSession = Depends(get_current_session),
     user: User = Depends(get_current_user),
     db: ORMSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    entries = _load_consented_buyer_entries(db, user, session_obj.active_org_id)
+    effective_period = period if period is not None else period_label
+    entries = _load_consented_buyer_entries(
+        db,
+        user,
+        session_obj.active_org_id,
+        period_filter=effective_period,
+        facility_filter=facility,
+    )
     shared_payloads = [e["payload"] for e in entries]
     expected_list = (
         [f.strip() for f in expected_facilities.split(",") if f.strip()]
@@ -296,6 +366,182 @@ def get_buyer_rollup(
         else None
     )
     return build_multi_facility_buyer_rollup(shared_payloads, expected_facility_labels=expected_list)
+
+
+# ---------------------------------------------------------------------------
+# Carbon Passport Verification & Revocation (placed BEFORE /{report_id}!)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/passport/verify/{reference_code}")
+def verify_carbon_passport(
+    reference_code: str,
+    session_obj: DBSession = Depends(get_current_session),
+    user: User = Depends(get_current_user),
+    db: ORMSession = Depends(get_db),
+) -> JSONResponse:
+    """Authenticated Carbon Passport verification with per-request auth & status checks.
+
+    Stores ONLY the SHA-256 hash of ``reference_code`` inside ``PassportAccessLog``.
+    """
+    code = (reference_code or "").strip()
+    if not code:
+        record_passport_access(
+            db,
+            reference_code="",
+            passport_id=None,
+            accessor_user_id=user.id,
+            accessor_org_id=session_obj.active_org_id,
+            outcome="not_found",
+        )
+        db.commit()
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "Carbon Passport not found.", "state": "not_found"},
+            headers=_NO_STORE_HEADERS,
+        )
+
+    passport = db.scalar(select(CarbonPassport).where(CarbonPassport.reference_code == code))
+    if passport is None:
+        record_passport_access(
+            db,
+            reference_code=code,
+            passport_id=None,
+            accessor_user_id=user.id,
+            accessor_org_id=session_obj.active_org_id,
+            outcome="not_found",
+        )
+        db.commit()
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "Carbon Passport not found.", "state": "not_found"},
+            headers=_NO_STORE_HEADERS,
+        )
+
+    # Check supplier membership (OWNER / OPERATOR with facility scope) first.
+    verification_role: Optional[str] = None
+    supplier_mem = get_active_membership(db, user.id, passport.supplier_org_id)
+    if supplier_mem is not None and supplier_mem.role in (
+        MemberRole.OWNER.value,
+        MemberRole.OPERATOR.value,
+    ):
+        try:
+            assert_facility_access(session_obj, passport.supplier_org_id, passport.facility_id, user, db)
+            verification_role = "supplier"
+        except HTTPException:
+            verification_role = None
+
+    report = db.get(Report, passport.report_id)
+    if verification_role is None:
+        # Buyer must have an active approved BuyerRelationship + explicit AccessGrant
+        # matching the exact report_revision of this passport.
+        approved_rel_ids = _get_active_buyer_relationship_ids(db, user, session_obj.active_org_id)
+        active_grants = _get_active_buyer_grants(
+            db, user, session_obj.active_org_id, report_id=passport.report_id
+        )
+        matched_grant = get_buyer_grant_for_passport(
+            db,
+            passport=passport,
+            active_grants=active_grants,
+            approved_rel_ids=approved_rel_ids,
+            supplier_org_id=passport.supplier_org_id,
+        )
+        if matched_grant is None:
+            record_passport_access(
+                db,
+                reference_code=code,
+                passport_id=passport.id,
+                accessor_user_id=user.id,
+                accessor_org_id=session_obj.active_org_id,
+                outcome="unauthorized",
+            )
+            db.commit()
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={
+                    "detail": "You are not authorised to view this Carbon Passport.",
+                    "state": "unauthorized",
+                    "disclaimer": PASSPORT_DISCLAIMER,
+                },
+                headers=_NO_STORE_HEADERS,
+            )
+        # Approved-only (not yet shared) reports cannot be verified by buyers.
+        if report is not None and report.status == ReportStatus.APPROVED.value:
+            record_passport_access(
+                db,
+                reference_code=code,
+                passport_id=passport.id,
+                accessor_user_id=user.id,
+                accessor_org_id=session_obj.active_org_id,
+                outcome="unauthorized",
+            )
+            db.commit()
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={
+                    "detail": "You are not authorised to view this Carbon Passport.",
+                    "state": "unauthorized",
+                    "disclaimer": PASSPORT_DISCLAIMER,
+                },
+                headers=_NO_STORE_HEADERS,
+            )
+        verification_role = "buyer"
+
+    rev = db.scalar(
+        select(ReportRevision).where(
+            ReportRevision.report_id == passport.report_id,
+            ReportRevision.revision == passport.report_revision,
+        )
+    )
+    eff_status = effective_passport_status(passport, report, rev)
+    if eff_status != passport.status and passport.status == PassportStatus.ACTIVE.value:
+        passport.status = eff_status
+        passport.version += 1
+
+    record_passport_access(
+        db,
+        reference_code=code,
+        passport_id=passport.id,
+        accessor_user_id=user.id,
+        accessor_org_id=session_obj.active_org_id,
+        outcome=eff_status,
+    )
+    db.commit()
+
+    body = build_verification_response(
+        passport=passport,
+        effective_status=eff_status,
+        verification_role=verification_role,
+    )
+    return JSONResponse(status_code=status.HTTP_200_OK, content=body, headers=_NO_STORE_HEADERS)
+
+
+@router.post("/passport/{passport_id}/revoke")
+def revoke_carbon_passport_route(
+    passport_id: str,
+    payload: Optional[PassportRevokeRequest] = None,
+    session_obj: DBSession = Depends(get_current_session),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_csrf),
+    db: ORMSession = Depends(get_db),
+) -> JSONResponse:
+    org_id = _require_org_id(session_obj)
+    assert_org_access(db, user, org_id, allowed_roles=[MemberRole.OWNER])
+    passport = db.scalar(
+        select(CarbonPassport).where(
+            CarbonPassport.id == passport_id,
+            CarbonPassport.supplier_org_id == org_id,
+        )
+    )
+    if passport is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Carbon Passport not found.")
+    result = revoke_passport(
+        db,
+        passport=passport,
+        actor_user_id=user.id,
+        reason=payload.reason if payload else None,
+    )
+    return JSONResponse(status_code=status.HTTP_200_OK, content=result, headers=_NO_STORE_HEADERS)
 
 
 # ---------------------------------------------------------------------------
@@ -330,9 +576,26 @@ def post_clarification_message(
             assert_facility_access(session_obj, thread.supplier_org_id, report.facility_id, user, db)
         sender_role = supplier_membership.role
     else:
-        # Buyer grant check
+        # Buyer grant check — also block replies if report is withdrawn/invalidated/no longer shared.
+        report = db.get(Report, thread.report_id)
+        if report is None or report.status != ReportStatus.SHARED.value:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This report is no longer shared and cannot accept buyer clarifications.",
+            )
         grants = _get_active_buyer_grants(db, user, active_org_id, report_id=thread.report_id)
-        if not grants:
+        valid_grant = False
+        for g in grants:
+            rev = db.scalar(
+                select(ReportRevision).where(
+                    ReportRevision.report_id == thread.report_id,
+                    ReportRevision.revision == g.report_revision,
+                )
+            )
+            if _is_valid_buyer_revision(rev):
+                valid_grant = True
+                break
+        if not valid_grant:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You are not authorised to reply on this clarification thread.",
@@ -570,9 +833,19 @@ def _check_report_read_access(
     if report.status != ReportStatus.SHARED.value:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     grants = _get_active_buyer_grants(db, user, session_obj.active_org_id, report_id=report.id)
-    if not grants:
+    valid_grants: List[AccessGrant] = []
+    for g in grants:
+        rev = db.scalar(
+            select(ReportRevision).where(
+                ReportRevision.report_id == report.id,
+                ReportRevision.revision == g.report_revision,
+            )
+        )
+        if _is_valid_buyer_revision(rev):
+            valid_grants.append(g)
+    if not valid_grants:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
-    best = max(grants, key=lambda g: g.report_revision)
+    best = max(valid_grants, key=lambda g: g.report_revision)
     return report, MemberRole.BUYER_REVIEWER.value, best
 
 
@@ -794,13 +1067,32 @@ def transition_report(
             revision=report.current_revision,
             status_at_snapshot=payload.target_status,
             allowlisted_payload_json=allowlisted,
-            internal_payload_json=calc_dict,
+            internal_payload_json={
+                **calc_dict,
+                "snapshot_id": snap.id,
+                "unresolved_count": snap.unresolved_count,
+                "conflict_count": snap.conflict_count,
+                "duplicate_count": snap.duplicate_count,
+                "missing_factors": snap.missing_factor_items_json or [],
+            },
             calculation_snapshot_id=snap.id,
             factor_versions_json=snap.factor_versions_used_json or [],
             approval_date=now,
             approved_by_user_id=user.id,
         )
         db.add(latest_rev)
+    elif payload.target_status == ReportStatus.REVIEW_REQUIRED.value and latest_rev is not None:
+        latest_rev.invalidated_reason = (
+            (payload.reason or "").strip()
+            or "Report moved to review_required; recalculation and re-approval are required."
+        )
+
+    sync_passports_for_report(
+        db,
+        report.id,
+        payload.target_status,
+        actor_user_id=user.id,
+    )
 
     log_audit_event(
         db,
@@ -949,9 +1241,32 @@ def create_report_grant(
         if not resolved_buyer_org_id and rel.buyer_org_id:
             resolved_buyer_org_id = rel.buyer_org_id
 
+    target_revision = payload.report_revision or report.current_revision
+    rev = db.scalar(
+        select(ReportRevision).where(
+            ReportRevision.report_id == report.id,
+            ReportRevision.revision == target_revision,
+        )
+    )
+    if rev is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Report revision {target_revision} not found.",
+        )
+    if rev.status_at_snapshot not in (ReportStatus.APPROVED.value, ReportStatus.SHARED.value) and rev.approval_date is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only an approved report revision may be granted to buyers.",
+        )
+    if rev.invalidated_reason:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot grant access to an invalidated report revision.",
+        )
+
     grant = AccessGrant(
         report_id=report.id,
-        report_revision=payload.report_revision or report.current_revision,
+        report_revision=target_revision,
         supplier_org_id=org_id,
         buyer_org_id=resolved_buyer_org_id,
         buyer_relationship_id=payload.buyer_relationship_id,
@@ -1020,6 +1335,53 @@ def revoke_report_grant(
     return {"status": "revoked", "id": grant.id}
 
 
+@router.post("/{report_id}/passport", status_code=status.HTTP_201_CREATED)
+def issue_report_passport(
+    report_id: str,
+    payload: Optional[PassportIssueRequest] = None,
+    session_obj: DBSession = Depends(get_current_session),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_csrf),
+    db: ORMSession = Depends(get_db),
+) -> JSONResponse:
+    org_id = _require_org_id(session_obj)
+    assert_org_access(db, user, org_id, allowed_roles=[MemberRole.OWNER])
+    report = db.scalar(select(Report).where(Report.id == report_id, Report.org_id == org_id))
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
+    assert_facility_access(session_obj, org_id, report.facility_id, user, db)
+    req = payload or PassportIssueRequest()
+    try:
+        result = issue_passport(
+            db,
+            report=report,
+            actor_user_id=user.id,
+            expires_at=req.expires_at,
+            consented_extra_fields=req.consented_extra_fields,
+            extra_field_values=req.extra_field_values,
+        )
+    except PassportError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+    return JSONResponse(status_code=status.HTTP_201_CREATED, content=result, headers=_NO_STORE_HEADERS)
+
+
+@router.get("/{report_id}/passports")
+def list_report_passports(
+    report_id: str,
+    session_obj: DBSession = Depends(get_current_session),
+    user: User = Depends(get_current_user),
+    db: ORMSession = Depends(get_db),
+) -> JSONResponse:
+    org_id = _require_org_id(session_obj)
+    assert_org_access(db, user, org_id, allowed_roles=[MemberRole.OWNER, MemberRole.OPERATOR])
+    report = db.scalar(select(Report).where(Report.id == report_id, Report.org_id == org_id))
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
+    assert_facility_access(session_obj, org_id, report.facility_id, user, db)
+    items = list_passports_for_report(db, report=report)
+    return JSONResponse(status_code=status.HTTP_200_OK, content=items, headers=_NO_STORE_HEADERS)
+
+
 @router.get("/{report_id}/export/{fmt}")
 def export_report(
     report_id: str,
@@ -1032,7 +1394,7 @@ def export_report(
     if fmt_clean not in ("json", "csv"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Export format must be 'json' or 'csv'.",
+            detail="Choose a structured data or CSV export.",
         )
     report, role, grant = _check_report_read_access(report_id, session_obj, user, db)
     rev_num = grant.report_revision if (role == MemberRole.BUYER_REVIEWER.value and grant) else report.current_revision
@@ -1046,18 +1408,19 @@ def export_report(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report revision not found.")
 
     # Always enforce strict buyer allowlist for buyer_reviewer AND buyer_report exports.
+    is_buyer_export = role == MemberRole.BUYER_REVIEWER.value or report.report_type == "buyer_report"
     export_payload = (
         filter_buyer_allowlist(rev.allowlisted_payload_json or {})
-        if (role == MemberRole.BUYER_REVIEWER.value or report.report_type == "buyer_report")
+        if is_buyer_export
         else (rev.internal_payload_json or filter_buyer_allowlist(rev.allowlisted_payload_json or {}))
     )
 
     if fmt_clean == "json":
-        body = format_report_json(export_payload)
+        body = format_report_json(export_payload, is_buyer_view=is_buyer_export)
         media = "application/json; charset=utf-8"
         filename = f"carbonkhata_report_{report.id}_r{rev_num}.json"
     else:
-        body = format_report_csv(export_payload)
+        body = format_report_csv(export_payload, is_buyer_view=is_buyer_export)
         media = "text/csv; charset=utf-8"
         filename = f"carbonkhata_report_{report.id}_r{rev_num}.csv"
 
@@ -1068,6 +1431,8 @@ def export_report(
             "Content-Disposition": f'attachment; filename="{filename}"',
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store, private",
+            "X-CarbonKhata-Revocation-Notice": REVOCATION_NOTICE,
+            "X-CarbonKhata-Disclaimer": PASSPORT_DISCLAIMER,
         },
     )
 

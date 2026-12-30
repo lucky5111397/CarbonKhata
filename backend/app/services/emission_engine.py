@@ -42,10 +42,10 @@ def to_decimal(value: Any) -> Optional[Decimal]:
     if value is None:
         return None
     if isinstance(value, bool):
-        raise ValueError("Boolean value is not a valid decimal quantity.")
+        raise ValueError("Enter a number for the quantity.")
     if isinstance(value, Decimal):
         if not value.is_finite():
-            raise ValueError("Non-finite Decimal value is not allowed.")
+            raise ValueError("Enter a finite number.")
         return value
     text = str(value).strip()
     if text == "":

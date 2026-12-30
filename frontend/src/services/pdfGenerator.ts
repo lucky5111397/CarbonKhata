@@ -278,20 +278,87 @@ export async function generateInternalPdfDoc(params: {
   return doc
 }
 
+export interface BuyerPdfOptions {
+  reportStatus?: string | null
+  qrMatrix?: number[][] | boolean[][] | null
+  verificationUrl?: string | null
+  passportExpiresAt?: string | null
+}
+
+function drawQrMatrixOnPdf(
+  doc: jsPDF,
+  matrix: number[][] | boolean[][],
+  x: number,
+  y: number,
+  sizeMm: number
+): void {
+  const n = matrix.length
+  if (n === 0) return
+  const quietModules = 4
+  const totalModules = n + quietModules * 2
+  const moduleMm = sizeMm / totalModules
+  doc.setFillColor(255, 255, 255)
+  doc.setDrawColor(210, 210, 205)
+  doc.rect(x, y, sizeMm, sizeMm, 'FD')
+  doc.setFillColor(17, 20, 22)
+  for (let r = 0; r < n; r += 1) {
+    const row = matrix[r]
+    if (!Array.isArray(row)) continue
+    for (let c = 0; c < row.length; c += 1) {
+      if (row[c]) {
+        doc.rect(
+          x + (c + quietModules) * moduleMm,
+          y + (r + quietModules) * moduleMm,
+          moduleMm + 0.015,
+          moduleMm + 0.015,
+          'F'
+        )
+      }
+    }
+  }
+}
+
 /**
  * Generates a BUYER-APPROVED allowlisted PDF containing ONLY BuyerReportPayload fields.
  * Private invoices, issuer names, costs, tariffs, budgets, notes, and upgrades are strictly excluded.
+ * Renders an active verification QR code ONLY when reportStatus is 'approved' or 'shared' AND qrMatrix is provided.
  */
 export async function generateBuyerPdfDoc(
   payload: BuyerReportPayload,
-  generatedAt?: string | Date
+  generatedAt?: string | Date,
+  options?: BuyerPdfOptions
 ): Promise<jsPDF> {
   const { JsPDF, runAutoTable } = await loadPdfLibs()
   const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   const generatedOn = formatIsoDate(generatedAt)
-  const isApproved = Boolean(payload.approval_date)
+  const rawStatus = (options?.reportStatus || '').toLowerCase()
+  const isApprovedStatus =
+    rawStatus === 'approved' ||
+    rawStatus === 'shared' ||
+    (!rawStatus && Boolean(payload.approval_date))
+  const isBlockedStatus =
+    rawStatus === 'withdrawn' ||
+    rawStatus === 'superseded' ||
+    rawStatus === 'review_required' ||
+    rawStatus === 'invalidated' ||
+    rawStatus === 'draft' ||
+    rawStatus === 'ready_for_approval'
+  const canShowActiveQr =
+    isApprovedStatus &&
+    !isBlockedStatus &&
+    Array.isArray(options?.qrMatrix) &&
+    options.qrMatrix.length > 0
+  const watermarkText =
+    rawStatus === 'withdrawn'
+      ? 'WITHDRAWN - DO NOT RELY'
+      : rawStatus === 'superseded'
+        ? 'SUPERSEDED REVISION'
+        : rawStatus === 'invalidated' || rawStatus === 'review_required'
+          ? 'INVALIDATED - RE-APPROVAL NEEDED'
+          : 'DRAFT - NOT APPROVED'
+
   const reportRef = safeAscii(
-    isApproved
+    isApprovedStatus
       ? `CK-BYR-R${payload.report_revision}-${generatedOn.replace(/-/g, '')}`
       : `CK-DRF-R${payload.report_revision}-${generatedOn.replace(/-/g, '')}`
   )
@@ -301,29 +368,33 @@ export async function generateBuyerPdfDoc(
   doc.setTextColor(16, 42, 67)
   doc.text('CarbonKhata', 14, 19)
 
-  if (isApproved) {
+  if (isApprovedStatus) {
     doc.setFillColor(230, 243, 238)
     doc.setDrawColor(0, 95, 75)
-    doc.roundedRect(62, 12.5, 48, 7.5, 1.5, 1.5, 'FD')
+    doc.roundedRect(62, 12.5, 52, 7.5, 1.5, 1.5, 'FD')
     doc.setFontSize(7.5)
     doc.setTextColor(0, 95, 75)
     doc.text(payload.is_demo ? 'BUYER SUMMARY - SAMPLE' : 'SUPPLIER-APPROVED SUMMARY', 65, 17.5)
   } else {
     doc.setFillColor(250, 240, 223)
     doc.setDrawColor(159, 90, 9)
-    doc.roundedRect(62, 12.5, 48, 7.5, 1.5, 1.5, 'FD')
+    doc.roundedRect(62, 12.5, 56, 7.5, 1.5, 1.5, 'FD')
     doc.setFontSize(7.5)
     doc.setTextColor(115, 62, 4)
-    doc.text(payload.is_demo ? 'DRAFT SAMPLE - NOT APPROVED' : 'DRAFT - NOT APPROVED', 65, 17.5)
+    doc.text(
+      safeAscii(payload.is_demo && rawStatus === 'draft' ? 'DRAFT SAMPLE - NOT APPROVED' : watermarkText),
+      65,
+      17.5
+    )
   }
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
   doc.setTextColor(78, 90, 96)
   doc.text(
-    isApproved
-      ? 'Supplier-Approved Emissions Summary (Allowlisted Buyer Copy)'
-      : 'Draft Buyer Summary Preview (Pending Owner Approval - Do Not Distribute)',
+    isApprovedStatus
+      ? 'Supplier-Approved Emissions Summary'
+      : 'Non-approved preview (Pending Owner Approval - Do Not Distribute)',
     14,
     26
   )
@@ -366,9 +437,9 @@ export async function generateBuyerPdfDoc(
   doc.setFontSize(9.5)
   doc.setTextColor(16, 42, 67)
   doc.text(
-    isApproved
+    isApprovedStatus
       ? '1. APPROVED EMISSIONS SUMMARY'
-      : '1. DRAFT EMISSIONS SUMMARY (NOT APPROVED)',
+      : `1. ${safeAscii(watermarkText)}`,
     14,
     y1
   )
@@ -422,11 +493,65 @@ export async function generateBuyerPdfDoc(
     ],
   })
 
+  // Optional Carbon Passport QR block (ONLY for approved/shared + active qrMatrix)
+  const yAfterTables = getLastAutoTableY(doc, 165) + 8
+  if (canShowActiveQr && options?.qrMatrix) {
+    const qrY = yAfterTables > 215 ? 20 : yAfterTables
+    if (yAfterTables > 215) doc.addPage()
+    doc.setDrawColor(0, 95, 75)
+    doc.setFillColor(247, 250, 248)
+    doc.roundedRect(14, qrY, 182, 36, 2, 2, 'FD')
+    drawQrMatrixOnPdf(doc, options.qrMatrix, 18, qrY + 3, 30)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(9)
+    doc.setTextColor(16, 42, 67)
+    doc.text('3. CARBON PASSPORT VERIFICATION (AUTHENTICATED)', 53, qrY + 9)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(60, 70, 76)
+    doc.text(
+      safeAscii(
+        'Scan or open the verification link while signed in as the supplier or an authorised buyer. Records supplier approval only; does not confer independent certification.'
+      ),
+      53,
+      qrY + 14.5,
+      { maxWidth: 138 }
+    )
+    if (options.verificationUrl) {
+      doc.setFont('courier', 'normal')
+      doc.setFontSize(6.5)
+      doc.text(safeAscii(options.verificationUrl), 53, qrY + 23.5, { maxWidth: 138 })
+    }
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(6.8)
+    doc.setTextColor(115, 62, 4)
+    doc.text(
+      safeAscii(
+        `Access revocation blocks future retrieval and cannot erase previously downloaded files.${
+          options.passportExpiresAt ? ` Expires: ${formatIsoDate(options.passportExpiresAt)}` : ''
+        }`
+      ),
+      53,
+      qrY + 30.5,
+      { maxWidth: 138 }
+    )
+  } else if (!isApprovedStatus) {
+    // Prominent diagonal watermark for non-approved / withdrawn / invalidated PDFs
+    const pageCount = doc.getNumberOfPages()
+    for (let i = 1; i <= pageCount; i += 1) {
+      doc.setPage(i)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(34)
+      doc.setTextColor(215, 195, 175)
+      doc.text(safeAscii(watermarkText), 105, 155, { align: 'center', angle: 35 })
+    }
+  }
+
   addFooterToAllPages(
     doc,
-    isApproved
+    isApprovedStatus
       ? `CarbonKhata Buyer-Approved Summary | Ref ${reportRef} | Generated ${generatedOn}`
-      : `CarbonKhata Draft Buyer Preview - NOT APPROVED | Ref ${reportRef} | Generated ${generatedOn}`
+      : `CarbonKhata ${safeAscii(watermarkText)} | Ref ${reportRef} | Generated ${generatedOn}`
   )
   return doc
 }
@@ -449,12 +574,18 @@ export async function exportInternalPdf(params: {
 
 export async function exportBuyerPdf(
   payload: BuyerReportPayload,
-  generatedAt?: string | Date
+  generatedAt?: string | Date,
+  options?: BuyerPdfOptions
 ): Promise<void> {
-  const doc = await generateBuyerPdfDoc(payload, generatedAt)
+  const doc = await generateBuyerPdfDoc(payload, generatedAt, options)
   const slug = payload.facility_label.toLowerCase().replace(/[^a-z0-9]+/g, '_')
   const dateStamp = formatIsoDate(generatedAt)
-  const prefix = payload.approval_date ? 'carbonkhata_buyer' : 'carbonkhata_draft_buyer'
+  const rawStatus = (options?.reportStatus || '').toLowerCase()
+  const isApproved =
+    rawStatus === 'approved' ||
+    rawStatus === 'shared' ||
+    (!rawStatus && Boolean(payload.approval_date))
+  const prefix = isApproved ? 'carbonkhata_buyer' : 'carbonkhata_draft_buyer'
   triggerPdfBlobDownload(doc, `${prefix}_r${payload.report_revision}_${slug}_${dateStamp}.pdf`)
 }
 

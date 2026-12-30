@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as ORMSession
 
@@ -34,10 +36,21 @@ from ..security.auth import (
 from ..services.factor_registry import (
     DEMO_V1_FACTORS,
     REFERENCE_PRESET_FACTORS,
+    VERIFIED_PUBLISHED_REFERENCE_FACTORS,
+    get_factor_audit_guidance,
     validate_factor_payload,
 )
 
 router = APIRouter(prefix="/factors", tags=["Emission Factor Registry"])
+
+
+class FactorAdoptReferenceRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=120)
+    version_tag: Optional[str] = Field(default=None, max_length=80)
+    custom_code: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    custom_version_tag: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    effective_from: Optional[date] = None
+    effective_to: Optional[date] = None
 
 
 def _require_org_id(session_obj: DBSession) -> str:
@@ -66,6 +79,23 @@ def _used_factor_codes(db: ORMSession, org_id: str) -> set[tuple[str, str]]:
     return used
 
 
+def _infer_applicability(row: FactorVersion) -> str:
+    if row.version_tag == "Demo v1":
+        return "demo_sandbox_only"
+    geo_l = (row.geography or "").lower()
+    if "uk" in geo_l and "proxy" in geo_l:
+        return "foreign_proxy_uk"
+    if "benchmark" in geo_l:
+        return "global_benchmark_epd_preferred"
+    if row.verification_state == "verified_primary" and geo_l.startswith("india"):
+        return "india_primary_national"
+    if row.verification_state == "supplier_epd":
+        return "supplier_epd"
+    if row.org_id:
+        return "org_custom"
+    return "reference_unverified"
+
+
 def _factor_row_to_dict(row: FactorVersion, used: set[tuple[str, str]]) -> Dict[str, Any]:
     return {
         "id": row.id,
@@ -80,15 +110,45 @@ def _factor_row_to_dict(row: FactorVersion, used: set[tuple[str, str]]) -> Dict[
         "value": float(row.value),
         "ghg_basis": row.ghg_basis,
         "publication": row.publication,
+        "authority": row.publication,
         "source_citation": row.source_citation,
         "source_url": row.source_url,
+        "page_or_table": row.page_or_table,
         "effective_from": row.effective_from.isoformat() if row.effective_from else None,
         "effective_to": row.effective_to.isoformat() if row.effective_to else None,
         "version_tag": row.version_tag,
+        "original_unit": row.original_unit or row.unit,
+        "conversion_factor": float(row.conversion_factor) if row.conversion_factor is not None else None,
+        "conversion_note": row.conversion_note,
+        "methodology": row.methodology,
+        "verification_state": row.verification_state or ("illustrative" if row.is_illustrative else "org_custom"),
+        "applicability_status": _infer_applicability(row),
+        "biogenic_co2_memo_per_unit": (
+            float(row.biogenic_co2_memo_per_unit)
+            if row.biogenic_co2_memo_per_unit is not None
+            else None
+        ),
         "is_illustrative": bool(row.is_illustrative),
         "review_status": row.review_status,
         "immutable": (row.code, row.version_tag) in used,
         "tier": "demo" if row.version_tag == "Demo v1" else ("org" if row.org_id else "reference"),
+    }
+
+
+@router.get("/audit-guidance")
+def get_factor_audit_guidance_endpoint(
+    session_obj: DBSession = Depends(get_current_session),
+    user: User = Depends(get_current_user),
+    db: ORMSession = Depends(get_db),
+) -> Dict[str, Any]:
+    org_id = _require_org_id(session_obj)
+    assert_org_access(db, user, org_id, allowed_roles=[MemberRole.OWNER, MemberRole.OPERATOR])
+    return {
+        "guidance": get_factor_audit_guidance(),
+        "note": (
+            "Published reference factors are never auto-applied to real organisation calculations. "
+            "Owners must explicitly adopt (as draft) and approve each factor after verifying applicability."
+        ),
     }
 
 
@@ -98,6 +158,7 @@ def list_factors_endpoint(
     category: Optional[str] = Query(default=None),
     geography: Optional[str] = Query(default=None),
     review_status: Optional[str] = Query(default=None),
+    verification_state: Optional[str] = Query(default=None),
     is_illustrative: Optional[bool] = Query(default=None),
     session_obj: DBSession = Depends(get_current_session),
     user: User = Depends(get_current_user),
@@ -136,6 +197,20 @@ def list_factors_endpoint(
                 )
                 items.append(d)
 
+    for rf in VERIFIED_PUBLISHED_REFERENCE_FACTORS:
+        if (rf.code, rf.version_tag) not in seen_keys:
+            d = rf.to_dict()
+            d.update(
+                {
+                    "id": None,
+                    "org_id": None,
+                    "value": float(rf.value),
+                    "immutable": True,
+                    "tier": "published_reference",
+                }
+            )
+            items.append(d)
+
     for rf in REFERENCE_PRESET_FACTORS:
         if (rf.code, rf.version_tag) not in seen_keys:
             d = rf.to_dict()
@@ -161,6 +236,9 @@ def list_factors_endpoint(
     if review_status:
         rs_l = review_status.strip().lower()
         items = [i for i in items if str(i.get("review_status") or "").lower() == rs_l]
+    if verification_state:
+        vs_l = verification_state.strip().lower()
+        items = [i for i in items if str(i.get("verification_state") or "").lower() == vs_l]
     if is_illustrative is not None:
         items = [i for i in items if bool(i.get("is_illustrative")) == is_illustrative]
 
@@ -184,7 +262,7 @@ def create_org_factor(
     if validated is None or errors:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="; ".join(errors) if errors else "Invalid factor payload.",
+            detail="; ".join(errors) if errors else "Please review the emission factor details.",
         )
 
     dup = db.scalar(
@@ -217,6 +295,13 @@ def create_org_factor(
         effective_from=payload.effective_from,
         effective_to=payload.effective_to,
         version_tag=validated.version_tag,
+        page_or_table=validated.page_or_table,
+        original_unit=validated.original_unit,
+        conversion_factor=validated.conversion_factor,
+        conversion_note=validated.conversion_note,
+        methodology=validated.methodology,
+        verification_state=validated.verification_state,
+        biogenic_co2_memo_per_unit=validated.biogenic_co2_memo_per_unit,
         is_illustrative=validated.is_illustrative,
         review_status=FactorReviewStatus.DRAFT.value,
         created_by_user_id=user.id,
@@ -258,7 +343,7 @@ def import_org_factors(
         if validated is None or errors:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="; ".join(errors) if errors else "Invalid factor payload.",
+                detail="; ".join(errors) if errors else "Please review the emission factor details.",
             )
 
         dup = db.scalar(
@@ -288,6 +373,13 @@ def import_org_factors(
             effective_from=item.effective_from,
             effective_to=item.effective_to,
             version_tag=validated.version_tag,
+            page_or_table=validated.page_or_table,
+            original_unit=validated.original_unit,
+            conversion_factor=validated.conversion_factor,
+            conversion_note=validated.conversion_note,
+            methodology=validated.methodology,
+            verification_state=validated.verification_state,
+            biogenic_co2_memo_per_unit=validated.biogenic_co2_memo_per_unit,
             is_illustrative=validated.is_illustrative,
             review_status=FactorReviewStatus.DRAFT.value,
             created_by_user_id=user.id,
@@ -305,7 +397,128 @@ def import_org_factors(
         summary_safe=f"Imported {len(created)} custom emission factor(s); skipped {len(skipped)} duplicates.",
     )
     db.commit()
-    return {"created_count": len(created), "skipped": skipped, "factors": created}
+    return {
+        "created_count": len(created),
+        "imported_count": len(created),
+        "skipped": skipped,
+        "factors": created,
+    }
+
+
+@router.post("/adopt-reference", status_code=status.HTTP_201_CREATED)
+def adopt_reference_factor(
+    payload: FactorAdoptReferenceRequest,
+    session_obj: DBSession = Depends(get_current_session),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_csrf),
+    db: ORMSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Copies a published reference factor into an org-scoped DRAFT factor.
+
+    Never auto-approves; owners must explicitly review applicability and approve
+    via ``PATCH /api/factors/{factor_id}/review``. Demo v1 factors cannot be adopted.
+    """
+    org_id = _require_org_id(session_obj)
+    assert_org_access(db, user, org_id, allowed_roles=[MemberRole.OWNER])
+
+    # Explicitly reject Demo v1 factors from adoption into real org registries.
+    if any(df.code == payload.code for df in DEMO_V1_FACTORS):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Demo v1 illustrative factors cannot be adopted into an organisation factor registry.",
+        )
+
+    matches = [
+        f
+        for f in (*VERIFIED_PUBLISHED_REFERENCE_FACTORS, *REFERENCE_PRESET_FACTORS)
+        if f.code == payload.code and (payload.version_tag is None or f.version_tag == payload.version_tag)
+    ]
+    if not matches:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Published or preset reference factor {payload.code!r} not found.",
+        )
+    ref = matches[0]
+    target_code = (payload.custom_code or ref.code).strip()
+    target_ver = (payload.custom_version_tag or ref.version_tag).strip()
+
+    dup = db.scalar(
+        select(FactorVersion).where(
+            FactorVersion.org_id == org_id,
+            FactorVersion.code == target_code,
+            FactorVersion.version_tag == target_ver,
+        )
+    )
+    if dup is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A factor with this code and version_tag already exists in the organisation.",
+        )
+
+    eff_from = payload.effective_from
+    if eff_from is None:
+        eff_from = date.fromisoformat(ref.effective_from) if ref.effective_from else date(ref.year, 1, 1)
+    eff_to = payload.effective_to
+    if eff_to is None and ref.effective_to:
+        eff_to = date.fromisoformat(ref.effective_to)
+    if eff_to is not None and eff_from > eff_to:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="effective_from must be on or before effective_to.",
+        )
+
+    # Preserve is_illustrative=False ONLY for verified primary published references;
+    # legacy unverified presets always remain flagged illustrative.
+    is_verified_ref = ref in VERIFIED_PUBLISHED_REFERENCE_FACTORS
+    row = FactorVersion(
+        org_id=org_id,
+        code=target_code,
+        activity=ref.activity,
+        scope=str(ref.scope),
+        category=ref.category,
+        geography=ref.geography,
+        unit=ref.unit,
+        year=ref.year,
+        value=Decimal(str(ref.value)),
+        ghg_basis=ref.ghg_basis,
+        publication=ref.publication,
+        source_citation=ref.source_citation,
+        source_url=ref.source_url,
+        effective_from=eff_from,
+        effective_to=eff_to,
+        version_tag=target_ver,
+        page_or_table=ref.page_or_table,
+        original_unit=ref.original_unit or ref.unit,
+        conversion_factor=ref.conversion_factor,
+        conversion_note=ref.conversion_note,
+        methodology=ref.methodology,
+        verification_state=ref.verification_state,
+        biogenic_co2_memo_per_unit=ref.biogenic_co2_memo_per_unit,
+        is_illustrative=bool(ref.is_illustrative) or not is_verified_ref,
+        review_status=FactorReviewStatus.DRAFT.value,
+        created_by_user_id=user.id,
+    )
+    db.add(row)
+    db.flush()
+
+    log_audit_event(
+        db,
+        action="factor.adopted_reference",
+        entity_type="factor_version",
+        entity_id=row.id,
+        org_id=org_id,
+        actor_user_id=user.id,
+        summary_safe=(
+            f"Adopted reference factor '{ref.code}' ({ref.version_tag}) as org draft "
+            f"'{row.code}' ({row.version_tag}); owner approval still required."
+        ),
+    )
+    db.commit()
+    db.refresh(row)
+    out = _factor_row_to_dict(row, set())
+    out["applicability_status"] = ref.applicability_status
+    out["requires_owner_approval"] = True
+    return out
 
 
 @router.patch("/{factor_id}/review")

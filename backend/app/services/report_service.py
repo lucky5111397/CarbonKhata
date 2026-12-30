@@ -193,7 +193,7 @@ def build_buyer_report_payload(
     calculation_result: Dict[str, Any],
     report_revision: int = 1,
     approval_date: Optional[str] = None,
-    methodology: str = "GHG activity-based ledger calculation (Decimal authority)",
+    methodology: str = "Emissions calculated from recorded activity and applicable emission factors",
     boundary_note: Optional[str] = None,
     is_demo: bool = False,
     coverage_status: Optional[str] = None,

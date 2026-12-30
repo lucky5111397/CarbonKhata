@@ -221,19 +221,20 @@ export function getProcessStageCsvTemplate(): string {
 
 export function getLedgerCsvTemplate(): string {
   const headers = [
-    'Record_Kind',
-    'Activity_Name',
-    'Fuel_Or_Material_Type',
-    'Issuer',
-    'Document_Type',
-    'Document_Number',
-    'Line_Number',
-    'Issue_Date',
-    'Period',
-    'Quantity',
-    'Unit',
-    'Amount_INR',
-    'Notes',
+    'record_kind',
+    'activity_name',
+    'fuel_or_material_type',
+    'issuer',
+    'document_type',
+    'document_number',
+    'line_number',
+    'issue_date',
+    'period',
+    'quantity',
+    'unit',
+    'amount_inr',
+    'treatment_method',
+    'notes',
   ]
   return `${headers.map(sanitizeCsvCell).join(',')}\n`
 }

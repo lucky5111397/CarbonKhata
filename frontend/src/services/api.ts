@@ -1,3 +1,4 @@
+import { translate } from '@/lib/i18n'
 import type {
   AuditInput,
   AuditResult,
@@ -25,26 +26,51 @@ import type {
   BuyerRelationship,
   BuyerReportPayload,
   BuyerRollup,
+  BuyerTarget,
+  BuyerTargetRevision,
   ClarificationMessage,
   ClarificationThread,
   ConsentMode,
+  CounterPreviewRequest,
+  CounterProposalPreviewResponse,
+  CounterSubmitRequest,
   CsvImportPreview,
   CsvImportRowPreview,
   DocumentItem,
   DuplicateResolution,
   EvaluatedUpgradeOption,
+  EvidenceAlertReviewRequest,
+  EvidenceAlertReviewResponse,
+  EvidenceAlertsResponse,
+  EvidenceDrilldownResponse,
+  EvidenceExpectationsUpdateRequest,
+  EvidenceExpectationsUpdateResponse,
+  EvidenceSummary,
   ExtractionSuggestion,
   Facility,
+  FactorAdoptReferenceRequest,
+  FactorAuditGuidanceResponse,
   FactorVersion,
+  FinancingScenario,
+  FinancingSchemesListResponse,
+  FinancingSimulateRequest,
+  FinancingSimulateResponse,
   ForecastResult,
+  ImplementationImpactResponse,
   ImplementationItem,
   ImplementationReading,
+  ImplementationRevision,
   Invitation,
   LedgerCalculation,
   LedgerSourceBreakdownItem,
   Member,
   MonthlyTrendPoint,
+  OperationalChecklistsResponse,
   Organisation,
+  PassportIssueRequest,
+  PassportRecord,
+  PassportVerifyResponse,
+  PeriodComparisonResult,
   PilotMetric,
   RecordLineage,
   Report,
@@ -53,16 +79,25 @@ import type {
   ReportStatus,
   Role,
   SavedScenario,
+  SchemeMatchRequest,
+  SchemeMatchResponse,
   TallyMapping,
   TallyPreview,
   TallyVoucherRow,
+  TargetCreateRequest,
+  TargetEvaluateRequest,
+  TargetEvaluationResult,
+  TargetStatus,
+  TargetTransitionRequest,
   UpgradeOption,
+  VoiceParseRequest,
+  VoiceParseResponse,
 } from '@/types/platform'
 import type { AIProviderHealthState, ProviderDetailStatus } from '@/types/chat'
 import type { Language } from '@/lib/i18n'
 
 function resolveApiBaseUrl(raw?: string): string {
-  const fallback = 'http://127.0.0.1:8000/api'
+  const fallback = import.meta.env.DEV ? 'http://127.0.0.1:8000/api' : '/api'
   const trimmed = (raw || '').trim().replace(/\/+$/, '')
   if (!trimmed) return fallback
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
@@ -143,12 +178,13 @@ let pendingCsrfPromise: Promise<string | null> | null = null
 
 export async function fetchCsrfToken(signal?: AbortSignal): Promise<string | null> {
   if (pendingCsrfPromise) return pendingCsrfPromise
+  const deadline = AbortSignal.timeout(5_000)
   pendingCsrfPromise = (async () => {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
         method: 'GET',
         credentials: 'include',
-        signal,
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       })
       if (!response.ok) return null
       const data = (await response.json()) as { csrf_token?: string }
@@ -217,26 +253,36 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
                 ? 'service_unavailable'
                 : `http_${response.status}`
 
+  const fieldErrors = extractFieldErrors(body)
+  const readableValidationList =
+    Array.isArray(detail) && fieldErrors
+      ? Object.entries(fieldErrors)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join('; ')
+      : null
+
   const message =
     typeof detail === 'string'
       ? detail
-      : response.status === 401
-        ? 'Your session has expired or you are not signed in.'
-        : response.status === 403
-          ? 'You do not have permission to perform this action.'
-          : response.status === 409
-            ? 'Version conflict detected. Refresh and try again.'
-            : response.status === 422
-              ? 'Please review the highlighted fields.'
-              : response.status === 503
-                ? 'CarbonKhata backend service is temporarily unavailable.'
-                : `Request failed (HTTP ${response.status}).`
+      : readableValidationList
+        ? readableValidationList
+        : response.status === 401
+          ? 'Your session has expired or you are not signed in.'
+          : response.status === 403
+            ? 'You do not have permission to perform this action.'
+            : response.status === 409
+              ? 'Version conflict detected. Refresh and try again.'
+              : response.status === 422
+                ? 'Please review the highlighted fields.'
+                : response.status === 503
+                  ? 'Unable to connect right now. Please try again in a moment.'
+                  : 'Unable to complete this request. Please try again.'
 
   return new ApiError({
     status: response.status,
     code,
     message,
-    fieldErrors: extractFieldErrors(body),
+    fieldErrors,
     details: body,
   })
 }
@@ -248,6 +294,7 @@ async function request<T>(
     body?: unknown
     isFormData?: boolean
     signal?: AbortSignal
+    cache?: RequestCache
     headers?: Record<string, string>
   } = {}
 ): Promise<T> {
@@ -275,20 +322,19 @@ async function request<T>(
       credentials: 'include',
       headers,
       signal: init.signal,
+      cache: init.cache,
       body: init.isFormData
         ? (init.body as FormData)
         : init.body !== undefined
           ? JSON.stringify(init.body)
           : undefined,
     })
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw err
-    }
+  } catch {
+    if (init.signal?.aborted) throw init.signal.reason
     throw new ApiError({
       status: 0,
       code: 'network_error',
-      message: 'Unable to reach the CarbonKhata backend. Verify the server is running and retry.',
+      message: translate(typeof document !== 'undefined' && document.documentElement.lang === 'hi' ? 'hi' : 'en', 'errors.network'),
     })
   }
 
@@ -393,6 +439,7 @@ function normalizeInvitation(raw: unknown): Invitation {
       : Array.isArray(o.facility_ids)
         ? (o.facility_ids as string[])
         : null,
+    buyer_relationship_id: strOrNull(o.buyer_relationship_id),
     expires_at: String(o.expires_at ?? ''),
     accepted_at: strOrNull(o.accepted_at),
     revoked_at: strOrNull(o.revoked_at),
@@ -410,7 +457,7 @@ function normalizeBuyerRelationship(raw: unknown): BuyerRelationship {
     buyer_org_id: strOrNull(o.buyer_org_id),
     buyer_name: String(o.buyer_name ?? o.buyer_label ?? ''),
     buyer_email: strOrNull(o.buyer_email ?? o.contact_note),
-    status: rawStatus === 'approved' ? 'active' : rawStatus,
+    status: rawStatus === 'active' ? 'approved' : rawStatus,
     created_at: strOrNull(o.created_at) ?? undefined,
     updated_at: strOrNull(o.updated_at) ?? undefined,
   }
@@ -460,6 +507,10 @@ function normalizeActivityRecord(raw: unknown): ActivityRecord {
     unit: strOrNull(o.unit ?? o.original_unit),
     normalised_quantity: (o.normalised_quantity as number | string | null) ?? null,
     normalised_unit: strOrNull(o.normalised_unit),
+    entry_method: strOrNull(o.entry_method),
+    unit_conversion_note: strOrNull(o.unit_conversion_note),
+    estimation_status: strOrNull(o.estimation_status),
+    issue_date: strOrNull(o.issue_date),
     amount_inr: (o.amount_inr as number | string | null) ?? null,
     review_status: (o.review_status as ActivityRecord['review_status']) ?? 'needs_review',
     duplicate_status: (o.duplicate_status as ActivityRecord['duplicate_status']) ?? 'unique',
@@ -473,6 +524,11 @@ function normalizeActivityRecord(raw: unknown): ActivityRecord {
     version: numOrZero(o.version) || 1,
     created_at: strOrNull(o.created_at) ?? undefined,
     updated_at: strOrNull(o.updated_at) ?? undefined,
+    invalidated_reports: Array.isArray(o.invalidated_reports)
+      ? o.invalidated_reports.map((id) => String(id))
+      : Array.isArray(o.invalidated_report_ids)
+        ? o.invalidated_report_ids.map((id) => String(id))
+        : undefined,
   }
 }
 
@@ -600,6 +656,9 @@ function normalizeLedgerCalculation(raw: unknown): LedgerCalculation {
     production_quantity: numOrNull(o.production_quantity ?? o.production_qty),
     production_unit: strOrNull(o.production_unit),
     intensity_per_unit: numOrNull(o.intensity_per_unit),
+    intensity_per_unit_exact: strOrNull(o.intensity_per_unit_exact),
+    intensity_kg_per_unit: numOrNull(o.intensity_kg_per_unit),
+    intensity_kg_per_unit_exact: strOrNull(o.intensity_kg_per_unit_exact),
     is_partial: Boolean(o.is_partial),
     coverage_status: String(o.coverage_status ?? (o.is_partial ? 'partial' : 'complete')),
     active_record_count: numOrNull(o.active_record_count) ?? inclusions.length,
@@ -631,6 +690,19 @@ function normalizeDocumentItem(raw: unknown): DocumentItem {
   const o = asObj(raw)
   const rawExt = asObj(o.raw_extraction)
   const rawFields = asObj(rawExt.fields)
+  const hasSplitInvoice = Object.prototype.hasOwnProperty.call(rawFields, 'invoice_number')
+  const hasSplitAccount = Object.prototype.hasOwnProperty.call(rawFields, 'account_number')
+  const invoiceField = (
+    hasSplitInvoice
+      ? rawFields.invoice_number
+      : !hasSplitAccount
+        ? rawFields.invoice_or_account_number ?? rawFields.bill_number
+        : undefined
+  ) as ExtractionSuggestion['invoice_number']
+  const accountField = (
+    hasSplitAccount ? rawFields.account_number : undefined
+  ) as ExtractionSuggestion['account_number']
+
   const suggestions: ExtractionSuggestion[] = Array.isArray(o.extracted_suggestions)
     ? (o.extracted_suggestions as ExtractionSuggestion[])
     : Object.keys(rawFields).length > 0
@@ -638,7 +710,8 @@ function normalizeDocumentItem(raw: unknown): DocumentItem {
           {
             document_id: strOrNull(o.id) ?? undefined,
             issuer: rawFields.issuer as ExtractionSuggestion['issuer'],
-            invoice_number: (rawFields.invoice_number ?? rawFields.bill_number) as ExtractionSuggestion['invoice_number'],
+            invoice_number: invoiceField,
+            account_number: accountField,
             issue_date: rawFields.issue_date as ExtractionSuggestion['issue_date'],
             billing_period: rawFields.billing_period as ExtractionSuggestion['billing_period'],
             consumed_kwh: (rawFields.consumed_kwh ?? rawFields.active_energy_kwh) as ExtractionSuggestion['consumed_kwh'],
@@ -687,6 +760,17 @@ function normalizeDocumentItem(raw: unknown): DocumentItem {
 function normalizeUpgradeOption(raw: unknown): UpgradeOption {
   const o = asObj(raw)
   const deps = Array.isArray(o.depends_on) ? (o.depends_on as string[]) : []
+  // CRITICAL: preserve null (unknown upfront cost) distinctly from explicit 0!
+  const rawCapex = o.upfront_cost_inr
+  const upfrontCost: number | string | null =
+    rawCapex === null || rawCapex === undefined || rawCapex === ''
+      ? null
+      : (rawCapex as number | string)
+  const rawMonthlyKwh = o.monthly_kwh_saved
+  const monthlyKwh: number | string | null =
+    rawMonthlyKwh === null || rawMonthlyKwh === undefined || rawMonthlyKwh === ''
+      ? null
+      : (rawMonthlyKwh as number | string)
   return {
     id: String(o.id ?? ''),
     org_id: strOrNull(o.org_id),
@@ -694,13 +778,35 @@ function normalizeUpgradeOption(raw: unknown): UpgradeOption {
     title: String(o.title ?? o.name ?? ''),
     category: strOrNull(o.category),
     description: strOrNull(o.description),
-    upfront_cost_inr: (o.upfront_cost_inr as number | string) ?? 0,
-    monthly_kwh_saved: (o.monthly_kwh_saved as number | string) ?? 0,
+    upfront_cost_inr: upfrontCost,
+    monthly_kwh_saved: monthlyKwh,
+    monthly_savings_json: (o.monthly_savings_json ?? null) as UpgradeOption['monthly_savings_json'],
     extra_annual_cost_inr: (o.extra_annual_cost_inr ?? o.annual_extra_cost_inr ?? 0) as number | string,
+    tariff_inr_per_kwh: (o.tariff_inr_per_kwh as number | string | null) ?? null,
     lifetime_years: numOrZero(o.lifetime_years) || 10,
+    discount_rate: (o.discount_rate as number | string | null) ?? null,
     depends_on_id: strOrNull(o.depends_on_id) ?? deps[0] ?? null,
+    depends_on: deps,
     mutually_exclusive_group: strOrNull(o.mutually_exclusive_group),
     overlap_group: strOrNull(o.overlap_group),
+    compatibility_group: strOrNull(o.compatibility_group),
+    action_type: strOrNull(o.action_type),
+    is_zero_investment_candidate: Boolean(o.is_zero_investment_candidate),
+    is_mandatory: Boolean(o.is_mandatory),
+    lead_time_days: numOrNull(o.lead_time_days),
+    deadline_date: strOrNull(o.deadline_date),
+    downtime_hours: (o.downtime_hours as number | string | null) ?? null,
+    production_impact_note: strOrNull(o.production_impact_note),
+    risks_note: strOrNull(o.risks_note),
+    implementation_steps_json: (o.implementation_steps_json ?? null) as UpgradeOption['implementation_steps_json'],
+    required_inputs_json: (o.required_inputs_json ?? null) as UpgradeOption['required_inputs_json'],
+    verification_method: strOrNull(o.verification_method),
+    resource_caps_json: (o.resource_caps_json ?? null) as UpgradeOption['resource_caps_json'],
+    avoided_fuel_json: (o.avoided_fuel_json ?? null) as UpgradeOption['avoided_fuel_json'],
+    avoided_material_json: (o.avoided_material_json ?? null) as UpgradeOption['avoided_material_json'],
+    payback_ceiling_months: (o.payback_ceiling_months as number | string | null) ?? null,
+    is_tariff_shift_only: Boolean(o.is_tariff_shift_only),
+    is_private: o.is_private !== undefined ? Boolean(o.is_private) : undefined,
     evidence_source: strOrNull(o.evidence_source),
     is_demo: Boolean(o.is_demo),
     version: numOrNull(o.version) ?? undefined,
@@ -712,21 +818,37 @@ function normalizeEvaluatedOption(raw: unknown): EvaluatedUpgradeOption {
   const o = asObj(raw)
   const optSource = o.option ? o.option : o
   const option = normalizeUpgradeOption(optSource)
+  const reasons = Array.isArray(o.ineligible_reasons)
+    ? o.ineligible_reasons.map((r) => String(r))
+    : strOrNull(o.exclusion_reason)
+      ? [String(o.exclusion_reason)]
+      : []
+  const reasonCodes = Array.isArray(o.ineligible_reason_codes)
+    ? o.ineligible_reason_codes.map((r) => String(r))
+    : []
+  const missingFields = Array.isArray(o.missing_fields)
+    ? o.missing_fields.map((r) => String(r))
+    : []
   return {
     option,
     annual_kwh_avoided: numOrZero(o.annual_kwh_avoided),
     annual_gross_savings_inr: numOrZero(o.annual_gross_savings_inr),
+    annual_extra_cost_inr: numOrNull(o.annual_extra_cost_inr) ?? undefined,
     annual_net_savings_inr: numOrZero(o.annual_net_savings_inr),
     simple_payback_months: numOrNull(o.simple_payback_months),
-    payback_note: strOrNull(o.payback_note ?? o.payback_reason),
-    annual_avoided_tco2e: numOrZero(o.annual_avoided_tco2e),
+    payback_note: strOrNull(o.payback_note ?? o.payback_reason ?? o.simple_payback_reason),
+    annual_avoided_tco2e: numOrNull(o.annual_avoided_tco2e),
+    carbon_status: strOrNull(o.carbon_status),
     simple_annual_return_pct: numOrNull(o.simple_annual_return_pct),
     npv_inr: numOrNull(o.npv_inr),
     irr_pct: numOrNull(o.irr_pct),
     irr_status: String(o.irr_status ?? (numOrNull(o.irr_pct) !== null ? 'computed' : 'undefined')),
     irr_note: strOrNull(o.irr_note ?? o.irr_reason),
     eligible: Boolean(o.eligible),
-    exclusion_reason: strOrNull(o.exclusion_reason),
+    ineligible_reason_codes: reasonCodes,
+    ineligible_reasons: reasons,
+    missing_fields: missingFields,
+    exclusion_reason: reasons.length > 0 ? reasons.join(' ') : strOrNull(o.exclusion_reason),
     rank: numOrNull(o.rank),
     explanation_en: strOrNull(o.explanation_en),
     explanation_hi: strOrNull(o.explanation_hi),
@@ -735,13 +857,35 @@ function normalizeEvaluatedOption(raw: unknown): EvaluatedUpgradeOption {
 
 function normalizeScenario(raw: unknown): SavedScenario {
   const o = asObj(raw)
+  const params = asObj(o.parameters_json ?? o.params)
   return {
     id: String(o.id ?? ''),
     org_id: String(o.org_id ?? ''),
     facility_id: strOrNull(o.facility_id),
+    period_id: strOrNull(o.period_id),
     name: String(o.name ?? ''),
     description: strOrNull(o.description),
-    parameters_json: asObj(o.parameters_json ?? o.params),
+    budget_inr: numOrNull(o.budget_inr) ?? undefined,
+    tariff_inr_per_kwh: numOrNull(o.tariff_inr_per_kwh) ?? undefined,
+    objective: strOrNull(o.objective) ?? undefined,
+    planning_mode: strOrNull(o.planning_mode ?? params.planning_mode),
+    target_tco2e_reduction: numOrNull(o.target_tco2e_reduction),
+    baseline_snapshot_id: strOrNull(o.baseline_snapshot_id),
+    solver_status: strOrNull(o.solver_status),
+    is_globally_optimal:
+      o.is_globally_optimal === null || o.is_globally_optimal === undefined
+        ? null
+        : Boolean(o.is_globally_optimal),
+    constraints_json:
+      o.constraints_json && typeof o.constraints_json === 'object'
+        ? (o.constraints_json as Record<string, unknown>)
+        : null,
+    evidence_versions_json:
+      (o.evidence_versions_json as SavedScenario['evidence_versions_json']) ?? null,
+    selected_option_ids: Array.isArray(o.selected_option_ids)
+      ? o.selected_option_ids.map((id) => String(id))
+      : [],
+    parameters_json: params,
     results_json: (o.results_json ?? o.result_summary ?? null) as Record<string, unknown> | null,
     is_projected: o.is_projected !== undefined ? Boolean(o.is_projected) : true,
     version: numOrZero(o.version) || 1,
@@ -755,10 +899,30 @@ function normalizeImplementationReading(raw: unknown, fallbackId: string): Imple
   return {
     id: String(o.id ?? fallbackId),
     implementation_id: String(o.implementation_id ?? ''),
+    reading_date: strOrNull(o.reading_date),
     period_label: String(o.period_label ?? ''),
+    period_start: strOrNull(o.period_start),
+    period_end: strOrNull(o.period_end),
+    duration_days: numOrNull(o.duration_days),
     measured_kwh_saved: (o.measured_kwh_saved as number | string | null) ?? null,
     measured_cost_savings_inr: (o.measured_cost_savings_inr ?? o.measured_savings_inr ?? null) as number | string | null,
     measured_tco2e_avoided: (o.measured_tco2e_avoided ?? o.measured_tco2e_saved ?? null) as number | string | null,
+    actual_spend_inr: (o.actual_spend_inr as number | string | null) ?? null,
+    actual_operating_cost_inr: (o.actual_operating_cost_inr as number | string | null) ?? null,
+    production_quantity: (o.production_quantity as number | string | null) ?? null,
+    production_unit: strOrNull(o.production_unit),
+    tariff_inr_per_kwh: (o.tariff_inr_per_kwh as number | string | null) ?? null,
+    factor_version_tag: strOrNull(o.factor_version_tag),
+    meter_reading_start: (o.meter_reading_start as number | string | null) ?? null,
+    meter_reading_end: (o.meter_reading_end as number | string | null) ?? null,
+    meter_delta: (o.meter_delta as number | string | null) ?? null,
+    overlap_group: strOrNull(o.overlap_group),
+    evidence_document_ids: Array.isArray(o.evidence_document_ids)
+      ? o.evidence_document_ids.map(String)
+      : [],
+    verification_tier: strOrNull(o.verification_tier),
+    is_comparable: o.is_comparable === undefined || o.is_comparable === null ? null : Boolean(o.is_comparable),
+    data_status: strOrNull(o.data_status),
     notes: strOrNull(o.notes),
     recorded_at: String(o.recorded_at ?? o.reading_date ?? ''),
   }
@@ -776,12 +940,32 @@ function normalizeImplementation(raw: unknown): ImplementationItem {
     org_id: String(o.org_id ?? ''),
     facility_id: strOrNull(o.facility_id),
     upgrade_option_id: strOrNull(o.upgrade_option_id),
+    scenario_id: strOrNull(o.scenario_id),
+    target_id: strOrNull(o.target_id),
     title: String(o.title ?? ''),
     status: String(o.status ?? 'planned'),
+    workflow_stage: strOrNull(o.workflow_stage),
+    is_legacy_status: o.is_legacy_status !== undefined ? Boolean(o.is_legacy_status) : undefined,
+    legacy_workflow_equivalents: Array.isArray(o.legacy_workflow_equivalents)
+      ? o.legacy_workflow_equivalents.map(String)
+      : null,
+    overlap_group: strOrNull(o.overlap_group),
     start_date: strOrNull(o.start_date),
+    implemented_date: strOrNull(o.implemented_date),
     target_completion_date: strOrNull(o.target_completion_date),
+    planned_upfront_cost_inr: (o.planned_upfront_cost_inr as number | string | null) ?? null,
+    actual_upfront_cost_inr: (o.actual_upfront_cost_inr as number | string | null) ?? null,
+    planned_annual_extra_cost_inr: (o.planned_annual_extra_cost_inr as number | string | null) ?? null,
+    actual_annual_extra_cost_inr: (o.actual_annual_extra_cost_inr as number | string | null) ?? null,
+    expected_monthly_kwh_saved: (o.expected_monthly_kwh_saved as number | string | null) ?? null,
     projected_annual_savings_inr: (o.projected_annual_savings_inr ?? o.expected_annual_savings_inr ?? null) as number | string | null,
     projected_annual_avoided_tco2e: (o.projected_annual_avoided_tco2e ?? null) as number | string | null,
+    frozen_forecast_json: (o.frozen_forecast_json ?? null) as ImplementationItem['frozen_forecast_json'],
+    is_forecast_frozen: Boolean(o.is_forecast_frozen || o.frozen_forecast_json),
+    evidence_document_ids: Array.isArray(o.evidence_document_ids)
+      ? o.evidence_document_ids.map(String)
+      : [],
+    verification_tier: strOrNull(o.verification_tier),
     notes: strOrNull(o.notes),
     readings: rawReadings.map((r, idx) => normalizeImplementationReading(r, `${String(o.id ?? 'impl')}-r${idx}`)),
     version: numOrZero(o.version) || 1,
@@ -836,6 +1020,7 @@ function normalizeReport(raw: unknown): Report {
     withdrawn_at: strOrNull(o.withdrawn_at),
     buyer_payload: normalizeBuyerPayload(o.buyer_payload ?? o.buyer_preview ?? o.payload),
     internal_payload: (o.internal_payload ?? null) as Record<string, unknown> | null,
+    invalidated_reason: strOrNull(o.invalidated_reason),
     blocking_issues: Array.isArray(o.blocking_issues) ? (o.blocking_issues as string[]) : undefined,
     version: numOrZero(o.version) || 1,
     created_at: strOrNull(o.created_at ?? o.granted_at) ?? undefined,
@@ -913,7 +1098,24 @@ function normalizeForecastResult(raw: unknown): ForecastResult {
       scope3_tco2e: numOrZero(po.scope3_tco2e),
       production_quantity: numOrNull(po.production_quantity ?? po.production_qty),
       production_unit: strOrNull(po.production_unit),
+      production_units_present: Array.isArray(po.production_units_present)
+        ? (po.production_units_present as string[])
+        : undefined,
+      production_unit_mismatch:
+        po.production_unit_mismatch !== undefined ? Boolean(po.production_unit_mismatch) : undefined,
       intensity_per_unit: numOrNull(po.intensity_per_unit),
+      intensity_tco2e_per_unit: numOrNull(po.intensity_tco2e_per_unit),
+      intensity_kg_per_unit: numOrNull(po.intensity_kg_per_unit),
+      intensity_kg_per_unit_exact: strOrNull(po.intensity_kg_per_unit_exact),
+      revenue_inr: numOrNull(po.revenue_inr),
+      revenue_intensity_kg_per_lakh: numOrNull(po.revenue_intensity_kg_per_lakh),
+      revenue_intensity_kg_per_lakh_exact: strOrNull(po.revenue_intensity_kg_per_lakh_exact),
+      electricity_kwh: numOrNull(po.electricity_kwh),
+      electricity_per_unit_kwh: numOrNull(po.electricity_per_unit_kwh),
+      fuel_totals: Array.isArray(po.fuel_totals)
+        ? (po.fuel_totals as MonthlyTrendPoint['fuel_totals'])
+        : undefined,
+      duration_days: numOrNull(po.duration_days),
       is_partial: Boolean(po.is_partial),
       is_projected: projected || Boolean(po.is_projected) || po.data_status === 'projected',
     }
@@ -940,7 +1142,12 @@ function normalizeForecastResult(raw: unknown): ForecastResult {
       total_change_tco2e: numOrZero(d.total_change_tco2e ?? d.total_delta_tco2e),
       consumption_change_tco2e: numOrZero(d.consumption_change_tco2e ?? d.total_consumption_change_tco2e),
       factor_update_tco2e: numOrZero(d.factor_update_tco2e ?? d.factor_update_change_tco2e ?? d.total_factor_update_change_tco2e),
+      production_effect_t: numOrNull(d.production_effect_t),
+      efficiency_effect_t: numOrNull(d.efficiency_effect_t),
+      factor_effect_t: numOrNull(d.factor_effect_t),
+      unexplained_residual_t: numOrNull(d.unexplained_residual_t),
       bridge_reconciles: d.bridge_reconciles !== undefined ? Boolean(d.bridge_reconciles) : undefined,
+      by_activity: Array.isArray(d.by_activity) ? (d.by_activity as Array<Record<string, unknown>>) : undefined,
       notes: strOrNull(d.notes),
     }
   }
@@ -961,6 +1168,7 @@ function normalizeForecastResult(raw: unknown): ForecastResult {
     history: rawHist.map((p) => toPoint(p, false)),
     forecast: rawForecast.map((p) => toPoint(p, true)),
     decomposition,
+    period_comparison: (o.period_comparison as PeriodComparisonResult | null) ?? null,
     method: strOrNull(o.method ?? fcWrap.method_used),
     is_projected: true,
   }
@@ -1060,6 +1268,7 @@ export function createFacility(
     state: string
     industry: string
     grid_region?: string
+    expected_evidence_json?: Record<string, unknown> | unknown[] | null
   },
   opts?: RequestOptions
 ): Promise<Facility> {
@@ -1068,7 +1277,7 @@ export function createFacility(
 
 export function updateFacility(
   facilityId: string,
-  payload: Partial<Pick<Facility, 'name' | 'code' | 'state' | 'industry' | 'grid_region' | 'active'>> & {
+  payload: Partial<Pick<Facility, 'name' | 'code' | 'state' | 'industry' | 'grid_region' | 'expected_evidence_json' | 'active'>> & {
     version: number
   },
   opts?: RequestOptions
@@ -1092,6 +1301,11 @@ export function createPeriod(
     end_date: string
     production_quantity?: number | null
     production_unit?: string | null
+    electricity_tariff_inr?: number | null
+    revenue_inr?: number | null
+    boundary_note?: string | null
+    product_mix_note?: string | null
+    expected_evidence_json?: Record<string, unknown> | unknown[] | null
   },
   opts?: RequestOptions
 ): Promise<ReportingPeriod> {
@@ -1101,7 +1315,20 @@ export function createPeriod(
 export function updatePeriod(
   periodId: string,
   payload: Partial<
-    Pick<ReportingPeriod, 'label' | 'start_date' | 'end_date' | 'production_quantity' | 'production_unit' | 'status'>
+    Pick<
+      ReportingPeriod,
+      | 'label'
+      | 'start_date'
+      | 'end_date'
+      | 'production_quantity'
+      | 'production_unit'
+      | 'electricity_tariff_inr'
+      | 'revenue_inr'
+      | 'boundary_note'
+      | 'product_mix_note'
+      | 'expected_evidence_json'
+      | 'status'
+    >
   > & { version: number },
   opts?: RequestOptions
 ): Promise<ReportingPeriod> {
@@ -1138,6 +1365,7 @@ export async function createInvitation(
     email?: string | null
     role: Role
     facility_scope?: string[] | null
+    buyer_relationship_id?: string | null
     expires_in_hours?: number
   },
   opts?: RequestOptions
@@ -1148,6 +1376,7 @@ export async function createInvitation(
     role: payload.role,
     facility_ids: payload.facility_scope ?? null,
     facility_scope: payload.facility_scope ?? null,
+    buyer_relationship_id: payload.buyer_relationship_id ?? null,
     expires_hours: payload.expires_in_hours ?? 72,
     expires_in_hours: payload.expires_in_hours ?? 72,
   }
@@ -1170,6 +1399,11 @@ export async function acceptInvitation(
   const obj = asObj(res)
   if (obj.user && obj.orgs) {
     return res as AuthContext
+  }
+  const orgId = strOrNull(obj.org_id)
+  if (orgId) {
+    await getMe(opts)
+    return switchContext({ org_id: orgId }, opts)
   }
   return getMe(opts)
 }
@@ -1307,21 +1541,26 @@ export async function resolveLedgerRecord(
 ): Promise<ActivityRecord> {
   const rawRes = String(payload.resolution ?? '')
   const mappedRes =
-    rawRes === 'exclude_duplicate'
-      ? 'exclude_duplicate'
-      : rawRes === 'keep_both' || rawRes === 'mark_unique'
-        ? 'keep_unique'
-        : rawRes === 'resolve_conflict'
-          ? 'resolve_conflict_keep_current'
-          : rawRes === 'link_consumption'
-            ? 'link_consumption_to_purchase'
-            : rawRes
-  const body = {
-    ...payload,
+    rawRes === 'keep_both' || rawRes === 'mark_unique'
+      ? 'keep_unique'
+      : rawRes === 'resolve_conflict'
+        ? payload.preferred_quantity !== undefined && payload.preferred_quantity !== null
+          ? 'resolve_conflict_with_quantity'
+          : 'resolve_conflict_keep_current'
+        : rawRes === 'link_consumption'
+          ? 'link_consumption_to_purchase'
+          : rawRes
+  const body: Record<string, unknown> = {
     resolution: mappedRes,
     version: payload.version ?? payload.expected_version,
-    linked_purchase_record_id: payload.linked_purchase_record_id ?? payload.target_record_id,
-    note: payload.note ?? payload.reason,
+    target_record_id: payload.target_record_id ?? null,
+    reason: payload.reason ?? payload.note ?? 'manual_resolution',
+  }
+  if (payload.preferred_quantity !== undefined && payload.preferred_quantity !== null) {
+    body.preferred_quantity = payload.preferred_quantity
+  }
+  if (payload.preferred_unit !== undefined && payload.preferred_unit !== null && String(payload.preferred_unit).trim() !== '') {
+    body.preferred_unit = String(payload.preferred_unit).trim()
   }
   const data = await request<unknown>(`/ledger/records/${encodeURIComponent(recordId)}/resolve`, {
     method: 'POST',
@@ -1446,11 +1685,23 @@ export async function previewCsvImport(
     const dr = asObj(dupResults[idx])
     const rowErrs = Array.isArray(ro.errors) ? (ro.errors as string[]) : []
     const dupStatus = String(dr.duplicate_status ?? 'unique')
+    const hasStageValue =
+      String(o.format_type ?? mode) === 'csv_stage' &&
+      [
+        ro.electricity_kwh,
+        ro.fuel_consumption_amount,
+        ro.material_amount_kg,
+        ro.raw_materials,
+        ro.waste_amount_kg,
+        ro.waste_streams,
+      ].some((v) => v !== null && v !== undefined && String(v).trim() !== '')
+    const isBlankQty =
+      !hasStageValue && (ro.quantity === null || ro.quantity === undefined || ro.quantity === '')
     const status =
       rowErrs.length > 0
         ? 'error'
-        : ro.quantity === null || ro.quantity === undefined || ro.quantity === ''
-          ? ro.amount_inr !== null && ro.amount_inr !== undefined
+        : isBlankQty
+          ? ro.amount_inr !== null && ro.amount_inr !== undefined && String(ro.amount_inr).trim() !== ''
             ? 'needs_physical_quantity'
             : 'ready'
           : dupStatus === 'exact_duplicate'
@@ -1469,9 +1720,34 @@ export async function previewCsvImport(
       parsed: ro,
       duplicate_of_record_id: strOrNull(dr.matched_record_id),
       errors: rowErrs,
-      warnings: Array.isArray(ro.warnings) ? (ro.warnings as string[]) : globalWarnings.length > 0 && idx === 0 ? globalWarnings : [],
+      warnings: Array.isArray(ro.warnings)
+        ? (ro.warnings as string[])
+        : globalWarnings.length > 0 && idx === 0
+          ? globalWarnings
+          : [],
     }
   })
+
+  // Surface row-level parse errors returned in top-level errors[] so invalid rows are never silently hidden.
+  for (const errItem of globalErrors) {
+    const eo = asObj(errItem)
+    const msgs = Array.isArray(eo.messages)
+      ? eo.messages.map((m) => String(m))
+      : eo.message
+        ? [String(eo.message)]
+        : [String(errItem)]
+    const errRowNum = numOrZero(eo.row) || 0
+    rows.push({
+      row_number: errRowNum,
+      status: 'error',
+      raw: { activity_name: `Row ${errRowNum}` },
+      parsed: null,
+      duplicate_of_record_id: null,
+      errors: msgs,
+      warnings: [],
+    })
+  }
+  rows.sort((a, b) => a.row_number - b.row_number)
 
   return {
     mode: (String(o.format_type ?? mode) as 'csv_ledger' | 'csv_stage'),
@@ -1480,7 +1756,9 @@ export async function previewCsvImport(
     duplicate_count: numOrZero(dupCheck.exact_duplicate_count) || rows.filter((r) => r.status === 'duplicate').length,
     conflict_count: numOrZero(dupCheck.conflict_count) || rows.filter((r) => r.status === 'conflict').length,
     error_count: numOrZero(summary.error_rows) || globalErrors.length || rows.filter((r) => r.status === 'error').length,
-    missing_quantity_count: rows.filter((r) => r.status === 'needs_physical_quantity').length,
+    missing_quantity_count:
+      numOrZero(summary.missing_physical_quantity_rows) ||
+      rows.filter((r) => r.status === 'needs_physical_quantity').length,
     rows,
   }
 }
@@ -1510,6 +1788,17 @@ export async function fetchLedgerCsvExport(
   })
   if (!response.ok) throw await parseErrorResponse(response)
   return response.blob()
+}
+
+export function parseVoiceTranscript(
+  payload: VoiceParseRequest,
+  opts?: RequestOptions
+): Promise<VoiceParseResponse> {
+  return request<VoiceParseResponse>('/ledger/voice/parse', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  })
 }
 
 export async function previewTallyImport(
@@ -1759,6 +2048,7 @@ export function listFactors(
     category?: string
     geography?: string
     review_status?: string
+    verification_state?: string
     is_illustrative?: boolean
   },
   opts?: RequestOptions
@@ -1766,18 +2056,45 @@ export function listFactors(
   return request<FactorVersion[]>(`/factors${buildQuery(params || {})}`, opts)
 }
 
+export function getFactorAuditGuidance(
+  opts?: RequestOptions
+): Promise<FactorAuditGuidanceResponse> {
+  return request<FactorAuditGuidanceResponse>('/factors/audit-guidance', opts)
+}
+
+export function adoptReferenceFactor(
+  payload: FactorAdoptReferenceRequest,
+  opts?: RequestOptions
+): Promise<FactorVersion> {
+  return request<FactorVersion>('/factors/adopt-reference', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  })
+}
+
 export function createFactor(
-  payload: Omit<FactorVersion, 'id' | 'org_id'>,
+  payload: Omit<FactorVersion, 'id' | 'org_id' | 'review_status' | 'immutable' | 'tier'> & {
+    review_status?: string
+  },
   opts?: RequestOptions
 ): Promise<FactorVersion> {
   return request<FactorVersion>('/factors', { method: 'POST', body: payload, ...opts })
 }
 
-export function importFactors(
-  payload: { factors: Array<Omit<FactorVersion, 'id' | 'org_id'>> },
+export async function importFactors(
+  payload: { factors: Array<Omit<FactorVersion, 'id' | 'org_id' | 'review_status' | 'immutable' | 'tier'>> },
   opts?: RequestOptions
-): Promise<{ imported_count: number; errors?: string[] }> {
-  return request('/factors/import', { method: 'POST', body: payload, ...opts })
+): Promise<{ created_count: number; imported_count: number; skipped?: string[]; errors?: string[] }> {
+  const data = await request<unknown>('/factors/import', { method: 'POST', body: payload, ...opts })
+  const o = asObj(data)
+  const count = numOrZero(o.created_count ?? o.imported_count)
+  return {
+    created_count: count,
+    imported_count: count,
+    skipped: Array.isArray(o.skipped) ? o.skipped.map((s) => String(s)) : undefined,
+    errors: Array.isArray(o.errors) ? o.errors.map((e) => String(e)) : undefined,
+  }
 }
 
 export function reviewFactor(
@@ -1808,19 +2125,68 @@ export async function createUpgradeOption(
   payload: Omit<UpgradeOption, 'id' | 'org_id' | 'is_demo' | 'created_at'>,
   opts?: RequestOptions
 ): Promise<UpgradeOption> {
-  const body = {
+  // CRITICAL: preserve null upfront_cost_inr distinctly from explicit 0!
+  const rawCapex = payload.upfront_cost_inr
+  const capexValue =
+    rawCapex === null || rawCapex === undefined || rawCapex === ''
+      ? null
+      : Number(rawCapex)
+  const rawKwh = payload.monthly_kwh_saved
+  const kwhValue =
+    rawKwh === null || rawKwh === undefined || rawKwh === '' ? null : Number(rawKwh)
+  const deps = payload.depends_on
+    ? payload.depends_on
+    : payload.depends_on_id
+      ? [payload.depends_on_id]
+      : []
+
+  const body: Record<string, unknown> = {
     facility_id: payload.facility_id ?? null,
     name: payload.title,
     category: payload.category ?? 'efficiency',
     description: payload.description ?? null,
-    upfront_cost_inr: Number(payload.upfront_cost_inr) || 0,
+    upfront_cost_inr: capexValue !== null && Number.isFinite(capexValue) ? capexValue : null,
     annual_extra_cost_inr: Number(payload.extra_annual_cost_inr) || 0,
-    monthly_kwh_saved: Number(payload.monthly_kwh_saved) || 0,
+    monthly_kwh_saved: kwhValue !== null && Number.isFinite(kwhValue) ? kwhValue : null,
+    tariff_inr_per_kwh:
+      payload.tariff_inr_per_kwh !== null && payload.tariff_inr_per_kwh !== undefined && payload.tariff_inr_per_kwh !== ''
+        ? Number(payload.tariff_inr_per_kwh)
+        : null,
     lifetime_years: payload.lifetime_years || 10,
+    discount_rate:
+      payload.discount_rate !== null && payload.discount_rate !== undefined && payload.discount_rate !== ''
+        ? Number(payload.discount_rate)
+        : undefined,
     evidence_source: payload.evidence_source ?? null,
-    depends_on: payload.depends_on_id ? [payload.depends_on_id] : [],
+    depends_on: deps,
     mutually_exclusive_group: payload.mutually_exclusive_group ?? null,
     overlap_group: payload.overlap_group ?? null,
+    compatibility_group: payload.compatibility_group ?? null,
+    action_type: payload.action_type ?? null,
+    is_zero_investment_candidate: Boolean(payload.is_zero_investment_candidate),
+    is_mandatory: Boolean(payload.is_mandatory),
+    lead_time_days: payload.lead_time_days ?? null,
+    deadline_date: payload.deadline_date ?? null,
+    downtime_hours:
+      payload.downtime_hours !== null && payload.downtime_hours !== undefined && payload.downtime_hours !== ''
+        ? Number(payload.downtime_hours)
+        : null,
+    production_impact_note: payload.production_impact_note ?? null,
+    risks_note: payload.risks_note ?? null,
+    implementation_steps_json: payload.implementation_steps_json ?? null,
+    required_inputs_json: payload.required_inputs_json ?? null,
+    verification_method: payload.verification_method ?? null,
+    resource_caps_json: payload.resource_caps_json ?? null,
+    avoided_fuel_json: payload.avoided_fuel_json ?? null,
+    avoided_material_json: payload.avoided_material_json ?? null,
+    payback_ceiling_months:
+      payload.payback_ceiling_months !== null &&
+      payload.payback_ceiling_months !== undefined &&
+      payload.payback_ceiling_months !== ''
+        ? Number(payload.payback_ceiling_months)
+        : null,
+    is_tariff_shift_only: Boolean(payload.is_tariff_shift_only),
+    is_private: payload.is_private,
   }
   const data = await request<unknown>('/planning/options', { method: 'POST', body, ...opts })
   return normalizeUpgradeOption(data)
@@ -1836,14 +2202,67 @@ export async function updateUpgradeOption(
   if (payload.facility_id !== undefined) body.facility_id = payload.facility_id
   if (payload.category !== undefined) body.category = payload.category
   if (payload.description !== undefined) body.description = payload.description
-  if (payload.upfront_cost_inr !== undefined) body.upfront_cost_inr = Number(payload.upfront_cost_inr)
-  if (payload.extra_annual_cost_inr !== undefined) body.annual_extra_cost_inr = Number(payload.extra_annual_cost_inr)
-  if (payload.monthly_kwh_saved !== undefined) body.monthly_kwh_saved = Number(payload.monthly_kwh_saved)
+  if ('upfront_cost_inr' in payload) {
+    body.upfront_cost_inr =
+      payload.upfront_cost_inr === null || payload.upfront_cost_inr === ''
+        ? null
+        : Number(payload.upfront_cost_inr)
+  }
+  if (payload.extra_annual_cost_inr !== undefined) {
+    body.annual_extra_cost_inr = Number(payload.extra_annual_cost_inr)
+  }
+  if ('monthly_kwh_saved' in payload) {
+    body.monthly_kwh_saved =
+      payload.monthly_kwh_saved === null || payload.monthly_kwh_saved === ''
+        ? null
+        : Number(payload.monthly_kwh_saved)
+  }
+  if ('tariff_inr_per_kwh' in payload) {
+    body.tariff_inr_per_kwh =
+      payload.tariff_inr_per_kwh === null || payload.tariff_inr_per_kwh === ''
+        ? null
+        : Number(payload.tariff_inr_per_kwh)
+  }
   if (payload.lifetime_years !== undefined) body.lifetime_years = payload.lifetime_years
+  if (payload.discount_rate !== undefined && payload.discount_rate !== null && payload.discount_rate !== '') {
+    body.discount_rate = Number(payload.discount_rate)
+  }
   if (payload.evidence_source !== undefined) body.evidence_source = payload.evidence_source
-  if (payload.depends_on_id !== undefined) body.depends_on = payload.depends_on_id ? [payload.depends_on_id] : []
+  if (payload.depends_on !== undefined) {
+    body.depends_on = payload.depends_on
+  } else if (payload.depends_on_id !== undefined) {
+    body.depends_on = payload.depends_on_id ? [payload.depends_on_id] : []
+  }
   if (payload.mutually_exclusive_group !== undefined) body.mutually_exclusive_group = payload.mutually_exclusive_group
   if (payload.overlap_group !== undefined) body.overlap_group = payload.overlap_group
+  if ('compatibility_group' in payload) body.compatibility_group = payload.compatibility_group ?? null
+  if ('action_type' in payload) body.action_type = payload.action_type ?? null
+  if (payload.is_zero_investment_candidate !== undefined) body.is_zero_investment_candidate = payload.is_zero_investment_candidate
+  if (payload.is_mandatory !== undefined) body.is_mandatory = payload.is_mandatory
+  if ('lead_time_days' in payload) body.lead_time_days = payload.lead_time_days ?? null
+  if ('deadline_date' in payload) body.deadline_date = payload.deadline_date ?? null
+  if ('downtime_hours' in payload) {
+    body.downtime_hours =
+      payload.downtime_hours === null || payload.downtime_hours === ''
+        ? null
+        : Number(payload.downtime_hours)
+  }
+  if ('production_impact_note' in payload) body.production_impact_note = payload.production_impact_note ?? null
+  if ('risks_note' in payload) body.risks_note = payload.risks_note ?? null
+  if ('implementation_steps_json' in payload) body.implementation_steps_json = payload.implementation_steps_json ?? null
+  if ('required_inputs_json' in payload) body.required_inputs_json = payload.required_inputs_json ?? null
+  if ('verification_method' in payload) body.verification_method = payload.verification_method ?? null
+  if ('resource_caps_json' in payload) body.resource_caps_json = payload.resource_caps_json ?? null
+  if ('avoided_fuel_json' in payload) body.avoided_fuel_json = payload.avoided_fuel_json ?? null
+  if ('avoided_material_json' in payload) body.avoided_material_json = payload.avoided_material_json ?? null
+  if ('payback_ceiling_months' in payload) {
+    body.payback_ceiling_months =
+      payload.payback_ceiling_months === null || payload.payback_ceiling_months === ''
+        ? null
+        : Number(payload.payback_ceiling_months)
+  }
+  if (payload.is_tariff_shift_only !== undefined) body.is_tariff_shift_only = payload.is_tariff_shift_only
+  if (payload.is_private !== undefined) body.is_private = payload.is_private
   const data = await request<unknown>(`/planning/options/${encodeURIComponent(optionId)}`, {
     method: 'PATCH',
     body,
@@ -1859,84 +2278,192 @@ export function deleteUpgradeOption(optionId: string, opts?: RequestOptions): Pr
   })
 }
 
+export function getOperationalChecklists(
+  opts?: RequestOptions
+): Promise<OperationalChecklistsResponse> {
+  return request<OperationalChecklistsResponse>('/planning/checklists', opts)
+}
+
 export async function optimizeUpgrades(
   payload: BudgetOptimizationRequest,
   opts?: RequestOptions
 ): Promise<BudgetOptimizationResult> {
-  if (payload.electricity_factor_kg_per_kwh === undefined || payload.electricity_factor_kg_per_kwh === null || payload.electricity_factor_kg_per_kwh <= 0) {
-    throw new ApiError({
-      status: 422,
-      code: 'missing_electricity_factor',
-      message: 'An explicit electricity emission factor (kg CO₂e/kWh) is required before running upgrade optimization.',
-    })
-  }
+  // Note: electricity_factor_kg_per_kwh is now OPTIONAL — fuel/material-only actions do not require it.
   const discountRateFraction =
     payload.discount_rate_pct !== undefined && payload.discount_rate_pct !== null
-      ? payload.discount_rate_pct > 1
-        ? payload.discount_rate_pct / 100
-        : payload.discount_rate_pct
+      ? payload.discount_rate_pct / 100
       : 0.1
-  const body = {
+  const body: Record<string, unknown> = {
     facility_id: payload.facility_id ?? null,
+    period_id: payload.period_id ?? null,
     budget_inr: payload.budget_inr,
-    electricity_tariff_inr_per_kwh: payload.tariff_inr_per_kwh,
-    electricity_factor_kg_per_kwh: payload.electricity_factor_kg_per_kwh,
     objective: payload.objective,
     lifetime_years: payload.lifetime_years ?? 10,
     discount_rate: discountRateFraction,
     baseline_annual_kwh: payload.baseline_annual_kwh ?? null,
     override_option_tariff: true,
+    include_checklists: payload.include_checklists ?? true,
     language: payload.language ?? 'en',
   }
+  if (payload.tariff_inr_per_kwh !== undefined && payload.tariff_inr_per_kwh !== null) {
+    body.electricity_tariff_inr_per_kwh = payload.tariff_inr_per_kwh
+  }
+  if (payload.electricity_factor_kg_per_kwh !== undefined && payload.electricity_factor_kg_per_kwh !== null && payload.electricity_factor_kg_per_kwh > 0) {
+    body.electricity_factor_kg_per_kwh = payload.electricity_factor_kg_per_kwh
+  }
+  if (payload.planning_mode) body.planning_mode = payload.planning_mode
+  if (payload.target_tco2e_reduction !== undefined && payload.target_tco2e_reduction !== null) {
+    body.target_tco2e_reduction = payload.target_tco2e_reduction
+  }
+  if (payload.carbon_weight !== undefined && payload.carbon_weight !== null) {
+    body.carbon_weight = payload.carbon_weight
+  }
+  if (payload.max_downtime_hours !== undefined && payload.max_downtime_hours !== null) {
+    body.max_downtime_hours = payload.max_downtime_hours
+  }
+  if (payload.max_lead_time_days !== undefined && payload.max_lead_time_days !== null) {
+    body.max_lead_time_days = payload.max_lead_time_days
+  }
+  if (payload.max_deadline_date) body.max_deadline_date = payload.max_deadline_date
+  if (payload.max_payback_months !== undefined && payload.max_payback_months !== null) {
+    body.max_payback_months = payload.max_payback_months
+  }
+  if (payload.max_production_impact) body.max_production_impact = payload.max_production_impact
+  if (payload.resource_caps) body.resource_caps = payload.resource_caps
+  if (payload.overlap_mode) body.overlap_mode = payload.overlap_mode
+  if (payload.reference_date) body.reference_date = payload.reference_date
+  if (payload.checklist_evidence) body.checklist_evidence = payload.checklist_evidence
+  if (payload.max_nodes !== undefined) body.max_nodes = payload.max_nodes
+  if (payload.time_limit_ms !== undefined) body.time_limit_ms = payload.time_limit_ms
+
   const data = await request<unknown>('/planning/optimize', { method: 'POST', body, ...opts })
   const o = asObj(data)
+  const assumptionsObj = asObj(o.assumptions)
   const eligible = Array.isArray(o.eligible_options) ? o.eligible_options.map(normalizeEvaluatedOption) : []
   const ineligible = Array.isArray(o.ineligible_options) ? o.ineligible_options.map(normalizeEvaluatedOption) : []
-  const recSingle = o.recommended_option ? normalizeEvaluatedOption(o.recommended_option) : null
+  const allOpts = Array.isArray(o.all_options)
+    ? o.all_options.map(normalizeEvaluatedOption)
+    : [...eligible, ...ineligible]
+  const chosenActions = Array.isArray(o.chosen_actions)
+    ? o.chosen_actions.map(normalizeEvaluatedOption)
+    : []
+  const rejectedActions = Array.isArray(o.rejected_actions)
+    ? o.rejected_actions.map((item) => {
+        const ro = asObj(item)
+        return {
+          id: String(ro.id ?? ''),
+          name: String(ro.name ?? ''),
+          reason_codes: Array.isArray(ro.reason_codes) ? ro.reason_codes.map(String) : [],
+          reasons: Array.isArray(ro.reasons) ? ro.reasons.map(String) : [],
+          missing_fields: Array.isArray(ro.missing_fields) ? ro.missing_fields.map(String) : [],
+        }
+      })
+    : []
+  const recSingle = o.recommended_option ? normalizeEvaluatedOption(o.recommended_option) : chosenActions[0] ?? null
   const p = asObj(o.portfolio)
-  const selectedIds = Array.isArray(p.selected_option_ids)
-    ? (p.selected_option_ids as string[])
-    : Array.isArray(o.selected_option_ids)
-      ? (o.selected_option_ids as string[])
-      : []
+  const selectedIds = Array.isArray(o.selected_option_ids)
+    ? (o.selected_option_ids as string[])
+    : Array.isArray(p.selected_option_ids)
+      ? (p.selected_option_ids as string[])
+      : chosenActions.map((c) => c.option.id)
   const byId = new Map<string, EvaluatedUpgradeOption>()
-  for (const item of [...eligible, ...ineligible]) byId.set(item.option.id, item)
+  for (const item of allOpts) byId.set(item.option.id, item)
   const selectedTitles = Array.isArray(p.selected_titles)
     ? (p.selected_titles as string[])
     : selectedIds.map((id) => byId.get(id)?.option.title || id)
+  const blendedPayback = numOrNull(
+    p.blended_payback_months ?? p.combined_payback_months ?? p.simple_payback_months
+  )
+  const totalUpfront = numOrZero(p.total_upfront_cost_inr ?? p.total_upfront_inr)
+  // Wire solver optimality strictly from the server response — NEVER hardcode false!
+  const isOptimal = Boolean(o.is_globally_optimal)
+  const solverStatus = String(o.solver_status ?? (isOptimal ? 'optimal' : 'heuristic_fallback'))
+  const fallbackUsed = Boolean(o.fallback_used)
+  const timedOut = Boolean(o.timed_out)
+  const verifierPassed = o.verifier_passed !== undefined ? Boolean(o.verifier_passed) : true
 
   return {
     objective: (o.objective as BudgetOptimizationResult['objective']) ?? payload.objective,
-    budget_inr: numOrZero(o.budget_inr ?? payload.budget_inr),
-    tariff_inr_per_kwh: numOrZero(o.tariff_inr_per_kwh ?? payload.tariff_inr_per_kwh),
-    discount_rate_pct: (numOrNull(o.discount_rate) ?? discountRateFraction) * 100,
-    lifetime_years: numOrZero(o.lifetime_years) || (payload.lifetime_years ?? 10),
-    electricity_factor_kg_per_kwh: numOrZero(
-      o.electricity_factor_kg_per_kwh ?? payload.electricity_factor_kg_per_kwh
+    planning_mode: strOrNull(o.planning_mode ?? assumptionsObj.planning_mode) ?? undefined,
+    data_status: strOrNull(o.data_status) ?? 'projected',
+    solver_status: solverStatus,
+    selection_method: String(o.selection_method ?? p.method ?? solverStatus),
+    is_globally_optimal: isOptimal,
+    fallback_used: fallbackUsed,
+    timed_out: timedOut,
+    runtime_ms: numOrZero(o.runtime_ms),
+    nodes_explored: numOrZero(o.nodes_explored),
+    status_reason: strOrNull(o.status_reason),
+    verifier_passed: verifierPassed,
+    verification: (o.verification as BudgetOptimizationResult['verification']) ?? null,
+    method_note: strOrNull(o.method_note),
+    constraints_applied: (o.constraints_applied as BudgetOptimizationResult['constraints_applied']) ?? undefined,
+    budget_inr: numOrZero(o.budget_inr ?? assumptionsObj.budget_inr ?? payload.budget_inr),
+    tariff_inr_per_kwh: numOrNull(
+      o.tariff_inr_per_kwh ?? assumptionsObj.default_tariff_inr_per_kwh ?? payload.tariff_inr_per_kwh
     ),
-    baseline_annual_kwh: numOrNull(o.baseline_annual_kwh ?? payload.baseline_annual_kwh),
+    discount_rate_pct:
+      (numOrNull(o.discount_rate ?? assumptionsObj.discount_rate) ?? discountRateFraction) * 100,
+    lifetime_years:
+      numOrZero(o.lifetime_years ?? assumptionsObj.lifetime_years) || (payload.lifetime_years ?? 10),
+    electricity_factor_kg_per_kwh: numOrNull(
+      o.electricity_factor_kg_per_kwh ??
+        assumptionsObj.electricity_factor_kg_per_kwh ??
+        payload.electricity_factor_kg_per_kwh
+    ),
+    baseline_annual_kwh: numOrNull(
+      o.baseline_annual_kwh ?? assumptionsObj.baseline_annual_kwh ?? payload.baseline_annual_kwh
+    ),
     eligible_options: eligible,
     ineligible_options: ineligible,
+    all_options: allOpts,
+    chosen_actions: chosenActions,
+    rejected_actions: rejectedActions,
     recommended_single: recSingle,
+    selected_option_ids: selectedIds,
     portfolio: {
-      method: String(p.method ?? o.selection_method ?? 'heuristic'),
-      is_globally_optimal: false,
+      method: String(o.selection_method ?? p.method ?? solverStatus),
+      is_globally_optimal: isOptimal,
+      selected_count: numOrNull(p.selected_count) ?? selectedIds.length,
       selected_option_ids: selectedIds,
       selected_titles: selectedTitles,
-      total_upfront_inr: numOrZero(p.total_upfront_inr ?? p.total_upfront_cost_inr),
-      remaining_budget_inr: numOrZero(p.remaining_budget_inr ?? Math.max(0, payload.budget_inr - numOrZero(p.total_upfront_cost_inr))),
+      total_upfront_inr: totalUpfront,
+      total_upfront_cost_inr: totalUpfront,
+      remaining_budget_inr: numOrNull(p.remaining_budget_inr),
+      total_annual_kwh_avoided: numOrNull(p.total_annual_kwh_avoided) ?? undefined,
+      total_annual_gross_savings_inr: numOrNull(p.total_annual_gross_savings_inr) ?? undefined,
+      total_annual_extra_cost_inr: numOrNull(p.total_annual_extra_cost_inr) ?? undefined,
       total_annual_net_savings_inr: numOrZero(p.total_annual_net_savings_inr),
-      total_annual_avoided_tco2e: numOrZero(p.total_annual_avoided_tco2e),
-      combined_payback_months: numOrNull(p.combined_payback_months ?? p.simple_payback_months),
+      total_annual_avoided_tco2e: numOrNull(p.total_annual_avoided_tco2e),
+      total_npv_inr: numOrNull(p.total_npv_inr) ?? undefined,
+      blended_payback_months: blendedPayback,
+      combined_payback_months: blendedPayback,
+      portfolio_irr_pct: numOrNull(p.portfolio_irr_pct),
+      portfolio_irr_status: strOrNull(p.portfolio_irr_status),
+      total_downtime_hours: numOrNull(p.total_downtime_hours) ?? undefined,
+      resource_usage: (p.resource_usage as Record<string, number>) ?? undefined,
+      energy_capped_at_baseline: Boolean(p.energy_capped_at_baseline),
+      skipped_during_selection: Array.isArray(p.skipped_during_selection)
+        ? (p.skipped_during_selection as Array<{ id: string; reason_code?: string; reason?: string }>)
+        : undefined,
       explanation_en: strOrNull(p.explanation_en ?? o.summary_en),
       explanation_hi: strOrNull(p.explanation_hi ?? o.summary_hi),
     },
+    checklists: Array.isArray(o.checklists)
+      ? (o.checklists as BudgetOptimizationResult['checklists'])
+      : [],
     is_demo: Boolean(o.is_demo),
     assumptions: Array.isArray(o.assumptions)
       ? (o.assumptions as string[])
       : o.assumptions && typeof o.assumptions === 'object'
         ? Object.entries(o.assumptions as Record<string, unknown>).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`)
         : undefined,
+    assumptions_detail:
+      o.assumptions && typeof o.assumptions === 'object' && !Array.isArray(o.assumptions)
+        ? (o.assumptions as Record<string, unknown>)
+        : undefined,
+    summary_en: strOrNull(o.summary_en),
+    summary_hi: strOrNull(o.summary_hi),
     warnings: Array.isArray(o.warnings) ? (o.warnings as string[]) : undefined,
   }
 }
@@ -1946,25 +2473,56 @@ export async function listScenarios(facilityId?: string, opts?: RequestOptions):
   return Array.isArray(data) ? data.map(normalizeScenario) : []
 }
 
+export async function getScenario(scenarioId: string, opts?: RequestOptions): Promise<SavedScenario> {
+  const data = await request<unknown>(`/planning/scenarios/${encodeURIComponent(scenarioId)}`, opts)
+  return normalizeScenario(data)
+}
+
 export async function createScenario(
   payload: {
     facility_id?: string | null
+    period_id?: string | null
     name: string
     description?: string | null
+    target_tco2e_reduction?: number | null
+    baseline_snapshot_id?: string | null
+    solver_status?: string | null
+    is_globally_optimal?: boolean | null
+    constraints_json?: Record<string, unknown> | null
+    evidence_versions_json?: Record<string, unknown> | string[] | null
+    selected_option_ids?: string[]
     parameters_json: Record<string, unknown>
     results_json?: Record<string, unknown> | null
   },
   opts?: RequestOptions
 ): Promise<SavedScenario> {
   const p = payload.parameters_json || {}
+  const rawTariff = numOrNull(p.tariff_inr_per_kwh ?? p.tariff_inr)
+  if (rawTariff === null || rawTariff <= 0) {
+    throw new ApiError({
+      status: 422,
+      code: 'missing_tariff',
+      message: 'A positive electricity tariff (₹/kWh) is required before saving a scenario.',
+    })
+  }
   const body = {
     facility_id: payload.facility_id ?? null,
+    period_id: payload.period_id ?? (strOrNull(p.period_id) || null),
     name: payload.name,
     description: payload.description ?? null,
-    budget_inr: numOrZero(p.budget_inr) || 0,
-    tariff_inr_per_kwh: numOrZero(p.tariff_inr_per_kwh ?? p.tariff_inr) || 8,
+    budget_inr: numOrZero(p.budget_inr),
+    tariff_inr_per_kwh: rawTariff,
     objective: String(p.objective ?? 'shortest_payback'),
-    selected_option_ids: Array.isArray(p.selected_option_ids) ? p.selected_option_ids : [],
+    target_tco2e_reduction: payload.target_tco2e_reduction ?? null,
+    baseline_snapshot_id: payload.baseline_snapshot_id ?? null,
+    solver_status: payload.solver_status ?? null,
+    is_globally_optimal:
+      payload.is_globally_optimal !== undefined ? payload.is_globally_optimal : null,
+    constraints_json: payload.constraints_json ?? null,
+    evidence_versions_json: payload.evidence_versions_json ?? null,
+    selected_option_ids:
+      payload.selected_option_ids ??
+      (Array.isArray(p.selected_option_ids) ? p.selected_option_ids : []),
     parameters_json: payload.parameters_json,
     params: payload.parameters_json,
     results_json: payload.results_json ?? null,
@@ -1976,7 +2534,22 @@ export async function createScenario(
 
 export async function updateScenario(
   scenarioId: string,
-  payload: Partial<Pick<SavedScenario, 'name' | 'description' | 'parameters_json' | 'results_json'>> & {
+  payload: Partial<
+    Pick<
+      SavedScenario,
+      | 'name'
+      | 'description'
+      | 'target_tco2e_reduction'
+      | 'baseline_snapshot_id'
+      | 'solver_status'
+      | 'is_globally_optimal'
+      | 'constraints_json'
+      | 'evidence_versions_json'
+      | 'selected_option_ids'
+      | 'parameters_json'
+      | 'results_json'
+    >
+  > & {
     version: number
   },
   opts?: RequestOptions
@@ -2015,12 +2588,24 @@ export async function createImplementation(
   payload: {
     facility_id?: string | null
     upgrade_option_id?: string | null
+    scenario_id?: string | null
+    target_id?: string | null
     title: string
     status?: string
+    overlap_group?: string | null
     start_date?: string | null
+    implemented_date?: string | null
     target_completion_date?: string | null
+    planned_upfront_cost_inr?: number | null
+    actual_upfront_cost_inr?: number | null
+    planned_annual_extra_cost_inr?: number | null
+    actual_annual_extra_cost_inr?: number | null
+    expected_monthly_kwh_saved?: number | null
     projected_annual_savings_inr?: number | null
+    expected_annual_savings_inr?: number | null
     projected_annual_avoided_tco2e?: number | null
+    evidence_document_ids?: string[] | null
+    verification_tier?: string | null
     notes?: string | null
   },
   opts?: RequestOptions
@@ -2029,7 +2614,8 @@ export async function createImplementation(
     method: 'POST',
     body: {
       ...payload,
-      expected_annual_savings_inr: payload.projected_annual_savings_inr ?? null,
+      expected_annual_savings_inr:
+        payload.expected_annual_savings_inr ?? payload.projected_annual_savings_inr ?? null,
     },
     ...opts,
   })
@@ -2038,15 +2624,24 @@ export async function createImplementation(
 
 export async function updateImplementation(
   implId: string,
-  payload: Partial<ImplementationItem> & { version: number },
+  payload: Partial<ImplementationItem> & {
+    version: number
+    change_reason?: string | null
+    expected_annual_savings_inr?: number | string | null
+  },
   opts?: RequestOptions
 ): Promise<ImplementationItem> {
+  const body: Record<string, unknown> = { ...payload }
+  if (
+    payload.expected_annual_savings_inr !== undefined ||
+    payload.projected_annual_savings_inr !== undefined
+  ) {
+    body.expected_annual_savings_inr =
+      payload.expected_annual_savings_inr ?? payload.projected_annual_savings_inr
+  }
   const data = await request<unknown>(`/planning/implementations/${encodeURIComponent(implId)}`, {
     method: 'PATCH',
-    body: {
-      ...payload,
-      expected_annual_savings_inr: payload.projected_annual_savings_inr,
-    },
+    body,
     ...opts,
   })
   return normalizeImplementation(data)
@@ -2055,10 +2650,28 @@ export async function updateImplementation(
 export async function addImplementationReading(
   implId: string,
   payload: {
+    reading_date?: string | null
     period_label: string
+    period_start?: string | null
+    period_end?: string | null
+    duration_days?: number | null
     measured_kwh_saved?: number | null
     measured_cost_savings_inr?: number | null
+    measured_savings_inr?: number | null
     measured_tco2e_avoided?: number | null
+    measured_tco2e_saved?: number | null
+    actual_spend_inr?: number | null
+    actual_operating_cost_inr?: number | null
+    production_quantity?: number | null
+    production_unit?: string | null
+    tariff_inr_per_kwh?: number | null
+    factor_version_tag?: string | null
+    meter_reading_start?: number | null
+    meter_reading_end?: number | null
+    overlap_group?: string | null
+    evidence_document_ids?: string[] | null
+    verification_tier?: string | null
+    is_comparable?: boolean | null
     notes?: string | null
   },
   opts?: RequestOptions
@@ -2069,8 +2682,10 @@ export async function addImplementationReading(
       method: 'POST',
       body: {
         ...payload,
-        measured_savings_inr: payload.measured_cost_savings_inr ?? null,
-        measured_tco2e_saved: payload.measured_tco2e_avoided ?? null,
+        measured_savings_inr:
+          payload.measured_savings_inr ?? payload.measured_cost_savings_inr ?? null,
+        measured_tco2e_saved:
+          payload.measured_tco2e_saved ?? payload.measured_tco2e_avoided ?? null,
       },
       ...opts,
     }
@@ -2083,12 +2698,127 @@ export async function addImplementationReading(
   return normalizeImplementationReading(data, `${implId}-r0`)
 }
 
+export function getImplementationImpact(
+  implId: string,
+  opts?: RequestOptions
+): Promise<ImplementationImpactResponse> {
+  return request<ImplementationImpactResponse>(
+    `/planning/implementations/${encodeURIComponent(implId)}/impact`,
+    opts
+  )
+}
+
+export function listImplementationRevisions(
+  implId: string,
+  opts?: RequestOptions
+): Promise<ImplementationRevision[]> {
+  return request<ImplementationRevision[]>(
+    `/planning/implementations/${encodeURIComponent(implId)}/revisions`,
+    opts
+  )
+}
+
 export async function getForecasts(
   params: { facility_id: string; horizon_months?: number },
   opts?: RequestOptions
 ): Promise<ForecastResult> {
   const data = await request<unknown>(`/planning/forecasts${buildQuery(params)}`, opts)
   return normalizeForecastResult(data)
+}
+
+export function comparePeriods(
+  facilityId: string | undefined,
+  baselinePeriodId: string,
+  currentPeriodId: string,
+  opts?: RequestOptions
+): Promise<PeriodComparisonResult> {
+  return request<PeriodComparisonResult>(
+    `/planning/compare${buildQuery({
+      facility_id: facilityId,
+      baseline_period_id: baselinePeriodId,
+      current_period_id: currentPeriodId,
+    })}`,
+    opts
+  )
+}
+
+// ============================================================
+// Data Quality & Evidence Review (/api/evidence/*)
+// ============================================================
+
+export function getEvidenceSummary(
+  params: { facility_id: string; period_id?: string | null },
+  opts?: RequestOptions
+): Promise<EvidenceSummary> {
+  return request<EvidenceSummary>(
+    `/evidence/summary${buildQuery({
+      facility_id: params.facility_id,
+      period_id: params.period_id ?? undefined,
+    })}`,
+    opts
+  )
+}
+
+export function getEvidenceDrilldown(
+  params: {
+    facility_id: string
+    period_id?: string | null
+    metric?: string | null
+    record_id?: string | null
+    include_excluded?: boolean
+  },
+  opts?: RequestOptions
+): Promise<EvidenceDrilldownResponse> {
+  return request<EvidenceDrilldownResponse>(
+    `/evidence/drilldown${buildQuery({
+      facility_id: params.facility_id,
+      period_id: params.period_id ?? undefined,
+      metric: params.metric ?? undefined,
+      record_id: params.record_id ?? undefined,
+      include_excluded: params.include_excluded ?? false,
+    })}`,
+    opts
+  )
+}
+
+export function getEvidenceAlerts(
+  params: {
+    facility_id: string
+    period_id?: string | null
+    include_resolved?: boolean
+  },
+  opts?: RequestOptions
+): Promise<EvidenceAlertsResponse> {
+  return request<EvidenceAlertsResponse>(
+    `/evidence/alerts${buildQuery({
+      facility_id: params.facility_id,
+      period_id: params.period_id ?? undefined,
+      include_resolved: params.include_resolved ?? true,
+    })}`,
+    opts
+  )
+}
+
+export function reviewEvidenceAlert(
+  alertKey: string,
+  payload: EvidenceAlertReviewRequest,
+  opts?: RequestOptions
+): Promise<EvidenceAlertReviewResponse> {
+  return request<EvidenceAlertReviewResponse>(
+    `/evidence/alerts/${encodeURIComponent(alertKey)}/review`,
+    { method: 'POST', body: payload, ...opts }
+  )
+}
+
+export function updateEvidenceExpectations(
+  payload: EvidenceExpectationsUpdateRequest,
+  opts?: RequestOptions
+): Promise<EvidenceExpectationsUpdateResponse> {
+  return request<EvidenceExpectationsUpdateResponse>('/evidence/expectations', {
+    method: 'PUT',
+    body: payload,
+    ...opts,
+  })
 }
 
 // ============================================================
@@ -2239,7 +2969,10 @@ export async function getBuyerRollup(
   params?: { period_label?: string; expected_facilities?: string },
   opts?: RequestOptions
 ): Promise<BuyerRollup> {
-  const qs = buildQuery({ expected_facilities: params?.expected_facilities })
+  const qs = buildQuery({
+    period: params?.period_label,
+    expected_facilities: params?.expected_facilities,
+  })
   const data = await request<unknown>(`/reports/buyer/rollup${qs}`, opts)
   const o = asObj(data)
   const rawList = Array.isArray(o.facilities)
@@ -2384,11 +3117,21 @@ export function sendChatMessage(
   payload: ChatRequest,
   opts?: RequestOptions
 ): Promise<ChatResponse> {
-  return request<ChatResponse>('/chat', { method: 'POST', body: payload, ...opts })
+  const deadline = AbortSignal.timeout(payload.allow_fallback ? 30_000 : 18_000)
+  return request<ChatResponse>('/chat', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+    signal: opts?.signal ? AbortSignal.any([opts.signal, deadline]) : deadline,
+  })
 }
 
 export async function getAIStatus(opts?: RequestOptions): Promise<AIStatusResponse> {
-  const data = await request<unknown>('/chat/status', opts)
+  const deadline = AbortSignal.timeout(6_000)
+  const data = await request<unknown>('/chat/status', {
+    ...opts,
+    signal: opts?.signal ? AbortSignal.any([opts.signal, deadline]) : deadline,
+  })
   return normalizeAIStatus(data)
 }
 
@@ -2396,10 +3139,12 @@ export async function diagnoseAIProviders(
   payload?: { allow_fallback?: boolean },
   opts?: RequestOptions
 ): Promise<AIDiagnosticResult> {
+  const deadline = AbortSignal.timeout(30_000)
   const data = await request<unknown>('/chat/diagnose', {
     method: 'POST',
     body: payload ?? { allow_fallback: true },
     ...opts,
+    signal: opts?.signal ? AbortSignal.any([opts.signal, deadline]) : deadline,
   })
   const o = asObj(data)
   const results = asObj(o.results)
@@ -2419,6 +3164,7 @@ export async function diagnoseAIProviders(
   }
   return {
     checked_at: String(o.checked_at ?? new Date().toISOString()),
+    status: statusObj,
     amd_tokenlab: mapOne('amd_tokenlab'),
     gemini: mapOne('gemini'),
     notes: Array.isArray(o.notes) ? (o.notes as string[]) : undefined,
@@ -2489,4 +3235,237 @@ export function generateQuickEstimate(
     body: params,
     ...opts,
   })
+}
+
+// ============================================================
+// Phase 2: MSME Green Financing Schemes & Simulator (/api/financing/*)
+// ============================================================
+
+export function listFinancingSchemes(
+  params?: {
+    status?: string | null
+    assistance_type?: string | null
+    search?: string | null
+    reference_date?: string | null
+  },
+  opts?: RequestOptions
+): Promise<FinancingSchemesListResponse> {
+  return request<FinancingSchemesListResponse>(
+    `/financing/schemes${buildQuery(params || {})}`,
+    opts
+  )
+}
+
+export function matchFinancingSchemes(
+  payload: SchemeMatchRequest,
+  opts?: RequestOptions
+): Promise<SchemeMatchResponse> {
+  return request<SchemeMatchResponse>('/financing/match', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  })
+}
+
+export function simulateFinancing(
+  payload: FinancingSimulateRequest,
+  opts?: RequestOptions
+): Promise<FinancingSimulateResponse> {
+  return request<FinancingSimulateResponse>('/financing/simulate', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  })
+}
+
+export function listFinancingScenarios(
+  facilityId?: string | null,
+  opts?: RequestOptions
+): Promise<FinancingScenario[]> {
+  return request<FinancingScenario[]>(
+    `/financing/scenarios${buildQuery({ facility_id: facilityId ?? undefined })}`,
+    opts
+  )
+}
+
+export function createFinancingScenario(
+  payload: {
+    name: string
+    facility_id?: string | null
+    upgrade_option_id?: string | null
+    scheme_code?: string | null
+    simulation: FinancingSimulateRequest
+  },
+  opts?: RequestOptions
+): Promise<FinancingScenario> {
+  return request<FinancingScenario>('/financing/scenarios', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  })
+}
+
+export function deleteFinancingScenario(
+  scenarioId: string,
+  opts?: RequestOptions
+): Promise<{ status: string; id: string }> {
+  return request<{ status: string; id: string }>(
+    `/financing/scenarios/${encodeURIComponent(scenarioId)}`,
+    { method: 'DELETE', ...opts }
+  )
+}
+
+// ============================================================
+// Phase 2: Buyer Reduction Targets & Counterproposals (/api/targets/*)
+// ============================================================
+
+export interface LinkedSupplierPeriod {
+  id: string
+  label: string
+  start_date: string | null
+  end_date: string | null
+}
+
+export interface LinkedSupplierFacility {
+  id: string
+  name: string
+  periods: LinkedSupplierPeriod[]
+}
+
+export interface LinkedSupplierOption {
+  buyer_relationship_id: string
+  supplier_org_id: string
+  supplier_org_name: string
+  facilities: LinkedSupplierFacility[]
+}
+
+export function listLinkedSuppliers(opts?: RequestOptions): Promise<LinkedSupplierOption[]> {
+  return request<LinkedSupplierOption[]>('/targets/linked-suppliers', opts)
+}
+
+export function listTargets(
+  params?: { status?: TargetStatus | string | null; facility_id?: string | null },
+  opts?: RequestOptions
+): Promise<BuyerTarget[]> {
+  return request<BuyerTarget[]>(
+    `/targets/${buildQuery({
+      status: params?.status ?? undefined,
+      facility_id: params?.facility_id ?? undefined,
+    })}`,
+    opts
+  )
+}
+
+export function createTarget(
+  payload: TargetCreateRequest,
+  opts?: RequestOptions
+): Promise<BuyerTarget> {
+  return request<BuyerTarget>('/targets/', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  })
+}
+
+export function getTarget(targetId: string, opts?: RequestOptions): Promise<BuyerTarget> {
+  return request<BuyerTarget>(`/targets/${encodeURIComponent(targetId)}`, opts)
+}
+
+export function evaluateTarget(
+  targetId: string,
+  payload: TargetEvaluateRequest,
+  opts?: RequestOptions
+): Promise<TargetEvaluationResult> {
+  return request<TargetEvaluationResult>(
+    `/targets/${encodeURIComponent(targetId)}/evaluate`,
+    { method: 'POST', body: payload, ...opts }
+  )
+}
+
+export function previewTargetCounter(
+  targetId: string,
+  payload: CounterPreviewRequest,
+  opts?: RequestOptions
+): Promise<CounterProposalPreviewResponse> {
+  return request<CounterProposalPreviewResponse>(
+    `/targets/${encodeURIComponent(targetId)}/counter/preview`,
+    { method: 'POST', body: payload, ...opts }
+  )
+}
+
+export function submitTargetCounter(
+  targetId: string,
+  payload: CounterSubmitRequest,
+  opts?: RequestOptions
+): Promise<BuyerTarget> {
+  return request<BuyerTarget>(
+    `/targets/${encodeURIComponent(targetId)}/counter`,
+    { method: 'POST', body: payload, ...opts }
+  )
+}
+
+export function transitionTarget(
+  targetId: string,
+  payload: TargetTransitionRequest,
+  opts?: RequestOptions
+): Promise<BuyerTarget> {
+  return request<BuyerTarget>(
+    `/targets/${encodeURIComponent(targetId)}/transition`,
+    { method: 'POST', body: payload, ...opts }
+  )
+}
+
+export function listTargetRevisions(
+  targetId: string,
+  opts?: RequestOptions
+): Promise<BuyerTargetRevision[]> {
+  return request<BuyerTargetRevision[]>(
+    `/targets/${encodeURIComponent(targetId)}/revisions`,
+    opts
+  )
+}
+
+// ============================================================
+// Phase 2: Carbon Passport & QR Verification (/api/reports/*passport*)
+// ============================================================
+
+export function issueReportPassport(
+  reportId: string,
+  payload?: PassportIssueRequest,
+  opts?: RequestOptions
+): Promise<PassportRecord> {
+  return request<PassportRecord>(`/reports/${encodeURIComponent(reportId)}/passport`, {
+    method: 'POST',
+    body: payload ?? {},
+    ...opts,
+  })
+}
+
+export function listReportPassports(
+  reportId: string,
+  opts?: RequestOptions
+): Promise<PassportRecord[]> {
+  return request<PassportRecord[]>(`/reports/${encodeURIComponent(reportId)}/passports`, opts)
+}
+
+export function revokeCarbonPassport(
+  passportId: string,
+  payload?: { reason?: string | null },
+  opts?: RequestOptions
+): Promise<PassportRecord> {
+  return request<PassportRecord>(`/reports/passport/${encodeURIComponent(passportId)}/revoke`, {
+    method: 'POST',
+    body: payload ?? {},
+    ...opts,
+  })
+}
+
+export async function verifyCarbonPassport(
+  referenceCode: string,
+  opts?: RequestOptions
+): Promise<PassportVerifyResponse> {
+  return request<PassportVerifyResponse>(
+    `/reports/passport/verify/${encodeURIComponent(referenceCode.trim())}`,
+    { ...opts, cache: 'no-store' }
+  )
 }

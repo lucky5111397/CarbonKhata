@@ -15,6 +15,10 @@ import {
   Settings,
   MessageSquare,
   Layers,
+  ShieldCheck,
+  Landmark,
+  Target,
+  Activity,
   X,
 } from 'lucide-react'
 import {
@@ -32,16 +36,20 @@ export type AppRoute =
   | 'overview'
   | 'ledger'
   | 'documents'
+  | 'evidence'
   | 'tally'
   | 'hotspots'
   | 'flow'
   | 'trends'
   | 'upgrades'
   | 'simulator'
+  | 'financing'
+  | 'impact'
   | 'reports'
   | 'onboarding'
   | 'settings'
   | 'buyer_reports'
+  | 'buyer_targets'
   | 'buyer_rollup'
   | 'buyer_clarifications'
 
@@ -67,6 +75,7 @@ export function getNavGroupsForRole(role: Role | null | undefined): NavGroupDef[
         labelKey: 'nav.groups.buyer',
         items: [
           { id: 'buyer_reports', labelKey: 'nav.buyerReports', icon: FileCheck2 },
+          { id: 'buyer_targets', labelKey: 'nav.buyerTargets', icon: Target },
           { id: 'buyer_rollup', labelKey: 'nav.buyerRollup', icon: Layers },
           { id: 'buyer_clarifications', labelKey: 'nav.buyerClarifications', icon: MessageSquare },
         ],
@@ -86,6 +95,7 @@ export function getNavGroupsForRole(role: Role | null | undefined): NavGroupDef[
       items: [
         { id: 'ledger', labelKey: 'nav.ledger', icon: BookOpen },
         { id: 'documents', labelKey: 'nav.documents', icon: FileUp },
+        { id: 'evidence', labelKey: 'nav.evidence', icon: ShieldCheck },
         { id: 'tally', labelKey: 'nav.tally', icon: FileSpreadsheet },
       ],
     },
@@ -105,6 +115,16 @@ export function getNavGroupsForRole(role: Role | null | undefined): NavGroupDef[
         { id: 'upgrades', labelKey: 'nav.upgrades', icon: Wallet },
         { id: 'simulator', labelKey: 'nav.simulator', icon: SlidersHorizontal },
       ],
+    },
+    {
+      id: 'financing',
+      labelKey: 'nav.groups.financing',
+      items: [{ id: 'financing', labelKey: 'nav.financing', icon: Landmark }],
+    },
+    {
+      id: 'impact',
+      labelKey: 'nav.groups.impact',
+      items: [{ id: 'impact', labelKey: 'nav.impact', icon: Activity }],
     },
     {
       id: 'reporting',

@@ -24,7 +24,7 @@
 
 <br/>
 
-<img src="frontend/public/assets/hero-circular.png" alt="EcoSpot Industrial Plant Banner" width="100%" style="border-radius: 16px; margin-top: 16px; border: 1px solid #e2e8f0;" />
+<img src="upstream-assets/hero-circular.png" alt="EcoSpot Industrial Plant Banner" width="100%" style="border-radius: 16px; margin-top: 16px; border: 1px solid #e2e8f0;" />
 
 <p align="center">
   <b>Transforming industrial utility bills and shop-floor manifests into process-level digital twins, verified Scope 1-3 inventories, and costed circular retrofits.</b>
@@ -49,7 +49,7 @@ Small and Medium Factories (SMEs) drive 40% of India's manufacturing output and 
 ## Visual Architecture & Data Flow
 
 <p align="center">
-  <img src="docs/architecture.png" alt="EcoSpot Architecture - Standards Aligned. Data Ready. AI Powered." width="100%" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);" />
+  <img src="architecture.png" alt="EcoSpot Architecture - Standards Aligned. Data Ready. AI Powered." width="100%" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);" />
 </p>
 
 ---
@@ -84,28 +84,28 @@ EcoSpot includes four calibrated SME factory datasets representing major manufac
       <td>Surat Texweave Dyeing Mill<br/><i>Pandesara GIDC, Surat</i></td>
       <td>Coal-fired boiler combustion & unrecovered flue gas</td>
       <td><code>34.5 / 100</code></td>
-      <td><img src="frontend/public/assets/sector-textile.jpg" width="120" style="border-radius: 8px;" /></td>
+      <td><img src="upstream-assets/sector-textile.jpg" width="120" style="border-radius: 8px;" /></td>
     </tr>
     <tr>
       <td><b>Steel & Foundry</b></td>
       <td>Rajkot Precision Casting Works<br/><i>Aji Industrial Area, Rajkot</i></td>
       <td>Induction melting electrical draw & virgin ingot reliance</td>
       <td><code>42.0 / 100</code></td>
-      <td><img src="frontend/public/assets/sector-steel.jpg" width="120" style="border-radius: 8px;" /></td>
+      <td><img src="upstream-assets/sector-steel.jpg" width="120" style="border-radius: 8px;" /></td>
     </tr>
     <tr>
       <td><b>Chemical & Pharma</b></td>
       <td>Ankleshwar Pharma Intermediates<br/><i>GIDC Ankleshwar, Bharuch</i></td>
       <td>Batch reactor steam heating & open solvent venting</td>
       <td><code>28.0 / 100</code></td>
-      <td><img src="frontend/public/assets/sector-chemical.jpg" width="120" style="border-radius: 8px;" /></td>
+      <td><img src="upstream-assets/sector-chemical.jpg" width="120" style="border-radius: 8px;" /></td>
     </tr>
     <tr>
       <td><b>Food & Dairy</b></td>
       <td>Anand Dairy & Nutrition Processing<br/><i>Anand Agri Hub, Anand</i></td>
       <td>Multi-effect thermal evaporation & spray drying</td>
       <td><code>38.5 / 100</code></td>
-      <td><img src="frontend/public/assets/sector-dairy.jpg" width="120" style="border-radius: 8px;" /></td>
+      <td><img src="upstream-assets/sector-dairy.jpg" width="120" style="border-radius: 8px;" /></td>
     </tr>
   </tbody>
 </table>
@@ -134,7 +134,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 18,50,000</td>
       <td>INR 11,20,000</td>
       <td><b>19.8 months</b></td>
-      <td><img src="frontend/public/assets/solution-biomass.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-biomass.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
       <td><b>Clean Water & Chemical Filter Recycler</b></td>
@@ -142,7 +142,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 24,00,000</td>
       <td>INR 14,80,000</td>
       <td><b>19.5 months</b></td>
-      <td><img src="frontend/public/assets/solution-water.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-water.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
       <td><b>Scrap Metal Crusher & Re-Melter</b></td>
@@ -150,7 +150,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 16,00,000</td>
       <td>INR 18,50,000</td>
       <td><b>10.4 months</b></td>
-      <td><img src="frontend/public/assets/solution-scrap.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-scrap.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
       <td><b>Chimney Heat Saver (Boiler Economizer)</b></td>
@@ -158,7 +158,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 7,50,000</td>
       <td>INR 6,80,000</td>
       <td><b>13.2 months</b></td>
-      <td><img src="frontend/public/assets/solution-heat.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-heat.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
       <td><b>Chemical & Solvent Recycler</b></td>
@@ -166,7 +166,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 28,00,000</td>
       <td>INR 22,40,000</td>
       <td><b>15.0 months</b></td>
-      <td><img src="frontend/public/assets/solution-solvent.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-solvent.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
       <td><b>Smart Energy-Saving Motors & Controllers</b></td>
@@ -174,7 +174,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 8,20,000</td>
       <td>INR 5,90,000</td>
       <td><b>16.7 months</b></td>
-      <td><img src="frontend/public/assets/solution-vfd.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-vfd.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
       <td><b>Factory Rooftop Solar Panels</b></td>
@@ -182,7 +182,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 42,00,000</td>
       <td>INR 16,80,000</td>
       <td><b>30.0 months</b></td>
-      <td><img src="frontend/public/assets/solution-solar.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-solar.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
     <tr>
       <td><b>Hot Steam & Water Recycler</b></td>
@@ -190,7 +190,7 @@ Every intervention in EcoSpot is mapped to equipment stages with localized India
       <td>INR 6,20,000</td>
       <td>INR 5,40,000</td>
       <td><b>13.8 months</b></td>
-      <td><img src="frontend/public/assets/solution-condensate.jpg" width="100" style="border-radius: 6px;" /></td>
+      <td><img src="upstream-assets/solution-condensate.jpg" width="100" style="border-radius: 6px;" /></td>
     </tr>
   </tbody>
 </table>

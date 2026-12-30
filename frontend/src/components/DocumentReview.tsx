@@ -59,6 +59,7 @@ interface EditableRow {
   activity_name: string
   issuer: string
   invoice_number: string
+  account_number: string
   billing_period: string
   consumed_kwh: string
   meter_reading_kwh: string
@@ -70,6 +71,7 @@ interface EditableRow {
   material_name: string
   material_quantity: string
   material_unit: string
+  estimation_status: 'measured' | 'supplier_reported' | 'estimated' | 'unknown'
   source_page: number | null
   source_excerpt: string
   review_status: string
@@ -78,59 +80,68 @@ interface EditableRow {
 function suggestionsToRows(doc: DocumentItem): EditableRow[] {
   const list = doc.extracted_suggestions || []
   if (list.length === 0) return []
-  return list.map((s, idx) => ({
-    key: `${doc.id}-${idx}`,
-    record_kind:
-      s.record_kind ||
-      (s.consumed_kwh?.value !== null && s.consumed_kwh?.value !== undefined
-        ? 'electricity'
-        : s.fuel_quantity?.value !== null && s.fuel_quantity?.value !== undefined
-          ? 'fuel_purchase'
-          : 'material_purchase'),
-    activity_name: s.activity_name?.value || s.material_name?.value || s.fuel_type?.value || '',
-    issuer: s.issuer?.value || '',
-    invoice_number: s.invoice_number?.value || '',
-    billing_period: s.billing_period?.value || '',
-    consumed_kwh:
-      s.consumed_kwh?.value !== null && s.consumed_kwh?.value !== undefined
-        ? String(s.consumed_kwh.value)
-        : '',
-    meter_reading_kwh:
-      s.meter_reading_kwh?.value !== null && s.meter_reading_kwh?.value !== undefined
-        ? String(s.meter_reading_kwh.value)
-        : '',
-    contract_demand_kva:
-      s.contract_demand_kva?.value !== null && s.contract_demand_kva?.value !== undefined
-        ? String(s.contract_demand_kva.value)
-        : '',
-    bill_amount_inr:
-      s.bill_amount_inr?.value !== null && s.bill_amount_inr?.value !== undefined
-        ? String(s.bill_amount_inr.value)
-        : '',
-    fuel_type: s.fuel_type?.value || '',
-    fuel_quantity:
-      s.fuel_quantity?.value !== null && s.fuel_quantity?.value !== undefined
-        ? String(s.fuel_quantity.value)
-        : '',
-    fuel_unit: s.fuel_unit?.value || 'L',
-    material_name: s.material_name?.value || '',
-    material_quantity:
-      s.material_quantity?.value !== null && s.material_quantity?.value !== undefined
-        ? String(s.material_quantity.value)
-        : '',
-    material_unit: s.material_unit?.value || 'kg',
-    source_page:
-      s.consumed_kwh?.source_page ??
-      s.fuel_quantity?.source_page ??
-      s.material_quantity?.source_page ??
-      null,
-    source_excerpt:
-      s.consumed_kwh?.source_excerpt ||
-      s.fuel_quantity?.source_excerpt ||
-      s.material_quantity?.source_excerpt ||
-      '',
-    review_status: s.consumed_kwh?.review_status || 'needs_review',
-  }))
+  return list.map((s, idx) => {
+    const hasQty =
+      (s.consumed_kwh?.value !== null && s.consumed_kwh?.value !== undefined) ||
+      (s.fuel_quantity?.value !== null && s.fuel_quantity?.value !== undefined) ||
+      (s.material_quantity?.value !== null && s.material_quantity?.value !== undefined)
+    return {
+      key: `${doc.id}-${idx}`,
+      record_kind:
+        s.record_kind ||
+        (s.consumed_kwh?.value !== null && s.consumed_kwh?.value !== undefined
+          ? 'electricity'
+          : s.fuel_quantity?.value !== null && s.fuel_quantity?.value !== undefined
+            ? 'fuel_purchase'
+            : 'material_purchase'),
+      activity_name: s.activity_name?.value || s.material_name?.value || s.fuel_type?.value || '',
+      issuer: s.issuer?.value || '',
+      // Keep bill/invoice number and account/consumer number strictly separate!
+      invoice_number: s.invoice_number?.value || '',
+      account_number: s.account_number?.value || '',
+      billing_period: s.billing_period?.value || '',
+      consumed_kwh:
+        s.consumed_kwh?.value !== null && s.consumed_kwh?.value !== undefined
+          ? String(s.consumed_kwh.value)
+          : '',
+      meter_reading_kwh:
+        s.meter_reading_kwh?.value !== null && s.meter_reading_kwh?.value !== undefined
+          ? String(s.meter_reading_kwh.value)
+          : '',
+      contract_demand_kva:
+        s.contract_demand_kva?.value !== null && s.contract_demand_kva?.value !== undefined
+          ? String(s.contract_demand_kva.value)
+          : '',
+      bill_amount_inr:
+        s.bill_amount_inr?.value !== null && s.bill_amount_inr?.value !== undefined
+          ? String(s.bill_amount_inr.value)
+          : '',
+      fuel_type: s.fuel_type?.value || '',
+      fuel_quantity:
+        s.fuel_quantity?.value !== null && s.fuel_quantity?.value !== undefined
+          ? String(s.fuel_quantity.value)
+          : '',
+      fuel_unit: s.fuel_unit?.value || 'L',
+      material_name: s.material_name?.value || '',
+      material_quantity:
+        s.material_quantity?.value !== null && s.material_quantity?.value !== undefined
+          ? String(s.material_quantity.value)
+          : '',
+      material_unit: s.material_unit?.value || 'kg',
+      estimation_status: hasQty ? 'supplier_reported' : 'unknown',
+      source_page:
+        s.consumed_kwh?.source_page ??
+        s.fuel_quantity?.source_page ??
+        s.material_quantity?.source_page ??
+        null,
+      source_excerpt:
+        s.consumed_kwh?.source_excerpt ||
+        s.fuel_quantity?.source_excerpt ||
+        s.material_quantity?.source_excerpt ||
+        '',
+      review_status: s.consumed_kwh?.review_status || 'needs_review',
+    }
+  })
 }
 
 export const DocumentReview: React.FC<DocumentReviewProps> = ({
@@ -158,6 +169,8 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
   const extractSeqRef = useRef(0)
   const previewAbortRef = useRef<AbortController | null>(null)
   const previewUrlRef = useRef<string | null>(null)
+  // Preserve manual edits (including blank clears "" -> null) across re-renders/reloads!
+  const draftEditsByDocRef = useRef<Map<string, EditableRow[]>>(new Map())
 
   const selectedDoc = documents.find((d) => d.id === selectedDocId) ?? null
 
@@ -211,7 +224,8 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
       return
     }
 
-    setRows(suggestionsToRows(selectedDoc))
+    const savedEdits = draftEditsByDocRef.current.get(selectedDoc.id)
+    setRows(savedEdits ? savedEdits : suggestionsToRows(selectedDoc))
     if (selectedDoc.storage_status !== 'stored') return
 
     const controller = new AbortController()
@@ -287,7 +301,9 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
       // Ignore stale response if user switched documents!
       if (reqToken !== extractSeqRef.current || controller.signal.aborted) return
       setDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))
-      setRows(suggestionsToRows(updated))
+      const freshRows = suggestionsToRows(updated)
+      draftEditsByDocRef.current.delete(updated.id)
+      setRows(freshRows)
       toast.success(
         updated.extraction_source
           ? t(`extractionSources.${updated.extraction_source}`, undefined, updated.extraction_source)
@@ -305,7 +321,13 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
   }
 
   const updateRow = (idx: number, patch: Partial<EditableRow>) => {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
+    setRows((prev) => {
+      const next = prev.map((r, i) => (i === idx ? { ...r, ...patch } : r))
+      if (selectedDocId) {
+        draftEditsByDocRef.current.set(selectedDocId, next)
+      }
+      return next
+    })
   }
 
   const handleConfirm = async () => {
@@ -322,6 +344,9 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
 
         const isElec = r.record_kind === 'electricity'
         const isFuel = r.record_kind === 'fuel_purchase' || r.record_kind === 'fuel_consumption'
+        // Explicitly send "" as null so backend never silently restores extracted values!
+        const invoiceNumClean = r.invoice_number.trim() === '' ? null : r.invoice_number.trim()
+        const accountNumClean = r.account_number.trim() === '' ? null : r.account_number.trim()
         return {
           record_kind: r.record_kind,
           activity_name:
@@ -331,14 +356,17 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
             (isElec ? 'electricity' : isFuel ? r.fuel_type.trim() : r.material_name.trim()) || null,
           issuer: r.issuer.trim() || null,
           document_type: isElec ? 'utility_bill' : isFuel ? 'fuel_invoice' : 'purchase_invoice',
-          document_number: r.invoice_number.trim() || null,
-          doc_number: r.invoice_number.trim() || null,
+          document_number: invoiceNumClean,
+          doc_number: invoiceNumClean,
           line_number: idx + 1,
           quantity: isElec ? consumedVal : isFuel ? fuelVal : matVal,
           unit: isElec ? 'kWh' : isFuel ? r.fuel_unit || 'L' : r.material_unit || 'kg',
           original_unit: isElec ? 'kWh' : isFuel ? r.fuel_unit || 'L' : r.material_unit || 'kg',
           amount_inr: amountVal,
           fuel_type: r.fuel_type.trim() || null,
+          entry_method: 'document_extraction',
+          estimation_status: r.estimation_status || ((isElec ? consumedVal : isFuel ? fuelVal : matVal) !== null ? 'supplier_reported' : 'unknown'),
+          notes: accountNumClean ? `Account / consumer no: ${accountNumClean}` : null,
           source_page: r.source_page,
           source_excerpt: r.source_excerpt || null,
         }
@@ -349,6 +377,7 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
         period_id: period.id,
         records,
       })
+      draftEditsByDocRef.current.delete(selectedDoc.id)
       const createdList = Array.isArray(res) ? res : res?.created_records ?? []
       const dupCount = Array.isArray(res)
         ? createdList.filter((c) => c.duplicate_status === 'exact_duplicate' || c.duplicate_status === 'near_duplicate').length
@@ -609,7 +638,7 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm">{t('documents.sideBySideFields')}</CardTitle>
                     <CardDescription className="text-xs">
-                      {t('documents.missingValueNotice')}
+                      {t('documents.missingValueNotice')} {t('documents.manualClearNote')}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
@@ -628,14 +657,15 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() =>
-                            setRows([
+                          onClick={() => {
+                            const manualRows: EditableRow[] = [
                               {
                                 key: `${selectedDoc.id}-manual-0`,
                                 record_kind: 'electricity',
                                 activity_name: '',
                                 issuer: '',
                                 invoice_number: '',
+                                account_number: '',
                                 billing_period: '',
                                 consumed_kwh: '',
                                 meter_reading_kwh: '',
@@ -647,12 +677,15 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
                                 material_name: '',
                                 material_quantity: '',
                                 material_unit: 'kg',
+                                estimation_status: 'unknown',
                                 source_page: null,
                                 source_excerpt: '',
                                 review_status: 'needs_review',
                               },
-                            ])
-                          }
+                            ]
+                            draftEditsByDocRef.current.set(selectedDoc.id, manualRows)
+                            setRows(manualRows)
+                          }}
                         >
                           {lang === 'hi' ? 'मैनुअल पंक्ति जोड़ें' : 'Add manual row'}
                         </Button>
@@ -680,12 +713,48 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
                               />
                             </div>
                             <div className="space-y-1">
-                              <Label className="text-[11px]">{t('documents.invoiceNumber')}</Label>
+                              <Label htmlFor={`doc-inv-${idx}`} className="text-[11px]">
+                                {t('documents.invoiceNumber')}
+                              </Label>
                               <Input
-                                className="h-8 text-xs"
+                                id={`doc-inv-${idx}`}
+                                className="h-8 text-xs font-mono"
                                 value={r.invoice_number}
                                 onChange={(e) => updateRow(idx, { invoice_number: e.target.value })}
+                                placeholder="e.g. EB-2026-1001"
                               />
+                            </div>
+                            <div className="space-y-1">
+                              <Label htmlFor={`doc-acct-${idx}`} className="text-[11px]">
+                                {t('documents.accountNumber')}
+                              </Label>
+                              <Input
+                                id={`doc-acct-${idx}`}
+                                className="h-8 text-xs font-mono"
+                                value={r.account_number}
+                                onChange={(e) => updateRow(idx, { account_number: e.target.value })}
+                                placeholder="e.g. 9988776655"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label htmlFor={`doc-est-${idx}`} className="text-[11px]">
+                                {t('documents.estimationStatus')}
+                              </Label>
+                              <select
+                                id={`doc-est-${idx}`}
+                                value={r.estimation_status}
+                                onChange={(e) =>
+                                  updateRow(idx, {
+                                    estimation_status: e.target.value as EditableRow['estimation_status'],
+                                  })
+                                }
+                                className="flex h-8 w-full rounded-md border border-input bg-background px-2 py-1 text-xs ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <option value="supplier_reported">{t('ledger.estSupplierReported')}</option>
+                                <option value="measured">{t('ledger.estMeasured')}</option>
+                                <option value="estimated">{t('ledger.estEstimated')}</option>
+                                <option value="unknown">{t('ledger.estUnknown')}</option>
+                              </select>
                             </div>
                             <div className="space-y-1">
                               <Label className="text-[11px]">{t('documents.billingPeriod')}</Label>

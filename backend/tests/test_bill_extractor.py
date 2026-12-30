@@ -54,17 +54,21 @@ def test_dgvcl_bill_parsing():
     assert result.maximum_demand_kva == 440.0
     assert result.power_factor == 0.98
     assert result.effective_rate_per_kwh > 8.0
-    assert len(result.suggested_stages) == 4
-    assert result.confidence_score >= 0.90
+    # Honest extractor contract: never fabricate stage splits or synthetic confidence scores.
+    assert result.suggested_stages == []
+    assert result.confidence_score is None
+
 
 def test_coal_challan_parsing():
     content = SAMPLE_COAL_CHALLAN_TEXT.encode("utf-8")
     result = parse_utility_document(content, "coal_challan_aug2026.txt")
-    
+
     assert result.fuel_type == "coal"
     assert result.fuel_amount == 18500.0
     assert result.fuel_unit == "kg"
-    assert len(result.suggested_stages) == 4
+    assert result.suggested_stages == []
+    assert result.confidence_score is None
+
 
 def test_tariff_calculations():
     schedule = get_tariff_schedule("HTP-I")
@@ -78,5 +82,8 @@ def test_tariff_calculations():
     assert bill["demand_charge_inr"] == 440.0 * 200.0
     assert bill["total_bill_inr"] > 350000.0
 
+    # Default savings use variable energy + FSA rate (5.10 + 2.85 = 7.95 INR/kWh).
     savings = compute_bill_savings_inr(10000.0, "HTP-I")
-    assert savings == 84200.0
+    assert savings == 79500.0
+    # Explicit tariff rate override is respected directly.
+    assert compute_bill_savings_inr(10000.0, "HTP-I", tariff_rate_inr_per_kwh=8.42) == 84200.0

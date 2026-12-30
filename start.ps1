@@ -1,3 +1,11 @@
+param(
+    [ValidateRange(1, 65535)]
+    [int]$BackendPort = 8000,
+    [ValidateRange(1, 65535)]
+    [int]$FrontendPort = 5173,
+    [switch]$Hidden
+)
+
 $ErrorActionPreference = "Stop"
 
 $RootDir = $PSScriptRoot
@@ -66,8 +74,6 @@ function Test-PortInUse {
     }
 }
 
-$BackendPort = 8000
-$FrontendPort = 5173
 if (Test-PortInUse -Port $BackendPort) {
     Write-Host "[ERROR] Port $BackendPort is already in use. Stop the existing process before starting CarbonKhata backend." -ForegroundColor Red
     exit 1
@@ -86,10 +92,12 @@ $EscapedVenvPython = $VenvPython.Replace("'", "''")
 $EscapedRunPy = $RunPy.Replace("'", "''")
 $EscapedFrontendDir = $FrontendDir.Replace("'", "''")
 $EscapedNpm = $NpmCmd.Source.Replace("'", "''")
+$WindowStyle = if ($Hidden) { "Hidden" } else { "Normal" }
+$BackendPortOverride = if ($PSBoundParameters.ContainsKey("BackendPort")) { "`$env:PORT = '$BackendPort'; " } else { "" }
 
 Write-Host "`n[1/2] Launching CarbonKhata Backend API (FastAPI)..." -ForegroundColor Yellow
-$BackendCmd = "Set-Location -LiteralPath '$EscapedBackendDir'; `$host.UI.RawUI.WindowTitle = 'CarbonKhata Backend (FastAPI)'; & '$EscapedVenvPython' '$EscapedRunPy'"
-$BackendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoExit", "-NoProfile", "-Command", $BackendCmd) -PassThru
+$BackendCmd = "Set-Location -LiteralPath '$EscapedBackendDir'; `$host.UI.RawUI.WindowTitle = 'CarbonKhata Backend (FastAPI)'; ${BackendPortOverride}& '$EscapedVenvPython' '$EscapedRunPy'"
+$BackendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoExit", "-NoProfile", "-Command", $BackendCmd) -PassThru -WindowStyle $WindowStyle
 if (-not $BackendProc) {
     Write-Host "[ERROR] Failed to launch backend terminal window." -ForegroundColor Red
     exit 1
@@ -98,15 +106,15 @@ if (-not $BackendProc) {
 Start-Sleep -Seconds 2
 
 Write-Host "[2/2] Launching CarbonKhata Frontend App (Vite + React)..." -ForegroundColor Yellow
-$FrontendCmd = "Set-Location -LiteralPath '$EscapedFrontendDir'; `$host.UI.RawUI.WindowTitle = 'CarbonKhata Frontend (Vite)'; & '$EscapedNpm' run dev"
-$FrontendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoExit", "-NoProfile", "-Command", $FrontendCmd) -PassThru
+$FrontendCmd = "Set-Location -LiteralPath '$EscapedFrontendDir'; `$host.UI.RawUI.WindowTitle = 'CarbonKhata Frontend (Vite)'; & '$EscapedNpm' run dev -- --port $FrontendPort --strictPort"
+$FrontendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoExit", "-NoProfile", "-Command", $FrontendCmd) -PassThru -WindowStyle $WindowStyle
 if (-not $FrontendProc) {
     Write-Host "[ERROR] Failed to launch frontend terminal window." -ForegroundColor Red
     exit 1
 }
 
 Write-Host "`nBoth servers are starting in separate windows:" -ForegroundColor Green
-Write-Host "  Frontend App:     http://localhost:$FrontendPort (also http://127.0.0.1:$FrontendPort)" -ForegroundColor Cyan
+Write-Host "  Frontend App:     http://127.0.0.1:$FrontendPort" -ForegroundColor Cyan
 Write-Host "  Backend API:      http://127.0.0.1:$BackendPort" -ForegroundColor Cyan
 Write-Host "  Health Endpoint:  http://127.0.0.1:$BackendPort/health" -ForegroundColor Cyan
 Write-Host "  Swagger API Docs: http://127.0.0.1:$BackendPort/docs" -ForegroundColor Cyan

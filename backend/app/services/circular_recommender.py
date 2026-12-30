@@ -17,18 +17,20 @@ from ..models.schemas import (
     ProcessStage,
 )
 from .emission_engine import round_decimal, to_decimal
+from .optimizer_service import (
+    DEFAULT_DISCOUNT_RATE,
+    DEFAULT_LIFETIME_YEARS,
+    SUPPORTED_OBJECTIVES,
+    compute_irr,
+    compute_npv,
+    optimize_portfolio,
+)
 
 _ZERO = Decimal("0")
 _ONE = Decimal("1")
 _TWELVE = Decimal("12")
 _HUNDRED = Decimal("100")
 _THOUSAND = Decimal("1000")
-
-DEFAULT_DISCOUNT_RATE = Decimal("0.10")
-DEFAULT_LIFETIME_YEARS = 5
-SUPPORTED_OBJECTIVES = frozenset(
-    {"shortest_payback", "max_net_savings", "max_avoided_emissions", "max_npv"}
-)
 
 INTERVENTION_TEMPLATES: List[Dict[str, Any]] = [
     # ------------------ TEXTILE SECTOR ------------------
@@ -595,8 +597,8 @@ def _build_option_explanations(
     compare_months: int,
 ) -> Tuple[str, str]:
     if upfront_cost is None or annual_net_savings is None:
-        en = f"{name} ({opt_id}) cannot be evaluated because required cost or energy-saving inputs are missing."
-        hi = f"{name} ({opt_id}) का मूल्यांकन नहीं हो सकता क्योंकि आवश्यक लागत या ऊर्जा बचत जानकारी उपलब्ध नहीं है।"
+        en = f"{name} cannot be evaluated because required cost or energy-saving inputs are missing."
+        hi = f"{name} का मूल्यांकन नहीं हो सकता क्योंकि आवश्यक लागत या ऊर्जा बचत जानकारी उपलब्ध नहीं है।"
         return en, hi
 
     cost_s = _fmt_inr(upfront_cost)
@@ -613,22 +615,22 @@ def _build_option_explanations(
 
     if eligible:
         en = (
-            f"{name} ({opt_id}) is eligible: upfront cost {cost_s}, projected net savings {net_s}/year "
-            f"(at {tariff_s}/kWh over {compare_months} months), {pb_en}, and {co2_s} tCO₂e/year avoided."
+            f"{name} fits the current plan. It costs {cost_s} upfront and is projected to save {net_s} per year "
+            f"(based on {tariff_s}/kWh and {compare_months} months of data). Estimated impact: {pb_en} and {co2_s} tCO₂e avoided per year."
         )
         hi = (
-            f"{name} ({opt_id}) पात्र है: प्रारंभिक लागत {cost_s}, अनुमानित शुद्ध बचत {net_s}/वर्ष "
-            f"({tariff_s}/kWh, {compare_months} माह आधार), {pb_hi}, और {co2_s} tCO₂e/वर्ष उत्सर्जन में कमी।"
+            f"{name} मौजूदा योजना में शामिल हो सकता है। शुरुआती लागत {cost_s} है और सालाना शुद्ध बचत का अनुमान {net_s} है "
+            f"({tariff_s}/kWh और {compare_months} महीनों के आँकड़ों के आधार पर)। अनुमानित प्रभाव: {pb_hi} और सालाना {co2_s} tCO₂e कम उत्सर्जन।"
         )
     else:
         reason_text = "; ".join(ineligible_reasons)
         en = (
-            f"{name} ({opt_id}) is excluded ({reason_text}): upfront cost {cost_s}, "
-            f"projected net savings {net_s}/year, {pb_en}, and {co2_s} tCO₂e/year avoided."
+            f"{name} is outside the current plan. {reason_text} "
+            f"At an upfront cost of {cost_s}, estimated net savings are {net_s} per year, with {pb_en} and {co2_s} tCO₂e avoided per year."
         )
         hi = (
-            f"{name} ({opt_id}) बाहर रखा गया ({reason_text}): प्रारंभिक लागत {cost_s}, "
-            f"अनुमानित शुद्ध बचत {net_s}/वर्ष, {pb_hi}, और {co2_s} tCO₂e/वर्ष उत्सर्जन में कमी।"
+            f"{name} मौजूदा योजना में शामिल नहीं है। "
+            f"शुरुआती लागत {cost_s} और सालाना शुद्ध बचत का अनुमान {net_s} है। अनुमानित प्रभाव: {pb_hi} और सालाना {co2_s} tCO₂e कम उत्सर्जन।"
         )
     return en, hi
 
@@ -655,369 +657,76 @@ def evaluate_upgrade_options(
     options: Sequence[Any],
     *,
     budget_inr: Optional[Any] = None,
-    default_tariff_inr: Any = Decimal("8.00"),
-    electricity_factor_kg_per_kwh: Any = Decimal("0.70"),
+    planning_mode: Optional[str] = None,
+    default_tariff_inr: Any = None,
+    electricity_factor_kg_per_kwh: Any = None,
     baseline_annual_kwh: Optional[Any] = None,
     objective: str = "shortest_payback",
     compare_months: int = 12,
     discount_rate: Any = DEFAULT_DISCOUNT_RATE,
     lifetime_years: int = DEFAULT_LIFETIME_YEARS,
+    target_tco2e_reduction: Optional[Any] = None,
+    carbon_weight: Any = Decimal("0.5"),
+    max_downtime_hours: Optional[Any] = None,
+    max_lead_time_days: Optional[int] = None,
+    max_deadline_date: Optional[Any] = None,
+    max_payback_months: Optional[Any] = None,
+    max_production_impact: Optional[Any] = None,
+    resource_caps: Optional[Dict[str, Any]] = None,
+    reference_date: Optional[Any] = None,
+    overlap_mode: str = "disallow_multiple",
+    max_nodes: int = 250_000,
+    time_limit_ms: int = 1500,
+    include_checklists: bool = True,
+    checklist_evidence: Optional[Dict[str, Any]] = None,
+    is_demo: bool = False,
 ) -> Dict[str, Any]:
-    """Evaluates upgrade options and builds a budget-constrained heuristic portfolio.
+    """Unified wrapper delegating to ``optimizer_service.optimize_portfolio``.
 
-    All outputs are explicitly labeled ``projected``. The multi-option selector
-    is a greedy budget heuristic respecting ``depends_on``,
-    ``mutually_exclusive_group``, ``overlap_group``, and ``baseline_annual_kwh``
-    and is NOT claimed to be globally optimal.
+    Preserves legacy validation (non-demo evaluations requiring a tariff when
+    electricity-saving options are evaluated without per-option tariffs) while
+    returning proven exact branch-and-bound results, independent Decimal
+    verification, zero-investment checklists, and all legacy response keys.
     """
-    obj = objective if objective in SUPPORTED_OBJECTIVES else "shortest_payback"
-    budget_dec = to_decimal(budget_inr) if budget_inr is not None else None
     global_tariff = to_decimal(default_tariff_inr)
-    if global_tariff is None:
-        raise ValueError("default_tariff_inr is required.")
-    global_factor = to_decimal(electricity_factor_kg_per_kwh)
-    if global_factor is None:
-        raise ValueError("electricity_factor_kg_per_kwh is required.")
-    baseline_kwh_dec = to_decimal(baseline_annual_kwh) if baseline_annual_kwh is not None else None
-    disc_rate = to_decimal(discount_rate)
-    if disc_rate is None:
-        disc_rate = DEFAULT_DISCOUNT_RATE
-    months_int = max(1, int(compare_months))
-    months_dec = Decimal(months_int)
-    default_life = max(1, int(lifetime_years))
-
-    evaluated: List[Dict[str, Any]] = []
-
-    for idx, opt in enumerate(options):
-        opt_id = str(_get(opt, "id", default=f"opt-{idx + 1}"))
-        name = str(_get(opt, "name", "title", default=opt_id))
-        category = str(_get(opt, "category", default="electrical"))
-        upfront = to_decimal(_get(opt, "upfront_cost_inr", "upfront_cost", default=None))
-        monthly_kwh = to_decimal(_get(opt, "monthly_kwh_avoided", "monthly_kwh_saved", default=None))
-        series_raw = _get(opt, "monthly_savings_series", "monthly_kwh_series", default=None)
-        extra_cost = to_decimal(
-            _get(opt, "annual_extra_cost_inr", "annual_extra_cost", "annual_maintenance_inr", default=Decimal("0"))
-        ) or _ZERO
-        opt_tariff = to_decimal(_get(opt, "tariff_inr_per_kwh", default=None)) or global_tariff
-        opt_factor = to_decimal(_get(opt, "electricity_factor_kg_per_kwh", default=None)) or global_factor
-        opt_life_raw = _get(opt, "lifetime_years", default=None)
-        opt_life = max(1, int(opt_life_raw)) if opt_life_raw is not None else default_life
-        depends_on = list(_get(opt, "depends_on", default=[]) or [])
-        mut_excl = _get(opt, "mutually_exclusive_group", default=None)
-        overlap_grp = _get(opt, "overlap_group", default=None)
-        is_demo = bool(_get(opt, "is_demo", default=False))
-        notes = str(_get(opt, "notes", "description", default="") or "")
-
-        missing_inputs: List[str] = []
-        if upfront is None or upfront < _ZERO:
-            missing_inputs.append("upfront_cost_inr")
-
-        annual_kwh_avoided: Optional[Decimal] = None
-        series_months_used = months_int
-        if isinstance(series_raw, (list, tuple)) and len(series_raw) > 0:
-            parsed_series = [to_decimal(v) for v in series_raw]
-            if any(v is None for v in parsed_series):
-                missing_inputs.append("monthly_savings_series")
-            else:
-                annual_kwh_avoided = sum((v for v in parsed_series if v is not None), _ZERO)
-                series_months_used = len(parsed_series)
-        elif monthly_kwh is not None:
-            annual_kwh_avoided = monthly_kwh * months_dec
-        else:
-            missing_inputs.append("monthly_kwh_avoided")
-
-        if missing_inputs or upfront is None or annual_kwh_avoided is None:
-            reason_codes = ["missing_inputs"]
-            reason_texts = [f"Missing or invalid input(s): {', '.join(missing_inputs)}"]
-            en, hi = _build_option_explanations(
-                name, opt_id, False, reason_texts, upfront, None, None, None, opt_tariff, series_months_used
+    if global_tariff is None and not is_demo:
+        needs_global_tariff = False
+        for opt in options:
+            has_elec = (
+                _get(opt, "monthly_kwh_avoided", "monthly_kwh_saved", default=None) is not None
+                or _get(opt, "monthly_savings_series", "monthly_savings_json", "monthly_kwh_series", default=None) is not None
             )
-            evaluated.append(
-                {
-                    "id": opt_id,
-                    "name": name,
-                    "category": category,
-                    "is_demo": is_demo,
-                    "data_status": "projected",
-                    "eligible": False,
-                    "ineligible_reason_codes": reason_codes,
-                    "ineligible_reasons": reason_texts,
-                    "upfront_cost_inr": float(round_decimal(upfront, 2)) if upfront is not None else None,
-                    "annual_kwh_avoided": None,
-                    "annual_gross_savings_inr": None,
-                    "annual_extra_cost_inr": float(round_decimal(extra_cost, 2)),
-                    "annual_net_savings_inr": None,
-                    "simple_payback_months": None,
-                    "simple_payback_reason": "Missing required inputs.",
-                    "simple_annual_return_pct": None,
-                    "annual_avoided_tco2e": None,
-                    "npv_inr": None,
-                    "irr_pct": None,
-                    "irr_status": "missing_inputs",
-                    "irr_reason": "Required cost or savings inputs are missing.",
-                    "tariff_inr_per_kwh": float(round_decimal(opt_tariff, 4)),
-                    "electricity_factor_kg_per_kwh": float(opt_factor),
-                    "compare_months": series_months_used,
-                    "lifetime_years": opt_life,
-                    "discount_rate": float(disc_rate),
-                    "depends_on": depends_on,
-                    "mutually_exclusive_group": mut_excl,
-                    "overlap_group": overlap_grp,
-                    "exceeds_baseline_kwh": False,
-                    "notes": notes,
-                    "explanation_en": en,
-                    "explanation_hi": hi,
-                    "exact": {},
-                }
-            )
-            continue
+            has_own_tariff = _get(opt, "tariff_inr_per_kwh", default=None) is not None
+            if has_elec and not has_own_tariff:
+                needs_global_tariff = True
+                break
+        if needs_global_tariff:
+            raise ValueError("default_tariff_inr is required for non-demo evaluations.")
 
-        # Exact Decimal calculations
-        annual_gross_savings = annual_kwh_avoided * opt_tariff
-        annual_net_savings = annual_gross_savings - extra_cost
-        annual_avoided_tco2e = (annual_kwh_avoided * opt_factor) / _THOUSAND
-
-        payback_months: Optional[Decimal] = None
-        payback_reason: Optional[str] = None
-        if annual_net_savings > _ZERO:
-            payback_months = (upfront * _TWELVE) / annual_net_savings
-        else:
-            payback_reason = "Annual net savings are zero or negative; option does not pay back."
-
-        simple_return_pct: Optional[Decimal] = None
-        if upfront > _ZERO:
-            simple_return_pct = (annual_net_savings / upfront) * _HUNDRED
-
-        annual_cfs = [annual_net_savings] * opt_life
-        npv_val = compute_npv(upfront, annual_cfs, disc_rate)
-        irr_info = compute_irr(upfront, annual_cfs)
-
-        reason_codes: List[str] = []
-        reason_texts: List[str] = []
-        exceeds_baseline = False
-        if budget_dec is not None and upfront > budget_dec:
-            reason_codes.append("exceeds_budget")
-            reason_texts.append(
-                f"Upfront cost {_fmt_inr(upfront)} exceeds budget {_fmt_inr(budget_dec)}."
-            )
-        if annual_net_savings <= _ZERO:
-            reason_codes.append("negative_or_zero_savings")
-            reason_texts.append("Annual net savings are zero or negative.")
-        if baseline_kwh_dec is not None and annual_kwh_avoided > baseline_kwh_dec:
-            exceeds_baseline = True
-            reason_codes.append("exceeds_baseline_kwh")
-            reason_texts.append(
-                f"Projected savings ({round_decimal(annual_kwh_avoided, 1)} kWh/yr) exceed baseline ({round_decimal(baseline_kwh_dec, 1)} kWh/yr)."
-            )
-
-        eligible = len(reason_codes) == 0
-        en, hi = _build_option_explanations(
-            name,
-            opt_id,
-            eligible,
-            reason_texts,
-            upfront,
-            annual_net_savings,
-            payback_months,
-            annual_avoided_tco2e,
-            opt_tariff,
-            series_months_used,
-        )
-
-        evaluated.append(
-            {
-                "id": opt_id,
-                "name": name,
-                "category": category,
-                "is_demo": is_demo,
-                "data_status": "projected",
-                "eligible": eligible,
-                "ineligible_reason_codes": reason_codes,
-                "ineligible_reasons": reason_texts,
-                "upfront_cost_inr": float(round_decimal(upfront, 2)),
-                "annual_kwh_avoided": float(round_decimal(annual_kwh_avoided, 2)),
-                "annual_gross_savings_inr": float(round_decimal(annual_gross_savings, 2)),
-                "annual_extra_cost_inr": float(round_decimal(extra_cost, 2)),
-                "annual_net_savings_inr": float(round_decimal(annual_net_savings, 2)),
-                "simple_payback_months": float(round_decimal(payback_months, 1)) if payback_months is not None else None,
-                "simple_payback_reason": payback_reason,
-                "simple_annual_return_pct": float(round_decimal(simple_return_pct, 1)) if simple_return_pct is not None else None,
-                "annual_avoided_tco2e": float(round_decimal(annual_avoided_tco2e, 2)),
-                "npv_inr": float(round_decimal(npv_val, 2)),
-                "irr_pct": irr_info["irr_pct"],
-                "irr_status": irr_info["status"],
-                "irr_reason": irr_info["reason"],
-                "tariff_inr_per_kwh": float(round_decimal(opt_tariff, 4)),
-                "electricity_factor_kg_per_kwh": float(opt_factor),
-                "compare_months": series_months_used,
-                "lifetime_years": opt_life,
-                "discount_rate": float(disc_rate),
-                "depends_on": depends_on,
-                "mutually_exclusive_group": mut_excl,
-                "overlap_group": overlap_grp,
-                "exceeds_baseline_kwh": exceeds_baseline,
-                "notes": notes,
-                "explanation_en": en,
-                "explanation_hi": hi,
-                "exact": {
-                    "upfront_cost_inr": str(upfront),
-                    "annual_kwh_avoided": str(annual_kwh_avoided),
-                    "annual_gross_savings_inr": str(annual_gross_savings),
-                    "annual_net_savings_inr": str(annual_net_savings),
-                    "simple_payback_months": str(payback_months) if payback_months is not None else None,
-                    "simple_annual_return_pct": str(simple_return_pct) if simple_return_pct is not None else None,
-                    "annual_avoided_tco2e": str(annual_avoided_tco2e),
-                    "npv_inr": str(npv_val),
-                },
-            }
-        )
-
-    eligible_opts = [o for o in evaluated if o["eligible"]]
-    eligible_opts.sort(key=lambda o: _sort_key_for_objective(o, obj))
-
-    # Budget-constrained greedy heuristic portfolio selector
-    selected: List[Dict[str, Any]] = []
-    selected_ids: set[str] = set()
-    used_mut_excl: set[str] = set()
-    used_overlap: set[str] = set()
-    portfolio_skipped: List[Dict[str, Any]] = []
-
-    spent = _ZERO
-    avoided_kwh_total = _ZERO
-    remaining_pool = list(eligible_opts)
-
-    made_progress = True
-    while made_progress and remaining_pool:
-        made_progress = False
-        next_pool: List[Dict[str, Any]] = []
-        for opt in remaining_pool:
-            opt_upfront = Decimal(opt["exact"]["upfront_cost_inr"])
-            opt_kwh = Decimal(opt["exact"]["annual_kwh_avoided"])
-            deps = opt["depends_on"]
-            missing_deps = [d for d in deps if d not in selected_ids]
-
-            if missing_deps:
-                next_pool.append(opt)
-                continue
-            if opt["mutually_exclusive_group"] and opt["mutually_exclusive_group"] in used_mut_excl:
-                portfolio_skipped.append(
-                    {"id": opt["id"], "reason": f"Mutually exclusive group '{opt['mutually_exclusive_group']}' already selected."}
-                )
-                continue
-            if opt["overlap_group"] and opt["overlap_group"] in used_overlap:
-                portfolio_skipped.append(
-                    {"id": opt["id"], "reason": f"Overlap group '{opt['overlap_group']}' already selected; combined savings not modeled."}
-                )
-                continue
-            if budget_dec is not None and (spent + opt_upfront) > budget_dec:
-                portfolio_skipped.append(
-                    {
-                        "id": opt["id"],
-                        "reason": (
-                            f"Remaining budget {_fmt_inr(budget_dec - spent)} is below upfront cost {_fmt_inr(opt_upfront)}."
-                        ),
-                    }
-                )
-                continue
-            if baseline_kwh_dec is not None and (avoided_kwh_total + opt_kwh) > baseline_kwh_dec:
-                portfolio_skipped.append(
-                    {
-                        "id": opt["id"],
-                        "reason": (
-                            f"Adding {round_decimal(opt_kwh, 1)} kWh/yr would exceed baseline "
-                            f"{round_decimal(baseline_kwh_dec, 1)} kWh/yr."
-                        ),
-                    }
-                )
-                continue
-
-            selected.append(opt)
-            selected_ids.add(opt["id"])
-            spent += opt_upfront
-            avoided_kwh_total += opt_kwh
-            if opt["mutually_exclusive_group"]:
-                used_mut_excl.add(opt["mutually_exclusive_group"])
-            if opt["overlap_group"]:
-                used_overlap.add(opt["overlap_group"])
-            made_progress = True
-
-        remaining_pool = next_pool
-
-    for opt in remaining_pool:
-        missing_deps = [d for d in opt["depends_on"] if d not in selected_ids]
-        portfolio_skipped.append(
-            {"id": opt["id"], "reason": f"Unmet dependency option(s): {', '.join(missing_deps)}."}
-        )
-
-    total_net_savings = sum((Decimal(o["exact"]["annual_net_savings_inr"]) for o in selected), _ZERO)
-    total_avoided_tco2e = sum((Decimal(o["exact"]["annual_avoided_tco2e"]) for o in selected), _ZERO)
-    total_npv = sum((Decimal(o["exact"]["npv_inr"]) for o in selected), _ZERO)
-    portfolio_payback = (
-        (spent * _TWELVE) / total_net_savings if total_net_savings > _ZERO and spent > _ZERO else None
+    return optimize_portfolio(
+        options,
+        budget_inr=budget_inr,
+        planning_mode=planning_mode,
+        default_tariff_inr=default_tariff_inr,
+        electricity_factor_kg_per_kwh=electricity_factor_kg_per_kwh,
+        baseline_annual_kwh=baseline_annual_kwh,
+        objective=objective,
+        compare_months=compare_months,
+        discount_rate=discount_rate,
+        lifetime_years=lifetime_years,
+        target_tco2e_reduction=target_tco2e_reduction,
+        carbon_weight=carbon_weight,
+        max_downtime_hours=max_downtime_hours,
+        max_lead_time_days=max_lead_time_days,
+        max_deadline_date=max_deadline_date,
+        max_payback_months=max_payback_months,
+        max_production_impact=max_production_impact,
+        resource_caps=resource_caps,
+        reference_date=reference_date,
+        overlap_mode=overlap_mode,
+        max_nodes=max_nodes,
+        time_limit_ms=time_limit_ms,
+        include_checklists=include_checklists,
+        checklist_evidence=checklist_evidence,
+        is_demo=is_demo,
     )
-
-    recommended_single = selected[0] if selected else None
-
-    if selected:
-        names_joined = ", ".join(o["name"] for o in selected)
-        budget_en = f"within budget {_fmt_inr(budget_dec)}" if budget_dec is not None else "across entered options"
-        budget_hi = f"{_fmt_inr(budget_dec)} बजट के भीतर" if budget_dec is not None else "दर्ज विकल्पों में"
-        summary_en = (
-            f"Recommended ({obj.replace('_', ' ')}, heuristic) {budget_en}: {names_joined}. "
-            f"Total upfront cost {_fmt_inr(spent)}, projected net savings {_fmt_inr(total_net_savings)}/year, "
-            f"avoided emissions {round_decimal(total_avoided_tco2e, 2)} tCO₂e/year"
-            + (f", blended payback {round_decimal(portfolio_payback, 1)} months." if portfolio_payback is not None else ".")
-        )
-        summary_hi = (
-            f"अनुशंसित ({budget_hi}, अनुमानित क्रम): {names_joined}। "
-            f"कुल प्रारंभिक लागत {_fmt_inr(spent)}, अनुमानित शुद्ध बचत {_fmt_inr(total_net_savings)}/वर्ष, "
-            f"उत्सर्जन में कमी {round_decimal(total_avoided_tco2e, 2)} tCO₂e/वर्ष"
-            + (f", मिश्रित लागत वसूली {round_decimal(portfolio_payback, 1)} माह।" if portfolio_payback is not None else "।")
-        )
-    else:
-        budget_en = f"for budget {_fmt_inr(budget_dec)}" if budget_dec is not None else "for the current inputs"
-        budget_hi = f"{_fmt_inr(budget_dec)} बजट के लिए" if budget_dec is not None else "वर्तमान जानकारी के लिए"
-        summary_en = (
-            f"No eligible upgrade option fits {budget_en}. "
-            "Review each excluded option's reason (cost exceeding budget, missing inputs, non-positive savings, or unmet dependency)."
-        )
-        summary_hi = (
-            f"{budget_hi} कोई भी पात्र उन्नयन विकल्प उपलब्ध नहीं है। "
-            "प्रत्येक विकल्प को बाहर रखने का कारण (बजट से अधिक लागत, अधूरी जानकारी, गैर-सकारात्मक बचत, या अधूरी निर्भरता) जांचें।"
-        )
-
-    return {
-        "objective": obj,
-        "data_status": "projected",
-        "selection_method": "greedy_budget_heuristic",
-        "is_globally_optimal": False,
-        "method_note": "Heuristic ranking within budget and declared constraints; not guaranteed to be globally optimal.",
-        "assumptions": {
-            "budget_inr": float(round_decimal(budget_dec, 2)) if budget_dec is not None else None,
-            "default_tariff_inr_per_kwh": float(round_decimal(global_tariff, 4)),
-            "electricity_factor_kg_per_kwh": float(global_factor),
-            "baseline_annual_kwh": float(round_decimal(baseline_kwh_dec, 2)) if baseline_kwh_dec is not None else None,
-            "compare_months": months_int,
-            "discount_rate": float(disc_rate),
-            "lifetime_years": default_life,
-        },
-        "recommended_option": recommended_single,
-        "selected_option_ids": [o["id"] for o in selected],
-        "eligible_options": eligible_opts,
-        "ineligible_options": [o for o in evaluated if not o["eligible"]],
-        "all_options": evaluated,
-        "portfolio": {
-            "selected_count": len(selected),
-            "total_upfront_cost_inr": float(round_decimal(spent, 2)),
-            "remaining_budget_inr": float(round_decimal(budget_dec - spent, 2)) if budget_dec is not None else None,
-            "total_annual_kwh_avoided": float(round_decimal(avoided_kwh_total, 2)),
-            "total_annual_net_savings_inr": float(round_decimal(total_net_savings, 2)),
-            "total_annual_avoided_tco2e": float(round_decimal(total_avoided_tco2e, 2)),
-            "total_npv_inr": float(round_decimal(total_npv, 2)),
-            "blended_payback_months": float(round_decimal(portfolio_payback, 1)) if portfolio_payback is not None else None,
-            "energy_capped_at_baseline": baseline_kwh_dec is not None,
-            "skipped_during_selection": portfolio_skipped,
-        },
-        "summary_en": summary_en,
-        "summary_hi": summary_hi,
-    }

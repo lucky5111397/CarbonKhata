@@ -354,7 +354,11 @@ export const TallyImportView: React.FC<TallyImportViewProps> = ({
                 {preview.source_format} · {preview.total_rows} rows
               </CardDescription>
             </div>
-            <Button size="sm" onClick={handleCommit} disabled={committing}>
+            <Button
+              size="sm"
+              onClick={handleCommit}
+              disabled={committing || preview.rows.filter((r) => r.status !== 'error').length === 0}
+            >
               {committing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
@@ -393,6 +397,30 @@ export const TallyImportView: React.FC<TallyImportViewProps> = ({
               </div>
             </div>
 
+            {preview.missing_quantity > 0 ? (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-xs text-foreground"
+              >
+                <AlertCircle className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {preview.missing_quantity} {t('tally.needsPhysicalQty')} — {t('tally.rupeeOnlyRule')}
+                </span>
+              </div>
+            ) : null}
+
+            {preview.credit_notes > 0 ? (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-lg border border-info/40 bg-[hsl(var(--info-surface))] px-3 py-2 text-xs text-foreground"
+              >
+                <CheckCircle2 className="h-4 w-4 text-info shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {preview.credit_notes} {t('tally.creditNote')}
+                </span>
+              </div>
+            ) : null}
+
             <Table>
               <TableHeader>
                 <TableRow>
@@ -417,8 +445,12 @@ export const TallyImportView: React.FC<TallyImportViewProps> = ({
                     </TableCell>
                     <TableCell className="text-xs">
                       <StatusBadge
-                        status={r.voucher_type === 'normal' ? 'active' : 'projected'}
-                        label={r.voucher_type}
+                        status={r.voucher_type === 'normal' ? 'active' : r.voucher_type}
+                        label={
+                          r.voucher_type === 'credit_note' || r.voucher_type === 'return'
+                            ? t(`statuses.${r.voucher_type}`, undefined, r.voucher_type.replace(/_/g, ' '))
+                            : r.voucher_type
+                        }
                       />
                     </TableCell>
                     <TableCell className="text-xs">
@@ -484,9 +516,7 @@ export const TallyImportView: React.FC<TallyImportViewProps> = ({
               <p className="pt-3 leading-relaxed">{t('tally.connectorNote')}</p>
               <div className="space-y-1.5 max-w-md">
                 <Label htmlFor="tally-endpoint-note" className="text-xs">
-                  {lang === 'hi'
-                    ? 'स्थानीय केवल-पठन एंडपॉइंट संदर्भ (बैकएंड .env: TALLY_CONNECTOR_URL)'
-                    : 'Local read-only endpoint reference (configured in backend .env as TALLY_CONNECTOR_URL)'}
+                  {t('tally.connectorAddress')}
                 </Label>
                 <Input
                   id="tally-endpoint-note"

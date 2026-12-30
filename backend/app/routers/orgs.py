@@ -67,6 +67,44 @@ def _to_float(val: Optional[Decimal]) -> Optional[float]:
     return float(val) if val is not None else None
 
 
+def _parse_non_negative_decimal(val: Optional[float], field_name: str) -> Optional[Decimal]:
+    """Keep None distinct from explicit zero; reject negative or non-finite values."""
+    if val is None:
+        return None
+    dec = Decimal(str(val))
+    if not dec.is_finite() or dec < Decimal("0"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{field_name} must be a finite non-negative number.",
+        )
+    return dec
+
+
+def _validate_expected_evidence(val):
+    """Validate optional facility/period expected evidence configuration."""
+    if val is None:
+        return None
+    if isinstance(val, list):
+        for item in val:
+            if not isinstance(item, (str, dict)):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Provide a category name or evidence requirement for each entry.",
+                )
+            if isinstance(item, str) and not item.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Enter a name for each evidence category.",
+                )
+        return val
+    if isinstance(val, dict):
+        return val
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail="Please review the evidence requirements and try again.",
+    )
+
+
 def _require_active_org_id(session_obj: DBSession) -> str:
     if not session_obj.active_org_id:
         raise HTTPException(
@@ -127,6 +165,10 @@ def _period_to_out(p: ReportingPeriod) -> PeriodOut:
         production_quantity=_to_float(p.production_quantity),
         production_unit=p.production_unit,
         electricity_tariff_inr=_to_float(p.electricity_tariff_inr),
+        revenue_inr=_to_float(p.revenue_inr),
+        boundary_note=p.boundary_note,
+        product_mix_note=p.product_mix_note,
+        expected_evidence_json=p.expected_evidence_json,
         status=p.status,
         version=p.version,
         created_at=p.created_at,
@@ -259,6 +301,7 @@ def create_facility(
         state=payload.state.strip() if payload.state else None,
         industry=payload.industry.strip() if payload.industry else None,
         grid_region=payload.grid_region.strip() if payload.grid_region else None,
+        expected_evidence_json=_validate_expected_evidence(payload.expected_evidence_json),
         active=True,
         version=1,
     )
@@ -308,6 +351,8 @@ def update_facility(
         facility.industry = payload.industry.strip()
     if payload.grid_region is not None:
         facility.grid_region = payload.grid_region.strip()
+    if "expected_evidence_json" in payload.model_fields_set:
+        facility.expected_evidence_json = _validate_expected_evidence(payload.expected_evidence_json)
     if payload.active is not None:
         facility.active = payload.active
     facility.version += 1
@@ -402,10 +447,14 @@ def create_period(
         ),
         production_unit=payload.production_unit.strip() if payload.production_unit else None,
         electricity_tariff_inr=(
-            Decimal(str(payload.electricity_tariff_inr))
+            _parse_non_negative_decimal(payload.electricity_tariff_inr, "electricity_tariff_inr")
             if payload.electricity_tariff_inr is not None
             else None
         ),
+        revenue_inr=_parse_non_negative_decimal(payload.revenue_inr, "revenue_inr"),
+        boundary_note=payload.boundary_note.strip() if payload.boundary_note else None,
+        product_mix_note=payload.product_mix_note.strip() if payload.product_mix_note else None,
+        expected_evidence_json=_validate_expected_evidence(payload.expected_evidence_json),
         status="open",
         version=1,
     )
@@ -468,12 +517,24 @@ def update_period(
         period.month = payload.month
     period.start_date = new_start
     period.end_date = new_end
-    if payload.production_quantity is not None:
-        period.production_quantity = Decimal(str(payload.production_quantity))
-    if payload.production_unit is not None:
-        period.production_unit = payload.production_unit.strip()
-    if payload.electricity_tariff_inr is not None:
-        period.electricity_tariff_inr = Decimal(str(payload.electricity_tariff_inr))
+    if "production_quantity" in payload.model_fields_set:
+        period.production_quantity = _parse_non_negative_decimal(
+            payload.production_quantity, "production_quantity"
+        )
+    if "production_unit" in payload.model_fields_set:
+        period.production_unit = payload.production_unit.strip() if payload.production_unit else None
+    if "electricity_tariff_inr" in payload.model_fields_set:
+        period.electricity_tariff_inr = _parse_non_negative_decimal(
+            payload.electricity_tariff_inr, "electricity_tariff_inr"
+        )
+    if "revenue_inr" in payload.model_fields_set:
+        period.revenue_inr = _parse_non_negative_decimal(payload.revenue_inr, "revenue_inr")
+    if "boundary_note" in payload.model_fields_set:
+        period.boundary_note = payload.boundary_note.strip() if payload.boundary_note else None
+    if "product_mix_note" in payload.model_fields_set:
+        period.product_mix_note = payload.product_mix_note.strip() if payload.product_mix_note else None
+    if "expected_evidence_json" in payload.model_fields_set:
+        period.expected_evidence_json = _validate_expected_evidence(payload.expected_evidence_json)
     if payload.status is not None:
         period.status = payload.status
     period.version += 1
@@ -662,6 +723,11 @@ def create_invitation(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Buyer relationship not found in this organisation.",
+            )
+        if rel.status == BuyerRelationshipStatus.REVOKED.value:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot create an invitation for a revoked or rejected buyer relationship.",
             )
 
     raw_token, token_hash = generate_invitation_token()
@@ -911,20 +977,36 @@ def update_buyer_relationship(
     )
     if rel is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Buyer relationship not found.")
-    rel.status = payload.status
+    requested_status = payload.status
+    # Preserve existing DB CHECK constraint (pending, approved, revoked) without destructive migration.
+    persisted_status = (
+        BuyerRelationshipStatus.REVOKED.value
+        if requested_status == "rejected"
+        else requested_status
+    )
+    rel.status = persisted_status
     if payload.contact_note is not None:
         rel.contact_note = payload.contact_note
-    if payload.status == BuyerRelationshipStatus.APPROVED.value:
+    if persisted_status == BuyerRelationshipStatus.APPROVED.value:
         rel.approved_by_user_id = user.id
         rel.approved_at = utc_now()
     log_audit_event(
         db,
-        action=f"buyer_relationship.{payload.status}",
+        action=f"buyer_relationship.{requested_status}",
         entity_type="buyer_relationship",
         entity_id=rel.id,
         org_id=org_id,
         actor_user_id=user.id,
-        summary_safe=f"Buyer relationship marked {payload.status}.",
+        summary_safe=(
+            "Buyer relationship rejected (persisted status: revoked)."
+            if requested_status == "rejected"
+            else f"Buyer relationship marked {persisted_status}."
+        ),
+        metadata=(
+            {"requested_status": "rejected", "persisted_status": "revoked"}
+            if requested_status == "rejected"
+            else None
+        ),
     )
     db.commit()
     db.refresh(rel)

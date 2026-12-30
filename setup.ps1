@@ -94,7 +94,15 @@ Write-Host "  [OK] npm: $NpmVer" -ForegroundColor Green
 
 # 2. Python Virtual Environment
 Write-Host "`n[2/5] Preparing Python virtual environment..." -ForegroundColor Yellow
+$VenvHasPip = $false
 if ((Test-Path -LiteralPath $VenvPython) -and (-not $Force)) {
+    try {
+        & $VenvPython -m pip --version 2>$null | Out-Null
+        $VenvHasPip = ($LASTEXITCODE -eq 0)
+    } catch {}
+}
+
+if ($VenvHasPip) {
     $VenvVer = & $VenvPython --version 2>&1
     Write-Host "  [SKIP] Existing venv found ($VenvVer) at backend\venv." -ForegroundColor Gray
 } else {
@@ -194,7 +202,7 @@ Write-Host "    & '$EscapedVenvPython' scripts\seed_demo.py --email owner@exampl
 Write-Host "    & '$EscapedVenvPython' scripts\diagnose_ai.py      # Optional manual AI key check" -ForegroundColor Gray
 Write-Host "`n  This setup script never drops, resets, or auto-seeds any database." -ForegroundColor Gray
 Write-Host "  Next step: run .\start.ps1 or double-click start.bat" -ForegroundColor Cyan
-Write-Host "  Frontend:  http://localhost:5173" -ForegroundColor Gray
+Write-Host "  Frontend:  http://127.0.0.1:5173" -ForegroundColor Gray
 Write-Host "  Backend:   http://127.0.0.1:8000" -ForegroundColor Gray
 Write-Host "  API Docs:  http://127.0.0.1:8000/docs" -ForegroundColor Gray
 Write-Host "==================================================================" -ForegroundColor DarkGreen

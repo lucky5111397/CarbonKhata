@@ -77,7 +77,7 @@ def test_quick_estimate_fallback_defaults():
     # Empty request should cleanly fallback to safe defaults without crashing
     req = QuickEstimateRequest()
     audit_input = estimate_plant_stages(req)
-    assert audit_input.facility_name == "Gujarat Industrial Facility"
+    assert audit_input.facility_name == "Industrial Facility"
     assert len(audit_input.stages) == 4
     result = run_audit(audit_input)
     assert result.total_emissions_co2e_tonnes > 0

@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
+import { toast } from '@/components/ui/sonner'
 import { useI18n } from '@/lib/i18n'
 import { useTheme } from '@/lib/theme'
 import {
@@ -31,7 +32,7 @@ import {
 import type { AuthContext } from '@/types/platform'
 
 export interface AuthScreenProps {
-  onAuthenticated: (ctx: AuthContext) => void
+  onAuthenticated: (ctx: AuthContext, opts?: { inviteConsumed?: boolean }) => void
   initialInviteToken?: string | null
   backendError?: string | null
 }
@@ -86,6 +87,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   }, [detectedInvite])
 
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!(field in prev)) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
   const clearErrors = () => {
     setErrorMessage(null)
     setFieldErrors({})
@@ -110,6 +120,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setSubmitting('signin')
     try {
       const ctx = await login({ email: signInEmail.trim(), password: signInPassword })
+      const pendingToken = inviteToken.trim()
+      if (pendingToken) {
+        try {
+          const acceptedCtx = await acceptInvitation({ token: pendingToken })
+          toast.success(t('auth.inviteAutoAccepted'))
+          onAuthenticated(acceptedCtx, { inviteConsumed: true })
+          return
+        } catch (invErr) {
+          toast.error(
+            invErr instanceof ApiError
+              ? invErr.message
+              : t('auth.inviteAcceptFailed')
+          )
+        }
+      }
       onAuthenticated(ctx)
     } catch (err) {
       handleError(err)
@@ -137,6 +162,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         facility_name: facilityName.trim() || undefined,
         preferred_language: lang,
       })
+      const pendingToken = inviteToken.trim()
+      if (pendingToken) {
+        try {
+          const acceptedCtx = await acceptInvitation({ token: pendingToken })
+          toast.success(t('auth.inviteAutoAccepted'))
+          onAuthenticated(acceptedCtx, { inviteConsumed: true })
+          return
+        } catch (invErr) {
+          toast.error(
+            invErr instanceof ApiError
+              ? invErr.message
+              : t('auth.inviteAcceptFailed')
+          )
+        }
+      }
       onAuthenticated(ctx)
     } catch (err) {
       handleError(err)
@@ -156,14 +196,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setSubmitting('invite')
     try {
       const ctx = await acceptInvitation({ token })
-      // Backend returns { status, org_id, role }; refresh full session context cleanly if needed.
-      if (ctx && 'user' in ctx && ctx.user) {
-        onAuthenticated(ctx)
-      } else {
-        const { getMe } = await import('@/services/api')
-        const me = await getMe()
-        onAuthenticated(me)
-      }
+      onAuthenticated(ctx, { inviteConsumed: true })
     } catch (err) {
       if (err instanceof ApiError && err.isUnauthorized) {
         setErrorMessage(
@@ -315,9 +348,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <CardHeader className="pb-3">
               <CardTitle className="text-base">{t('app.tagline')}</CardTitle>
               <CardDescription className="text-xs">
-                {lang === 'hi'
-                  ? 'सत्र सुरक्षित HttpOnly कुकी द्वारा प्रबंधित होते हैं।'
-                  : 'Sessions are protected with HttpOnly cookies and CSRF tokens.'}
+                {t('auth.sessionProtected')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -328,6 +359,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 >
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{errorMessage}</span>
+                </div>
+              ) : null}
+
+              {inviteToken.trim() && activeTab !== 'invite' ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-lg border border-primary/35 bg-accent/40 px-3 py-2 text-xs text-foreground"
+                >
+                  <MailCheck className="h-4 w-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{t('auth.pendingInviteBanner')}</span>
                 </div>
               ) : null}
 
@@ -362,7 +403,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         type="email"
                         autoComplete="email"
                         value={signInEmail}
-                        onChange={(e) => setSignInEmail(e.target.value)}
+                        onChange={(e) => {
+                          setSignInEmail(e.target.value)
+                          clearFieldError('email')
+                        }}
                         placeholder="owner@company.in"
                         required
                       />
@@ -377,7 +421,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         type="password"
                         autoComplete="current-password"
                         value={signInPassword}
-                        onChange={(e) => setSignInPassword(e.target.value)}
+                        onChange={(e) => {
+                          setSignInPassword(e.target.value)
+                          clearFieldError('password')
+                        }}
                         required
                       />
                       {fieldErrors.password ? (
@@ -405,19 +452,31 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         <Input
                           id="signup-name"
                           value={signUpName}
-                          onChange={(e) => setSignUpName(e.target.value)}
+                          onChange={(e) => {
+                            setSignUpName(e.target.value)
+                            clearFieldError('full_name')
+                          }}
                           autoComplete="name"
                           required
                         />
+                        {fieldErrors.full_name ? (
+                          <p className="text-xs text-destructive">{fieldErrors.full_name}</p>
+                        ) : null}
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="signup-org">{t('auth.orgName')}</Label>
                         <Input
                           id="signup-org"
                           value={orgName}
-                          onChange={(e) => setOrgName(e.target.value)}
+                          onChange={(e) => {
+                            setOrgName(e.target.value)
+                            clearFieldError('org_name')
+                          }}
                           required
                         />
+                        {fieldErrors.org_name ? (
+                          <p className="text-xs text-destructive">{fieldErrors.org_name}</p>
+                        ) : null}
                       </div>
                     </div>
                     <div className="space-y-1.5">
@@ -427,9 +486,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         type="email"
                         autoComplete="email"
                         value={signUpEmail}
-                        onChange={(e) => setSignUpEmail(e.target.value)}
+                        onChange={(e) => {
+                          setSignUpEmail(e.target.value)
+                          clearFieldError('email')
+                        }}
                         required
                       />
+                      {fieldErrors.email ? (
+                        <p className="text-xs text-destructive">{fieldErrors.email}</p>
+                      ) : null}
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="signup-password">{t('auth.password')}</Label>
@@ -438,9 +503,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         type="password"
                         autoComplete="new-password"
                         value={signUpPassword}
-                        onChange={(e) => setSignUpPassword(e.target.value)}
+                        onChange={(e) => {
+                          setSignUpPassword(e.target.value)
+                          clearFieldError('password')
+                        }}
                         required
                       />
+                      {fieldErrors.password ? (
+                        <p className="text-xs text-destructive">{fieldErrors.password}</p>
+                      ) : null}
                       <p className="text-[11px] text-muted-foreground">
                         {lang === 'hi'
                           ? 'कम से कम 10 अक्षर अनुशंसित। कोई डिफ़ॉल्ट पासवर्ड नहीं है।'
@@ -453,18 +524,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         <Input
                           id="signup-industry"
                           value={industry}
-                          onChange={(e) => setIndustry(e.target.value)}
+                          onChange={(e) => {
+                            setIndustry(e.target.value)
+                            clearFieldError('industry')
+                          }}
                           placeholder="metal_works / textile"
                         />
+                        {fieldErrors.industry ? (
+                          <p className="text-xs text-destructive">{fieldErrors.industry}</p>
+                        ) : null}
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="signup-state">{t('auth.state')}</Label>
                         <Input
                           id="signup-state"
                           value={stateName}
-                          onChange={(e) => setStateName(e.target.value)}
+                          onChange={(e) => {
+                            setStateName(e.target.value)
+                            clearFieldError('state')
+                          }}
                           placeholder="Uttar Pradesh"
                         />
+                        {fieldErrors.state ? (
+                          <p className="text-xs text-destructive">{fieldErrors.state}</p>
+                        ) : null}
                       </div>
                     </div>
                     <div className="space-y-1.5">
@@ -474,9 +557,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       <Input
                         id="signup-facility"
                         value={facilityName}
-                        onChange={(e) => setFacilityName(e.target.value)}
+                        onChange={(e) => {
+                          setFacilityName(e.target.value)
+                          clearFieldError('facility_name')
+                        }}
                         placeholder={lang === 'hi' ? 'मुख्य संयंत्र' : 'Main Plant'}
                       />
+                      {fieldErrors.facility_name ? (
+                        <p className="text-xs text-destructive">{fieldErrors.facility_name}</p>
+                      ) : null}
                     </div>
                     <Button
                       type="submit"
@@ -501,11 +590,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       <Input
                         id="invite-token"
                         value={inviteToken}
-                        onChange={(e) => setInviteToken(e.target.value)}
+                        onChange={(e) => {
+                          setInviteToken(e.target.value)
+                          clearFieldError('token')
+                        }}
                         placeholder="ck_inv_..."
                         className="font-mono text-xs"
                         required
                       />
+                      {fieldErrors.token ? (
+                        <p className="text-xs text-destructive">{fieldErrors.token}</p>
+                      ) : null}
                     </div>
                     <Button
                       type="submit"

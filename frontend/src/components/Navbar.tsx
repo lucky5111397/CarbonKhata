@@ -65,22 +65,25 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
   return (
     <aside
-      aria-label={t('app.name')}
+        aria-label={t('app.name')}
       className={cn(
-        'hidden lg:flex flex-col shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 print:hidden',
+        'hidden lg:sticky lg:top-0 lg:flex lg:h-screen flex-col shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 print:hidden',
         collapsed ? 'w-[64px]' : 'w-[244px]'
       )}
     >
       {/* Brand header */}
       <div
         className={cn(
-          'flex h-14 items-center border-b border-sidebar-border px-3',
-          collapsed ? 'justify-center' : 'justify-between'
+          'flex shrink-0 items-center border-b border-sidebar-border px-3',
+          collapsed ? 'flex-col gap-2 py-2' : 'h-14 justify-between'
         )}
       >
         <button
           type="button"
-          onClick={() => onSelectRoute(role === 'buyer_reviewer' ? 'buyer_reports' : 'overview')}
+          onClick={collapsed ? onToggleCollapsed : () => onSelectRoute(role === 'buyer_reviewer' ? 'buyer_reports' : 'overview')}
+          aria-label={collapsed ? t('common.expand') : t('app.name')}
+          aria-expanded={collapsed ? false : undefined}
+          aria-controls={collapsed ? 'desktop-sidebar-navigation' : undefined}
           className="flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <img
@@ -100,22 +103,31 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           ) : null}
         </button>
 
-        {!collapsed ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 shrink-0 text-muted-foreground"
-            onClick={onToggleCollapsed}
-            aria-label={t('common.collapse')}
-          >
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        ) : null}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 text-muted-foreground"
+              onClick={onToggleCollapsed}
+              aria-label={t(collapsed ? 'common.expand' : 'common.collapse')}
+              aria-expanded={!collapsed}
+              aria-controls="desktop-sidebar-navigation"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">{t(collapsed ? 'common.expand' : 'common.collapse')}</TooltipContent>
+        </Tooltip>
       </div>
 
       {/* Grouped Navigation */}
-      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+      <nav id="desktop-sidebar-navigation" className="min-h-0 flex-1 overflow-y-auto px-2 py-3 space-y-4">
         {groups.map((group) => (
           <div key={group.id} className="space-y-0.5">
             {!collapsed ? (
@@ -131,6 +143,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectRoute(item.id)}
+                  aria-label={collapsed ? t(item.labelKey) : undefined}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -186,21 +199,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         ))}
       </nav>
 
-      {/* Expand button when collapsed */}
-      {collapsed ? (
-        <div className="border-t border-sidebar-border p-2 flex justify-center">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-muted-foreground"
-            onClick={onToggleCollapsed}
-            aria-label={t('common.expand')}
-          >
-            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
-      ) : null}
     </aside>
   )
 }
@@ -390,6 +388,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             size="sm"
             className="h-8 gap-1.5 text-xs"
             onClick={onOpenAssistant}
+            aria-label={t('nav.assistant')}
           >
             <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden md:inline">{t('nav.assistant')}</span>

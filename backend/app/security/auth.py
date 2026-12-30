@@ -293,18 +293,18 @@ def require_csrf(
     if not cookie_token or not header_token:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Missing CSRF token.",
+            detail="Your session could not be verified. Refresh the page and try again.",
         )
     if not hmac.compare_digest(cookie_token, header_token):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid CSRF token.",
+            detail="Your session could not be verified. Refresh the page and try again.",
         )
     if session_obj is not None:
         if not hmac.compare_digest(hash_token(header_token), session_obj.csrf_token_hash):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="CSRF token does not match active session.",
+                detail="Your session could not be verified. Refresh the page and try again.",
             )
 
 

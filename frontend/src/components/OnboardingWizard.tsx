@@ -72,10 +72,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       : ''
   )
 
-  const [facilityName, setFacilityName] = useState(primaryFacility?.name || '')
-  const [facilityCode, setFacilityCode] = useState(primaryFacility?.code || '')
-  const [facilityState, setFacilityState] = useState(primaryFacility?.state || org.state || '')
-  const [facilityGrid, setFacilityGrid] = useState(primaryFacility?.grid_region || 'INDIA_NATIONAL')
+  const [facilityName, setFacilityName] = useState(primaryFacility?.name ?? '')
+  const [facilityCode, setFacilityCode] = useState(primaryFacility?.code ?? '')
+  const [facilityState, setFacilityState] = useState(primaryFacility?.state ?? org.state ?? '')
+  const [facilityGrid, setFacilityGrid] = useState(primaryFacility?.grid_region ?? 'INDIA_NATIONAL')
 
   const [periodLabel, setPeriodLabel] = useState(monthDefaults.label)
   const [startDate, setStartDate] = useState(monthDefaults.start)
@@ -93,10 +93,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setOrgName(org.name || '')
-    setIndustry(org.industry || '')
-    setStateName(org.state || '')
-    setCurrency(org.currency || 'INR')
+    setOrgName(org.name ?? '')
+    setIndustry(org.industry ?? '')
+    setStateName(org.state ?? '')
+    setCurrency(org.currency ?? 'INR')
     setTariff(
       org.electricity_tariff_inr !== null && org.electricity_tariff_inr !== undefined
         ? String(org.electricity_tariff_inr)
@@ -111,17 +111,27 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   useEffect(() => {
     if (primaryFacility) {
-      setFacilityName(primaryFacility.name)
-      setFacilityCode(primaryFacility.code)
-      setFacilityState(primaryFacility.state)
-      setFacilityGrid(primaryFacility.grid_region)
+      setFacilityName(primaryFacility.name ?? '')
+      setFacilityCode(primaryFacility.code ?? '')
+      setFacilityState(primaryFacility.state ?? org.state ?? '')
+      setFacilityGrid(primaryFacility.grid_region ?? 'INDIA_NATIONAL')
     }
-  }, [primaryFacility])
+  }, [primaryFacility, org.state])
 
   const handleSave = async (markCompleted: boolean) => {
     if (!isOwner) return
     setError(null)
-    if (!orgName.trim() || !facilityName.trim()) {
+    const safeOrgName = (orgName ?? '').trim()
+    const safeFacName = (facilityName ?? '').trim()
+    const safeFacCode = (facilityCode ?? '').trim()
+    const safeFacState = (facilityState ?? '').trim()
+    const safeState = (stateName ?? '').trim()
+    const safeIndustry = (industry ?? '').trim()
+    const safeGrid = (facilityGrid ?? '').trim()
+    const safeCurrency = (currency ?? '').trim()
+    const safePeriodLabel = (periodLabel ?? '').trim()
+    const safeProdUnit = (productionUnit ?? '').trim()
+    if (!safeOrgName || !safeFacName) {
       setError(t('errors.validation'))
       return
     }
@@ -149,10 +159,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setSaving(true)
     try {
       await updateCurrentOrg({
-        name: orgName.trim(),
-        industry: industry.trim() || 'manufacturing',
-        state: stateName.trim(),
-        currency: currency.trim() || 'INR',
+        name: safeOrgName,
+        industry: safeIndustry || 'manufacturing',
+        state: safeState,
+        currency: safeCurrency || 'INR',
         electricity_tariff_inr: parsedTariff,
         available_budget_inr: parsedBudget,
         onboarding_completed: markCompleted ? true : org.onboarding_completed,
@@ -162,20 +172,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       let targetFacilityId = primaryFacility?.id
       if (primaryFacility) {
         await updateFacility(primaryFacility.id, {
-          name: facilityName.trim(),
-          code: facilityCode.trim() || primaryFacility.code,
-          state: facilityState.trim() || stateName.trim(),
-          industry: industry.trim() || primaryFacility.industry,
-          grid_region: facilityGrid.trim() || 'INDIA_NATIONAL',
+          name: safeFacName,
+          code: safeFacCode || primaryFacility.code || undefined,
+          state: safeFacState || safeState,
+          industry: safeIndustry || primaryFacility.industry || 'manufacturing',
+          grid_region: safeGrid || 'INDIA_NATIONAL',
           version: primaryFacility.version,
         })
       } else {
         const created = await createFacility({
-          name: facilityName.trim(),
-          code: facilityCode.trim() || undefined,
-          state: facilityState.trim() || stateName.trim() || 'India',
-          industry: industry.trim() || 'manufacturing',
-          grid_region: facilityGrid.trim() || 'INDIA_NATIONAL',
+          name: safeFacName,
+          code: safeFacCode || undefined,
+          state: safeFacState || safeState || 'India',
+          industry: safeIndustry || 'manufacturing',
+          grid_region: safeGrid || 'INDIA_NATIONAL',
         })
         targetFacilityId = created.id
       }
@@ -185,16 +195,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         periods.some(
           (p) =>
             p.facility_id === targetFacilityId &&
-            p.label.trim().toLowerCase() === periodLabel.trim().toLowerCase()
+            p.label.trim().toLowerCase() === safePeriodLabel.toLowerCase()
         )
-      if (targetFacilityId && periodLabel.trim() && startDate && endDate && !periodExists) {
+      if (targetFacilityId && safePeriodLabel && startDate && endDate && !periodExists) {
         await createPeriod({
           facility_id: targetFacilityId,
-          label: periodLabel.trim(),
+          label: safePeriodLabel,
           start_date: startDate,
           end_date: endDate,
           production_quantity: parsedProdQty,
-          production_unit: parsedProdQty !== null ? productionUnit.trim() || 'kg' : null,
+          production_unit: parsedProdQty !== null ? safeProdUnit || 'kg' : null,
         })
       }
 
@@ -481,8 +491,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           </CardTitle>
           <CardDescription className="text-xs">
             {lang === 'hi'
-              ? `वर्तमान में ${facilities.length} सुविधा(एँ) पंजीकृत।`
-              : `${facilities.length} facility(ies) configured in this organisation.`}
+              ? `वर्तमान में ${facilities.length} सुविधाएँ पंजीकृत।`
+              : `${facilities.length} ${facilities.length === 1 ? 'facility' : 'facilities'} configured in this organisation.`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -493,7 +503,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div>
                     <div className="font-medium text-foreground">{fac.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {fac.code} · {fac.state} · {fac.grid_region}
+                      {[fac.code, fac.state, fac.grid_region].filter(Boolean).join(' · ') || '—'}
                     </div>
                   </div>
                   <StatusBadge status={fac.active ? 'active' : 'closed'} />

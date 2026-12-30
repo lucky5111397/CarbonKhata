@@ -7,6 +7,7 @@ import {
   History,
   Link2,
   Loader2,
+  Mic,
   Pencil,
   Plus,
   Search,
@@ -86,16 +87,20 @@ import {
 import type {
   ActivityRecord,
   CsvImportPreview,
+  EstimationStatus,
   Facility,
   RecordKind,
   RecordLineage,
   ReportingPeriod,
+  Role,
 } from '@/types/platform'
+import { VoiceEntryDialog } from '@/components/VoiceEntryDialog'
 
 export interface RecordsLedgerProps {
   orgId: string
   facility: Facility | null
   period: ReportingPeriod | null
+  role?: Role
   isDemo: boolean
   onDataChanged: () => void
   onNavigate?: (route: 'documents' | 'tally') => void
@@ -144,6 +149,7 @@ interface RecordFormState {
   amount_inr: string
   fuel_type: string
   treatment_method: string
+  estimation_status: EstimationStatus
   notes: string
   change_reason: string
 }
@@ -159,6 +165,7 @@ const emptyForm = (): RecordFormState => ({
   amount_inr: '',
   fuel_type: '',
   treatment_method: '',
+  estimation_status: 'unknown',
   notes: '',
   change_reason: '',
 })
@@ -166,11 +173,13 @@ const emptyForm = (): RecordFormState => ({
 export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
   facility,
   period,
+  role,
   isDemo,
   onDataChanged,
   onNavigate,
 }) => {
   const { t, lang } = useI18n()
+  const isOwner = role === 'owner'
 
   const [records, setRecords] = useState<ActivityRecord[]>([])
   const [loading, setLoading] = useState(false)
@@ -189,14 +198,24 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
   const [form, setForm] = useState<RecordFormState>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [editorError, setEditorError] = useState<string | null>(null)
+  const [editorFieldErrors, setEditorFieldErrors] = useState<Record<string, string>>({})
+  const [voiceOpen, setVoiceOpen] = useState(false)
 
   // Duplicate/conflict resolution modal
   const [resolveTarget, setResolveTarget] = useState<ActivityRecord | null>(null)
   const [resolutionAction, setResolutionAction] = useState<
-    'exclude_duplicate' | 'keep_both' | 'resolve_conflict' | 'mark_unique' | 'link_consumption'
+    | 'exclude_duplicate'
+    | 'keep_both'
+    | 'resolve_conflict_keep_current'
+    | 'resolve_conflict_keep_other'
+    | 'resolve_conflict_with_quantity'
+    | 'mark_unique'
+    | 'link_consumption'
   >('exclude_duplicate')
   const [resolveQty, setResolveQty] = useState('')
+  const [resolveUnit, setResolveUnit] = useState('')
   const [resolveReason, setResolveReason] = useState('')
+  const [resolveError, setResolveError] = useState<string | null>(null)
   const [linkTargetId, setLinkTargetId] = useState('')
   const [resolving, setResolving] = useState(false)
 
@@ -258,14 +277,41 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
   }, [loadRecords])
 
   const fuelConsumptionCandidates = useMemo(
-    () => records.filter((r) => r.record_kind === 'fuel_consumption' && r.duplicate_status !== 'excluded'),
-    [records]
+    () =>
+      records.filter(
+        (r) =>
+          r.record_kind === 'fuel_consumption' &&
+          r.duplicate_status !== 'excluded' &&
+          r.id !== resolveTarget?.id
+      ),
+    [records, resolveTarget?.id]
   )
+
+  const fuelPurchaseCandidates = useMemo(
+    () =>
+      records.filter(
+        (r) =>
+          r.record_kind === 'fuel_purchase' &&
+          r.duplicate_status !== 'excluded' &&
+          r.id !== resolveTarget?.id
+      ),
+    [records, resolveTarget?.id]
+  )
+
+  const clearEditorFieldError = (field: string) => {
+    setEditorFieldErrors((prev) => {
+      if (!(field in prev)) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   const openCreate = () => {
     setEditingRecord(null)
     setForm(emptyForm())
     setEditorError(null)
+    setEditorFieldErrors({})
     setEditorOpen(true)
   }
 
@@ -282,10 +328,12 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
       amount_inr: rec.amount_inr !== null && rec.amount_inr !== undefined ? String(rec.amount_inr) : '',
       fuel_type: rec.fuel_type || '',
       treatment_method: rec.treatment_method || '',
+      estimation_status: (rec.estimation_status as EstimationStatus) || 'unknown',
       notes: rec.notes || '',
       change_reason: '',
     })
     setEditorError(null)
+    setEditorFieldErrors({})
     setEditorOpen(true)
   }
 
@@ -293,8 +341,10 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
     e.preventDefault()
     if (!facility || !period) return
     setEditorError(null)
+    setEditorFieldErrors({})
 
     if (!form.activity_name.trim()) {
+      setEditorFieldErrors({ activity_name: t('common.required') })
       setEditorError(t('errors.validation'))
       return
     }
@@ -331,11 +381,13 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
         amount_inr: parsedAmt,
         fuel_type: form.fuel_type.trim() || null,
         treatment_method: form.treatment_method.trim() || null,
+        estimation_status: form.estimation_status || 'unknown',
         notes: form.notes.trim() || null,
       }
 
+      let savedRec: ActivityRecord
       if (editingRecord) {
-        await updateLedgerRecord(editingRecord.id, {
+        savedRec = await updateLedgerRecord(editingRecord.id, {
           ...payload,
           document_number: payload.doc_number,
           original_unit: payload.unit,
@@ -343,9 +395,13 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
           version: editingRecord.version,
           change_reason: form.change_reason.trim() || undefined,
         } as Record<string, unknown> as Parameters<typeof updateLedgerRecord>[1])
-        toast.success(lang === 'hi' ? 'रिकॉर्ड अपडेट किया गया।' : 'Record updated.')
+        if (editingRecord.review_status === 'approved' || (savedRec.invalidated_reports?.length ?? 0) > 0) {
+          toast.warning(t('ledger.invalidatedReportsNotice'))
+        } else {
+          toast.success(lang === 'hi' ? 'रिकॉर्ड अपडेट किया गया।' : 'Record updated.')
+        }
       } else {
-        await createLedgerRecord({
+        savedRec = await createLedgerRecord({
           ...payload,
           document_number: payload.doc_number,
           original_unit: payload.unit,
@@ -353,7 +409,11 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
           facility_id: facility.id,
           period_id: period.id,
         } as Record<string, unknown> as Parameters<typeof createLedgerRecord>[0])
-        toast.success(lang === 'hi' ? 'रिकॉर्ड जोड़ा गया।' : 'Record added.')
+        if ((savedRec.invalidated_reports?.length ?? 0) > 0) {
+          toast.warning(t('ledger.invalidatedReportsNotice'))
+        } else {
+          toast.success(lang === 'hi' ? 'रिकॉर्ड जोड़ा गया।' : 'Record added.')
+        }
       }
       setEditorOpen(false)
       await loadRecords()
@@ -363,6 +423,7 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
         setEditorError(t('ledger.versionConflict'))
       } else if (err instanceof ApiError) {
         setEditorError(err.message)
+        if (err.fieldErrors) setEditorFieldErrors(err.fieldErrors)
       } else {
         setEditorError(t('errors.network'))
       }
@@ -388,45 +449,99 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
 
   const handleOpenResolve = (rec: ActivityRecord) => {
     setResolveTarget(rec)
-    setResolutionAction(
-      rec.record_kind === 'fuel_purchase'
-        ? 'link_consumption'
-        : rec.duplicate_status === 'conflict'
-          ? 'resolve_conflict'
-          : 'exclude_duplicate'
-    )
+    setResolveError(null)
+    if (rec.duplicate_status === 'conflict') {
+      setResolutionAction('resolve_conflict_with_quantity')
+    } else if (rec.record_kind === 'fuel_purchase') {
+      setResolutionAction('link_consumption')
+      const cons = records.find(
+        (r) => r.record_kind === 'fuel_consumption' && r.duplicate_status !== 'excluded' && r.id !== rec.id
+      )
+      setLinkTargetId(cons?.id || '')
+    } else if (rec.record_kind === 'fuel_consumption' && rec.duplicate_status !== 'exact_duplicate' && rec.duplicate_status !== 'near_duplicate') {
+      setResolutionAction('link_consumption')
+      const purch = records.find(
+        (r) => r.record_kind === 'fuel_purchase' && r.duplicate_status !== 'excluded' && r.id !== rec.id
+      )
+      setLinkTargetId(rec.linked_consumption_record_id || purch?.id || '')
+    } else {
+      setResolutionAction('exclude_duplicate')
+      setLinkTargetId('')
+    }
     setResolveQty(rec.quantity !== null && rec.quantity !== undefined ? String(rec.quantity) : '')
+    setResolveUnit(rec.unit || '')
     setResolveReason('')
-    setLinkTargetId(fuelConsumptionCandidates[0]?.id || '')
   }
 
   const handleConfirmResolve = async () => {
     if (!resolveTarget) return
+    setResolveError(null)
+
+    let preferredQty: number | null | undefined = undefined
+    let preferredUnit: string | null | undefined = undefined
+    if (resolutionAction === 'resolve_conflict_with_quantity') {
+      if (resolveQty.trim() === '') {
+        setResolveError(
+          lang === 'hi'
+            ? 'कृपया सही मात्रा दर्ज करें (0 मान्य है)।'
+            : 'Enter a corrected quantity (0 is valid).'
+        )
+        return
+      }
+      const parsed = parseNumberIN(resolveQty)
+      if (parsed === null || parsed < 0) {
+        setResolveError(
+          lang === 'hi'
+            ? 'मात्रा शून्य या धनात्मक संख्या होनी चाहिए।'
+            : 'Quantity must be zero or a positive number.'
+        )
+        return
+      }
+      preferredQty = parsed
+      preferredUnit = resolveUnit.trim() || resolveTarget.unit || null
+    }
+
+    if (resolutionAction === 'link_consumption' && !linkTargetId) {
+      setResolveError(
+        resolveTarget.record_kind === 'fuel_purchase'
+          ? t('ledger.selectConsumptionToLink')
+          : t('ledger.selectPurchaseToLink')
+      )
+      return
+    }
+
     setResolving(true)
-    const backendResolution =
-      resolutionAction === 'keep_both' || resolutionAction === 'mark_unique'
-        ? 'keep_unique'
-        : resolutionAction === 'resolve_conflict'
-          ? 'resolve_conflict_keep_current'
-          : resolutionAction === 'link_consumption'
-            ? 'link_consumption_to_purchase'
-            : 'exclude_duplicate'
+    const targetId =
+      resolutionAction === 'link_consumption'
+        ? linkTargetId
+        : resolutionAction === 'resolve_conflict_keep_current' ||
+            resolutionAction === 'resolve_conflict_keep_other' ||
+            resolutionAction === 'resolve_conflict_with_quantity'
+          ? resolveTarget.duplicate_of_record_id || null
+          : null
+
     try {
-      await resolveLedgerRecord(resolveTarget.id, {
-        resolution: backendResolution as Parameters<typeof resolveLedgerRecord>[1]['resolution'],
-        target_record_id: resolutionAction === 'link_consumption' ? linkTargetId || null : null,
+      const updated = await resolveLedgerRecord(resolveTarget.id, {
+        resolution: resolutionAction,
+        target_record_id: targetId,
+        preferred_quantity: preferredQty,
+        preferred_unit: preferredUnit,
         reason: resolveReason.trim() || 'manual_resolution',
         version: resolveTarget.version,
-      } as Parameters<typeof resolveLedgerRecord>[1])
+      })
       setResolveTarget(null)
-      toast.success(lang === 'hi' ? 'स्थिति अपडेट की गई।' : 'Resolution applied.')
+      if (resolveTarget.review_status === 'approved' || (updated.invalidated_reports?.length ?? 0) > 0) {
+        toast.warning(t('ledger.invalidatedReportsNotice'))
+      } else {
+        toast.success(lang === 'hi' ? 'स्थिति अपडेट की गई।' : 'Resolution applied.')
+      }
       await loadRecords()
       onDataChanged()
     } catch (err) {
       if (err instanceof ApiError && err.isConflict) {
-        toast.error(t('ledger.versionConflict'))
+        setResolveError(t('ledger.versionConflict'))
       } else {
-        toast.error(err instanceof ApiError ? err.message : t('errors.network'))
+        setResolveError(err instanceof ApiError ? err.message : t('errors.network'))
       }
     } finally {
       setResolving(false)
@@ -435,10 +550,15 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
 
   const handleDelete = async () => {
     if (!deleteTarget) return
+    const wasApproved = deleteTarget.review_status === 'approved'
     try {
       await deleteLedgerRecord(deleteTarget.id)
       setDeleteTarget(null)
-      toast.success(lang === 'hi' ? 'रिकॉर्ड हटाया गया।' : 'Record removed.')
+      if (wasApproved) {
+        toast.warning(t('ledger.invalidatedReportsNotice'))
+      } else {
+        toast.success(lang === 'hi' ? 'रिकॉर्ड हटाया गया।' : 'Record removed.')
+      }
       await loadRecords()
       onDataChanged()
     } catch (err) {
@@ -515,34 +635,44 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
 
   const handleExportFilteredCsv = () => {
     const header = [
-      'id',
       'record_kind',
       'activity_name',
+      'fuel_or_material_type',
       'issuer',
-      'doc_number',
+      'document_type',
+      'document_number',
       'line_number',
+      'issue_date',
+      'period',
       'quantity',
       'unit',
       'amount_inr',
+      'treatment_method',
       'review_status',
       'duplicate_status',
       'factor_version_tag',
       'calculated_co2e_tonnes',
+      'notes',
     ]
     const rows = records.map((r) => [
-      r.id,
       r.record_kind,
       r.activity_name,
+      r.fuel_type ?? r.material_code ?? '',
       r.issuer ?? '',
+      r.doc_type ?? '',
       r.doc_number ?? '',
       r.line_number ?? '',
+      '',
+      period?.label ?? '',
       r.quantity ?? '',
       r.unit ?? '',
       r.amount_inr ?? '',
+      r.treatment_method ?? '',
       r.review_status,
       r.duplicate_status,
       r.factor_version_tag ?? '',
       r.calculated_co2e_tonnes ?? '',
+      r.notes ?? '',
     ])
     downloadCsvFile(`carbonkhata-ledger-${period?.label || 'export'}.csv`, header, rows)
   }
@@ -558,7 +688,7 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
       case 'material_purchase':
         return t('ledger.kindMaterialPurchase')
       case 'waste':
-        return t('statuses.excluded', undefined, 'Waste')
+        return t('ledger.kindWaste')
       case 'process_stage':
         return t('ledger.kindProcessStage', undefined, 'Process stage')
       default:
@@ -627,6 +757,15 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {t('ledger.exportCsv')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={t('ledger.voiceEntry')}
+              onClick={() => setVoiceOpen(true)}
+            >
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('ledger.voiceEntry')}</span>
             </Button>
             <Button variant="outline" size="sm" onClick={() => setCsvOpen(true)}>
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -770,6 +909,7 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                           {rec.issuer ? `${rec.issuer} · ` : ''}
                           {rec.doc_number || t('common.optional')}
                           {rec.line_number ? ` #${rec.line_number}` : ''}
+                          {rec.entry_method ? ` · ${rec.entry_method}` : ''}
                         </div>
                       </button>
                     </TableCell>
@@ -802,14 +942,15 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1">
                         <StatusBadge status={rec.review_status} />
-                        {rec.duplicate_status !== 'unique' ? (
+                        {rec.duplicate_status !== 'unique' &&
+                        rec.duplicate_status !== rec.review_status ? (
                           <StatusBadge status={rec.duplicate_status} />
                         ) : null}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center justify-end gap-1">
-                        {(isConflict || isDup || rec.record_kind === 'fuel_purchase') ? (
+                        {(isConflict || isDup || rec.record_kind === 'fuel_purchase' || rec.record_kind === 'fuel_consumption') ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -819,17 +960,20 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                             title={
                               rec.record_kind === 'fuel_purchase'
                                 ? t('ledger.linkFuelConsumption')
-                                : t('ledger.resolveDuplicate')
+                                : rec.record_kind === 'fuel_consumption' && !isConflict && !isDup
+                                  ? t('ledger.linkFuelPurchase')
+                                  : t('ledger.resolveDuplicate')
                             }
                           >
-                            {rec.record_kind === 'fuel_purchase' ? (
+                            {!isConflict && !isDup && (rec.record_kind === 'fuel_purchase' || rec.record_kind === 'fuel_consumption') ? (
                               <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                             ) : (
                               <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
                             )}
                           </Button>
                         ) : null}
-                        {rec.review_status !== 'approved' &&
+                        {isOwner &&
+                        rec.review_status !== 'approved' &&
                         rec.review_status !== 'excluded' &&
                         !isConflict ? (
                           <Button
@@ -839,7 +983,7 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                             className="h-7 px-2 text-[11px]"
                             onClick={() => handleInlineVerify(rec)}
                           >
-                            {t('statuses.approved')}
+                            {t('ledger.approveAction')}
                           </Button>
                         ) : null}
                         <Button
@@ -879,7 +1023,11 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
             <DialogTitle>
               {editingRecord ? t('common.edit') : t('ledger.addRecord')}
             </DialogTitle>
-            <DialogDescription>{t('ledger.docRefOptional')}</DialogDescription>
+            <DialogDescription>
+              {editingRecord
+                ? t('ledger.editRecordSubtitle')
+                : t('ledger.addRecordSubtitle')}
+            </DialogDescription>
           </DialogHeader>
 
           {editingRecord?.review_status === 'approved' ? (
@@ -926,10 +1074,16 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                 <Input
                   id="rec-name"
                   value={form.activity_name}
-                  onChange={(e) => setForm((p) => ({ ...p, activity_name: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, activity_name: e.target.value }))
+                    clearEditorFieldError('activity_name')
+                  }}
                   placeholder={lang === 'hi' ? 'जैसे ग्रिड बिजली' : 'e.g. Grid electricity'}
                   required
                 />
+                {editorFieldErrors.activity_name ? (
+                  <p className="text-xs text-destructive">{editorFieldErrors.activity_name}</p>
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rec-issuer">
@@ -949,6 +1103,7 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                     value={form.doc_number}
                     onChange={(e) => setForm((p) => ({ ...p, doc_number: e.target.value }))}
                   />
+                  <p className="text-[11px] text-muted-foreground">{t('ledger.docRefOptional')}</p>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="rec-line">{t('ledger.lineNumber')}</Label>
@@ -969,9 +1124,15 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                   inputMode="decimal"
                   className="tabular-nums"
                   value={form.quantity}
-                  onChange={(e) => setForm((p) => ({ ...p, quantity: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, quantity: e.target.value }))
+                    clearEditorFieldError('quantity')
+                  }}
                   placeholder="Blank stays unknown; 0 is valid"
                 />
+                {editorFieldErrors.quantity ? (
+                  <p className="text-xs text-destructive">{editorFieldErrors.quantity}</p>
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rec-unit">{t('common.unit')}</Label>
@@ -996,14 +1157,44 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rec-fuel">
-                  {lang === 'hi' ? 'ईंधन प्रकार' : 'Fuel type'} ({t('common.optional')})
+                  {lang === 'hi' ? 'ईंधन / सामग्री प्रकार' : 'Fuel or material type'} ({t('common.optional')})
                 </Label>
                 <Input
                   id="rec-fuel"
                   value={form.fuel_type}
                   onChange={(e) => setForm((p) => ({ ...p, fuel_type: e.target.value }))}
-                  placeholder="diesel / coal / natural_gas"
+                  placeholder="diesel / coal / purchased_steel"
                 />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="rec-treatment">
+                  {t('ledger.treatmentMethod')} ({t('common.optional')})
+                </Label>
+                <Input
+                  id="rec-treatment"
+                  value={form.treatment_method}
+                  onChange={(e) => setForm((p) => ({ ...p, treatment_method: e.target.value }))}
+                  placeholder="recycled_offsite / landfill / discharged"
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="rec-est">{t('ledger.estimationStatus')}</Label>
+                <Select
+                  value={form.estimation_status}
+                  onValueChange={(v) =>
+                    setForm((p) => ({ ...p, estimation_status: v as EstimationStatus }))
+                  }
+                >
+                  <SelectTrigger id="rec-est">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unknown">{t('ledger.estUnknown')}</SelectItem>
+                    <SelectItem value="measured">{t('ledger.estMeasured')}</SelectItem>
+                    <SelectItem value="estimated">{t('ledger.estEstimated')}</SelectItem>
+                    <SelectItem value="supplier_reported">{t('ledger.estSupplierReported')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div className="space-y-1.5">
@@ -1044,17 +1235,30 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
       <Dialog open={Boolean(resolveTarget)} onOpenChange={(o) => !o && setResolveTarget(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{t('ledger.resolveDuplicate')}</DialogTitle>
+            <DialogTitle>
+              {resolveTarget?.record_kind === 'fuel_purchase' && resolveTarget.duplicate_status !== 'conflict'
+                ? t('ledger.linkFuelConsumption')
+                : resolveTarget?.record_kind === 'fuel_consumption' && resolveTarget.duplicate_status !== 'conflict'
+                  ? t('ledger.linkFuelPurchase')
+                  : t('ledger.resolveDuplicate')}
+            </DialogTitle>
             <DialogDescription>
               {resolveTarget?.activity_name} · {resolveTarget?.doc_number || '—'}
+              {resolveTarget?.quantity !== null && resolveTarget?.quantity !== undefined
+                ? ` (${formatNumberIN(resolveTarget.quantity, 2)} ${resolveTarget.unit || ''})`
+                : ''}
             </DialogDescription>
           </DialogHeader>
+          {resolveError ? <ErrorState kind="conflict" message={resolveError} /> : null}
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="res-action">{t('common.actions')}</Label>
               <Select
                 value={resolutionAction}
-                onValueChange={(v) => setResolutionAction(v as typeof resolutionAction)}
+                onValueChange={(v) => {
+                  setResolveError(null)
+                  setResolutionAction(v as typeof resolutionAction)
+                }}
               >
                 <SelectTrigger id="res-action">
                   <SelectValue />
@@ -1063,8 +1267,14 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                   <SelectItem value="exclude_duplicate">
                     {lang === 'hi' ? 'दोहराव बाहर रखें (साक्ष्य सुरक्षित)' : 'Exclude duplicate (keep evidence)'}
                   </SelectItem>
-                  <SelectItem value="resolve_conflict">
-                    {lang === 'hi' ? 'विवाद हल करें (मान निर्धारित करें)' : 'Resolve conflict (confirm quantity)'}
+                  <SelectItem value="resolve_conflict_keep_current">
+                    {t('ledger.keepCurrent')}
+                  </SelectItem>
+                  <SelectItem value="resolve_conflict_keep_other">
+                    {t('ledger.keepOther')}
+                  </SelectItem>
+                  <SelectItem value="resolve_conflict_with_quantity">
+                    {t('ledger.applyCorrectedQty')}
                   </SelectItem>
                   <SelectItem value="keep_both">
                     {lang === 'hi' ? 'दोनों रिकॉर्ड रखें (अलग डिलीवरी)' : 'Keep both (distinct transaction)'}
@@ -1072,37 +1282,68 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                   <SelectItem value="mark_unique">
                     {lang === 'hi' ? 'अद्वितीय चिह्नित करें' : 'Mark unique'}
                   </SelectItem>
-                  <SelectItem value="link_consumption">
-                    {t('ledger.linkFuelConsumption')}
-                  </SelectItem>
+                  {(resolveTarget?.record_kind === 'fuel_purchase' ||
+                    resolveTarget?.record_kind === 'fuel_consumption') ? (
+                    <SelectItem value="link_consumption">
+                      {resolveTarget.record_kind === 'fuel_purchase'
+                        ? t('ledger.linkFuelConsumption')
+                        : t('ledger.linkFuelPurchase')}
+                    </SelectItem>
+                  ) : null}
                 </SelectContent>
               </Select>
             </div>
 
-            {resolutionAction === 'resolve_conflict' ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="res-qty">
-                  {t('common.quantity')} ({resolveTarget?.unit || ''})
-                </Label>
-                <Input
-                  id="res-qty"
-                  inputMode="decimal"
-                  className="tabular-nums"
-                  value={resolveQty}
-                  onChange={(e) => setResolveQty(e.target.value)}
-                />
+            {resolutionAction === 'resolve_conflict_with_quantity' ? (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1.5 col-span-2">
+                  <Label htmlFor="res-qty">{t('common.quantity')}</Label>
+                  <Input
+                    id="res-qty"
+                    inputMode="decimal"
+                    className="tabular-nums"
+                    value={resolveQty}
+                    onChange={(e) => setResolveQty(e.target.value)}
+                    placeholder="0 is valid"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="res-unit">{t('common.unit')}</Label>
+                  <Input
+                    id="res-unit"
+                    value={resolveUnit}
+                    onChange={(e) => setResolveUnit(e.target.value)}
+                    placeholder="kg / L / kWh"
+                  />
+                </div>
               </div>
             ) : null}
 
             {resolutionAction === 'link_consumption' ? (
               <div className="space-y-1.5">
-                <Label htmlFor="res-link">{t('ledger.kindFuelConsumption')}</Label>
+                <Label htmlFor="res-link">
+                  {resolveTarget?.record_kind === 'fuel_purchase'
+                    ? t('ledger.selectConsumptionToLink')
+                    : t('ledger.selectPurchaseToLink')}
+                </Label>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  {t('ledger.fuelLinkDirectionHint')}
+                </p>
                 <Select value={linkTargetId} onValueChange={setLinkTargetId}>
                   <SelectTrigger id="res-link">
-                    <SelectValue placeholder={t('ledger.kindFuelConsumption')} />
+                    <SelectValue
+                      placeholder={
+                        resolveTarget?.record_kind === 'fuel_purchase'
+                          ? t('ledger.kindFuelConsumption')
+                          : t('ledger.kindFuelPurchase')
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent>
-                    {fuelConsumptionCandidates.map((c) => (
+                    {(resolveTarget?.record_kind === 'fuel_purchase'
+                      ? fuelConsumptionCandidates
+                      : fuelPurchaseCandidates
+                    ).map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.activity_name} · {c.doc_number || c.id.slice(0, 6)} ({c.quantity ?? '—'} {c.unit || ''})
                       </SelectItem>
@@ -1195,7 +1436,7 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
 
           {csvPreview ? (
             <div className="space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs tabular-nums">
                 <div className="rounded-md border border-border p-2">
                   <span className="text-muted-foreground block">Ready</span>
                   <span className="font-semibold text-foreground">{csvPreview.ready_count}</span>
@@ -1207,6 +1448,10 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                 <div className="rounded-md border border-border p-2">
                   <span className="text-muted-foreground block">Conflicts</span>
                   <span className="font-semibold text-destructive">{csvPreview.conflict_count}</span>
+                </div>
+                <div className="rounded-md border border-border p-2">
+                  <span className="text-muted-foreground block">{t('tally.needsPhysicalQty')}</span>
+                  <span className="font-semibold text-warning">{csvPreview.missing_quantity_count ?? 0}</span>
                 </div>
                 <div className="rounded-md border border-border p-2">
                   <span className="text-muted-foreground block">Errors</span>
@@ -1221,24 +1466,42 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
                       <TableHead>#</TableHead>
                       <TableHead>{t('common.status')}</TableHead>
                       <TableHead>{t('ledger.activityName')}</TableHead>
-                      <TableHead>Notes / Errors</TableHead>
+                      <TableHead>Preserved fields / Notes</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {csvPreview.rows.map((r) => (
-                      <TableRow key={r.row_number}>
-                        <TableCell className="tabular-nums text-xs">{r.row_number}</TableCell>
-                        <TableCell>
-                          <StatusBadge status={r.status} />
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {r.raw.activity_name || r.raw.stage_name || Object.values(r.raw)[0] || '—'}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {[...r.errors, ...r.warnings].join('; ') || '—'}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {csvPreview.rows.map((r) => {
+                      const stageBits: string[] = []
+                      if (csvPreview.mode === 'csv_stage') {
+                        if (r.raw.electricity_kwh) stageBits.push(`Elec: ${r.raw.electricity_kwh} kWh`)
+                        if (r.raw.fuel_consumption_amount) {
+                          stageBits.push(`Fuel: ${r.raw.fuel_type || ''} ${r.raw.fuel_consumption_amount} ${r.raw.fuel_unit || ''}`.trim())
+                        }
+                        if (r.raw.raw_materials) stageBits.push(`Materials: ${r.raw.raw_materials}`)
+                        else if (r.raw.material_name || r.raw.material_amount_kg) {
+                          stageBits.push(`Material: ${r.raw.material_name || ''} ${r.raw.material_amount_kg || ''} kg`.trim())
+                        }
+                        if (r.raw.waste_streams) stageBits.push(`Waste: ${r.raw.waste_streams}`)
+                        else if (r.raw.waste_name || r.raw.waste_amount_kg) {
+                          stageBits.push(`Waste: ${r.raw.waste_name || ''} ${r.raw.waste_amount_kg || ''} kg (${r.raw.treatment_method || ''})`.trim())
+                        }
+                      }
+                      const detail = [...stageBits, ...r.errors, ...r.warnings].join('; ')
+                      return (
+                        <TableRow key={`${r.row_number}-${r.status}`}>
+                          <TableCell className="tabular-nums text-xs">{r.row_number}</TableCell>
+                          <TableCell>
+                            <StatusBadge status={r.status} />
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {r.raw.activity_name || r.raw.stage_name || Object.values(r.raw)[0] || '—'}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {detail || '—'}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </div>
@@ -1250,7 +1513,10 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
               {t('common.cancel')}
             </Button>
             {csvPreview ? (
-              <Button onClick={handleCommitCsv} disabled={csvLoading}>
+              <Button
+                onClick={handleCommitCsv}
+                disabled={csvLoading || csvPreview.rows.filter((r) => r.status !== 'error').length === 0}
+              >
                 {csvLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
                 {t('ledger.commitImport')}
               </Button>
@@ -1331,6 +1597,18 @@ export const RecordsLedger: React.FC<RecordsLedgerProps> = ({
           ) : null}
         </SheetContent>
       </Sheet>
+
+      {/* Voice-Assisted Entry Dialog */}
+      <VoiceEntryDialog
+        open={voiceOpen}
+        onOpenChange={setVoiceOpen}
+        facility={facility}
+        period={period}
+        onSavedDrafts={() => {
+          loadRecords()
+          onDataChanged()
+        }}
+      />
 
       {/* Delete confirmation */}
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>

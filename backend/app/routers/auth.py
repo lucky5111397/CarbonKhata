@@ -123,14 +123,14 @@ def _verify_csrf_for_auth_entry(request: Request, session_obj: Optional[DBSessio
     if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid or missing CSRF token.",
+            detail="Your session could not be verified. Refresh the page and try again.",
         )
     if session_obj is not None and not hmac.compare_digest(
         hash_token(header_token), session_obj.csrf_token_hash
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="CSRF token does not match active session.",
+            detail="Your session could not be verified. Refresh the page and try again.",
         )
 
 
@@ -231,11 +231,18 @@ def _build_me_response(db: ORMSession, user: User, session_obj: DBSession) -> Au
 
 @router.get("/csrf", response_model=CsrfResponse)
 def get_csrf_token(
+    request: Request,
     response: Response,
     session_obj: Optional[DBSession] = Depends(get_optional_session),
     db: ORMSession = Depends(get_db),
 ) -> CsrfResponse:
-    """Issue a readable double-submit CSRF cookie bound to the active session if signed in."""
+    """Return the active double-submit token or issue a replacement if needed."""
+    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    if session_obj is not None and cookie_token and hmac.compare_digest(
+        hash_token(cookie_token), session_obj.csrf_token_hash
+    ):
+        return CsrfResponse(csrf_token=cookie_token)
+
     token = issue_csrf_token()
     if session_obj is not None:
         session_obj.csrf_token_hash = hash_token(token)

@@ -26,6 +26,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false as sa_false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -161,6 +162,47 @@ class ScenarioObjective(_StrValueEnum):
     MAX_NET_SAVINGS = "max_net_savings"
     MAX_AVOIDED_EMISSIONS = "max_avoided_emissions"
     MAX_NPV = "max_npv"
+    MIN_INVESTMENT_FOR_TARGET = "min_investment_for_target"
+    BALANCED_COST_CARBON = "balanced_cost_carbon"
+
+
+class EntryMethod(_StrValueEnum):
+    MANUAL = "manual"
+    VOICE_LOCAL = "voice_local"
+    DOCUMENT_EXTRACTION = "document_extraction"
+    CSV_LEDGER = "csv_ledger"
+    CSV_STAGE = "csv_stage"
+    TALLY_XML = "tally_xml"
+    TALLY_CSV = "tally_csv"
+
+
+class EstimationStatus(_StrValueEnum):
+    MEASURED = "measured"
+    ESTIMATED = "estimated"
+    SUPPLIER_REPORTED = "supplier_reported"
+    UNKNOWN = "unknown"
+
+
+class FactorVerificationState(_StrValueEnum):
+    VERIFIED_PRIMARY = "verified_primary"
+    REFERENCE_UNVERIFIED = "reference_unverified"
+    ILLUSTRATIVE = "illustrative"
+    SUPPLIER_EPD = "supplier_epd"
+    ORG_CUSTOM = "org_custom"
+    UNVERIFIED = "unverified"
+
+
+class AnomalySeverity(_StrValueEnum):
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class AnomalyReviewStatus(_StrValueEnum):
+    OPEN = "open"
+    ACKNOWLEDGED = "acknowledged"
+    RESOLVED = "resolved"
+    DISMISSED = "dismissed"
 
 
 class ImplementationStatus(_StrValueEnum):
@@ -168,6 +210,46 @@ class ImplementationStatus(_StrValueEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     PAUSED = "paused"
+    RECOMMENDED = "recommended"
+    SHORTLISTED = "shortlisted"
+    APPROVED = "approved"
+    SCHEDULED = "scheduled"
+    IMPLEMENTED = "implemented"
+    MONITORING = "monitoring"
+    EVALUATED = "evaluated"
+    CLOSED = "closed"
+
+
+class VerificationTier(_StrValueEnum):
+    SELF_REPORTED = "self_reported"
+    ESTIMATED = "estimated"
+    INDEPENDENTLY_VERIFIED = "independently_verified"
+
+
+class TargetMetric(_StrValueEnum):
+    ABSOLUTE_TCO2E = "absolute_tco2e"
+    INTENSITY_KG_PER_UNIT = "intensity_kg_per_unit"
+
+
+class TargetStatus(_StrValueEnum):
+    DRAFT = "draft"
+    PROPOSED = "proposed"
+    ACCEPTED = "accepted"
+    COUNTER_PROPOSED = "counter_proposed"
+    REJECTED = "rejected"
+    IN_PROGRESS = "in_progress"
+    ACHIEVED = "achieved"
+    EXPIRED = "expired"
+    WITHDRAWN = "withdrawn"
+
+
+class PassportStatus(_StrValueEnum):
+    ACTIVE = "active"
+    REVOKED = "revoked"
+    SUPERSEDED = "superseded"
+    EXPIRED = "expired"
+    WITHDRAWN = "withdrawn"
+    INVALIDATED = "invalidated"
 
 
 class ReportType(_StrValueEnum):
@@ -277,6 +359,10 @@ class Facility(TimestampMixin, Base):
     state: Mapped[str | None] = mapped_column(String(120), nullable=True)
     industry: Mapped[str | None] = mapped_column(String(160), nullable=True)
     grid_region: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    expected_evidence_json: Mapped[dict[str, Any] | list[Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
@@ -383,6 +469,13 @@ class ReportingPeriod(TimestampMixin, Base):
     production_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     production_unit: Mapped[str | None] = mapped_column(String(64), nullable=True)
     electricity_tariff_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    revenue_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    boundary_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    product_mix_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    expected_evidence_json: Mapped[dict[str, Any] | list[Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
     status: Mapped[str] = mapped_column(
         _enum_col(PeriodStatus, "period_status", 24),
         default=PeriodStatus.OPEN.value,
@@ -639,6 +732,9 @@ class ActivityRecord(TimestampMixin, Base):
     source_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_page: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    entry_method: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    unit_conversion_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    estimation_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     duplicate_key: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     duplicate_status: Mapped[str] = mapped_column(
         _enum_col(DuplicateStatus, "duplicate_status", 24),
@@ -746,6 +842,16 @@ class FactorVersion(TimestampMixin, Base):
     effective_from: Mapped[date] = mapped_column(Date, nullable=False)
     effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
     version_tag: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    page_or_table: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    original_unit: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    conversion_factor: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+    conversion_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    methodology: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    verification_state: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    biogenic_co2_memo_per_unit: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 6),
+        nullable=True,
+    )
     is_illustrative: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     review_status: Mapped[str] = mapped_column(
         _enum_col(FactorReviewStatus, "factor_review_status", 16),
@@ -846,7 +952,8 @@ class UpgradeOption(TimestampMixin, Base):
         nullable=False,
     )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    upfront_cost_inr: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    # NULL represents unknown investment cost; explicit 0 represents zero upfront capex.
+    upfront_cost_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     annual_extra_cost_inr: Mapped[Decimal] = mapped_column(
         Numeric(18, 2),
         default=Decimal("0"),
@@ -865,6 +972,44 @@ class UpgradeOption(TimestampMixin, Base):
     depends_on_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     mutually_exclusive_group: Mapped[str | None] = mapped_column(String(120), nullable=True)
     overlap_group: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    action_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    is_zero_investment_candidate: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=sa_false(),
+        nullable=False,
+    )
+    is_mandatory: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=sa_false(),
+        nullable=False,
+    )
+    lead_time_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deadline_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    downtime_hours: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    production_impact_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    risks_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    implementation_steps_json: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    required_inputs_json: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    verification_method: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resource_caps_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    compatibility_group: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    avoided_fuel_json: Mapped[dict[str, Any] | list[dict[str, Any]] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+    avoided_material_json: Mapped[dict[str, Any] | list[dict[str, Any]] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+    payback_ceiling_months: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    is_tariff_shift_only: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=sa_false(),
+        nullable=False,
+    )
     is_private: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -904,11 +1049,185 @@ class Scenario(TimestampMixin, Base):
     selected_option_ids_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     params_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     result_summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    target_tco2e_reduction: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    baseline_snapshot_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("calculation_snapshots.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    solver_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    is_globally_optimal: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    constraints_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    evidence_versions_json: Mapped[list[dict[str, Any]] | dict[str, Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
     is_projected: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_by_user_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+
+class BuyerTarget(TimestampMixin, Base):
+    __tablename__ = "buyer_targets"
+    __table_args__ = (
+        CheckConstraint("current_revision >= 1", name="current_revision_positive"),
+        CheckConstraint("version >= 1", name="version_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    supplier_org_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("organisations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    buyer_org_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("organisations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    buyer_relationship_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("buyer_relationships.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    facility_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("facilities.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    baseline_period_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("reporting_periods.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    target_period_label: Mapped[str] = mapped_column(String(100), nullable=False)
+    target_start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    target_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    scopes_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    metric: Mapped[str] = mapped_column(
+        _enum_col(TargetMetric, "target_metric", 32),
+        nullable=False,
+    )
+    reduction_pct: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+    deadline_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    measurement_method: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    production_requirement_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expected_output_qty: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    expected_output_unit: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(
+        _enum_col(TargetStatus, "target_status", 32),
+        default=TargetStatus.DRAFT.value,
+        nullable=False,
+        index=True,
+    )
+    current_revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    proposed_by_role: Mapped[str] = mapped_column(String(24), nullable=False)
+    proposed_by_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    achieved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Supplier-approved buyer-visible counterproposal ONLY.
+    shared_counter_projection_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+    # Supplier-private plan — NEVER expose to buyer roles.
+    supplier_private_plan_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+    linked_scenario_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("scenarios.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    linked_passport_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    revisions: Mapped[list["BuyerTargetRevision"]] = relationship(
+        back_populates="target",
+        cascade="all, delete-orphan",
+    )
+
+
+class BuyerTargetRevision(Base):
+    __tablename__ = "buyer_target_revisions"
+    __table_args__ = (
+        UniqueConstraint("target_id", "revision", name="uq_buyer_target_revisions_target_rev"),
+        CheckConstraint("revision >= 1", name="revision_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    target_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("buyer_targets.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    status_at_revision: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(24), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    buyer_visible_payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    supplier_private_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    change_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+    target: Mapped["BuyerTarget"] = relationship(back_populates="revisions")
+
+
+class FinancingScenario(TimestampMixin, Base):
+    __tablename__ = "financing_scenarios"
+    __table_args__ = (CheckConstraint("version >= 1", name="version_positive"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    org_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("organisations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    facility_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("facilities.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    upgrade_option_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("upgrade_options.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    scheme_code: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    scheme_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    inputs_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    result_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
     )
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
@@ -940,18 +1259,78 @@ class ImplementationItem(TimestampMixin, Base):
         ForeignKey("scenarios.id", ondelete="SET NULL"),
         nullable=True,
     )
+    target_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("buyer_targets.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     status: Mapped[str] = mapped_column(
         _enum_col(ImplementationStatus, "implementation_status", 24),
         default=ImplementationStatus.PLANNED.value,
         nullable=False,
     )
+    overlap_group: Mapped[str | None] = mapped_column(String(120), nullable=True)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    implemented_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    planned_upfront_cost_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    actual_upfront_cost_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    planned_annual_extra_cost_inr: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 2),
+        nullable=True,
+    )
+    actual_annual_extra_cost_inr: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 2),
+        nullable=True,
+    )
     expected_monthly_kwh_saved: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     expected_annual_savings_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    frozen_forecast_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     actual_readings_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    evidence_document_ids_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    verification_tier: Mapped[str | None] = mapped_column(
+        _enum_col(VerificationTier, "verification_tier", 32),
+        nullable=True,
+    )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    revisions: Mapped[list["ImplementationRevision"]] = relationship(
+        back_populates="implementation",
+        cascade="all, delete-orphan",
+    )
+
+
+class ImplementationRevision(Base):
+    __tablename__ = "implementation_revisions"
+    __table_args__ = (
+        UniqueConstraint("implementation_id", "revision", name="uq_implementation_revisions_impl_rev"),
+        CheckConstraint("revision >= 1", name="revision_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    implementation_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("implementation_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    status_at_revision: Mapped[str] = mapped_column(String(32), nullable=False)
+    snapshot_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    change_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    changed_by_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+    implementation: Mapped["ImplementationItem"] = relationship(back_populates="revisions")
 
 
 # ---------------------------------------------------------------------------
@@ -1271,6 +1650,146 @@ class AuditEvent(Base):
     summary_safe: Mapped[str] = mapped_column(Text, nullable=False)
     metadata_safe_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+        index=True,
+    )
+
+
+class AnomalyReview(TimestampMixin, Base):
+    __tablename__ = "anomaly_reviews"
+    __table_args__ = (
+        UniqueConstraint("org_id", "alert_key", name="uq_anomaly_reviews_org_alert_key"),
+        Index("ix_anomaly_reviews_scope", "org_id", "facility_id", "period_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    org_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("organisations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    facility_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("facilities.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    period_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("reporting_periods.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    alert_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    metric_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    severity: Mapped[str] = mapped_column(
+        _enum_col(AnomalySeverity, "anomaly_severity", 24),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        _enum_col(AnomalyReviewStatus, "anomaly_review_status", 24),
+        default=AnomalyReviewStatus.OPEN.value,
+        nullable=False,
+    )
+    observed_value: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    expected_value: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    method: Mapped[str] = mapped_column(String(120), nullable=False)
+    evidence_ids_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CarbonPassport(TimestampMixin, Base):
+    __tablename__ = "carbon_passports"
+    __table_args__ = (CheckConstraint("version >= 1", name="version_positive"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    # Opaque CSPRNG reference code — non-authorising lookup key only.
+    reference_code: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    report_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("reports.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    report_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    supplier_org_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("organisations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    facility_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("facilities.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    period_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("reporting_periods.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        _enum_col(PassportStatus, "passport_status", 24),
+        default=PassportStatus.ACTIVE.value,
+        nullable=False,
+        index=True,
+    )
+    passport_payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    consented_extra_fields_json: Mapped[list[str] | dict[str, Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+    issued_by_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    superseded_by_passport_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+
+class PassportAccessLog(Base):
+    __tablename__ = "passport_access_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    passport_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("carbon_passports.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    # Store ONLY SHA-256 hash of reference code — zero raw codes, tokens, or secrets.
+    reference_code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    accessor_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    accessor_org_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("organisations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    outcome: Mapped[str] = mapped_column(String(40), nullable=False)
+    route: Mapped[str] = mapped_column(String(80), nullable=False)
+    accessed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utc_now,
         nullable=False,

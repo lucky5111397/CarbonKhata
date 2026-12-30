@@ -955,7 +955,7 @@ export const SankeyFlow: React.FC<SankeyFlowProps> = ({
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    Select any node above to inspect its exact value and factor version metadata from the backend calculation.
+                    {t('flow.factorDetailsHint')}
                   </p>
                 )}
               </div>

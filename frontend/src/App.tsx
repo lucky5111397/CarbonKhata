@@ -31,6 +31,7 @@ import {
   generateRecommendations,
   getMe,
   listPeriods,
+  listUpgradeOptions,
   logout,
   optimizeUpgrades,
   resetDemoWorkspace,
@@ -52,6 +53,7 @@ import type {
   BudgetOptimizationResult,
   LedgerCalculation,
   ReportingPeriod,
+  UpgradeOption,
 } from '@/types/platform'
 import type { AuditInput, AuditResult, CircularIntervention } from '@/types/audit'
 
@@ -68,6 +70,9 @@ const RecommendationCards = lazy(() =>
 const WhatIfSimulator = lazy(() =>
   import('@/components/WhatIfSimulator').then((m) => ({ default: m.WhatIfSimulator }))
 )
+const DataEvidenceView = lazy(() =>
+  import('@/components/DataEvidenceView').then((m) => ({ default: m.DataEvidenceView }))
+)
 const TrendsForecastView = lazy(() =>
   import('@/components/TrendsForecastView').then((m) => ({ default: m.TrendsForecastView }))
 )
@@ -83,31 +88,59 @@ const AuditWizard = lazy(() =>
 const ChatAssistant = lazy(() =>
   import('@/components/ChatAssistant').then((m) => ({ default: m.ChatAssistant }))
 )
+const FinancingView = lazy(() =>
+  import('@/components/FinancingView').then((m) => ({ default: m.FinancingView }))
+)
+const ImpactTrackerView = lazy(() =>
+  import('@/components/ImpactTrackerView').then((m) => ({ default: m.ImpactTrackerView }))
+)
+const PassportVerifyView = lazy(() =>
+  import('@/components/PassportVerifyView').then((m) => ({ default: m.PassportVerifyView }))
+)
 
 const ALL_ROUTES: AppRoute[] = [
   'overview',
   'ledger',
   'documents',
+  'evidence',
   'tally',
   'hotspots',
   'flow',
   'trends',
   'upgrades',
   'simulator',
+  'financing',
+  'impact',
   'reports',
   'onboarding',
   'settings',
   'buyer_reports',
+  'buyer_targets',
   'buyer_rollup',
   'buyer_clarifications',
 ]
 
 const BUYER_ROUTES = new Set<AppRoute>([
   'buyer_reports',
+  'buyer_targets',
   'buyer_rollup',
   'buyer_clarifications',
   'reports',
 ])
+
+function readPassportRefFromHash(): string | null {
+  if (typeof window === 'undefined') return null
+  const raw = window.location.hash.replace(/^#\/?/, '').trim()
+  if (raw.startsWith('passport/')) {
+    const code = raw.slice('passport/'.length)
+    try {
+      return decodeURIComponent(code).trim() || null
+    } catch {
+      return code || null
+    }
+  }
+  return null
+}
 
 function readRouteFromHash(): AppRoute {
   if (typeof window === 'undefined') return 'overview'
@@ -123,6 +156,8 @@ function getRouteLabelKey(route: AppRoute): string {
       return 'nav.ledger'
     case 'documents':
       return 'nav.documents'
+    case 'evidence':
+      return 'nav.evidence'
     case 'tally':
       return 'nav.tally'
     case 'hotspots':
@@ -135,6 +170,10 @@ function getRouteLabelKey(route: AppRoute): string {
       return 'nav.upgrades'
     case 'simulator':
       return 'nav.simulator'
+    case 'financing':
+      return 'nav.financing'
+    case 'impact':
+      return 'nav.impact'
     case 'reports':
       return 'nav.reports'
     case 'onboarding':
@@ -143,6 +182,8 @@ function getRouteLabelKey(route: AppRoute): string {
       return 'nav.settings'
     case 'buyer_reports':
       return 'nav.buyerReports'
+    case 'buyer_targets':
+      return 'nav.buyerTargets'
     case 'buyer_rollup':
       return 'nav.buyerRollup'
     case 'buyer_clarifications':
@@ -156,6 +197,7 @@ function getRouteGroupKey(route: AppRoute): string | null {
   switch (route) {
     case 'ledger':
     case 'documents':
+    case 'evidence':
     case 'tally':
       return 'nav.groups.records'
     case 'hotspots':
@@ -165,18 +207,101 @@ function getRouteGroupKey(route: AppRoute): string | null {
     case 'upgrades':
     case 'simulator':
       return 'nav.groups.planning'
+    case 'financing':
+      return 'nav.groups.financing'
+    case 'impact':
+      return 'nav.groups.impact'
     case 'reports':
       return 'nav.groups.reporting'
     case 'onboarding':
     case 'settings':
       return 'nav.groups.workspace'
     case 'buyer_reports':
+    case 'buyer_targets':
     case 'buyer_rollup':
     case 'buyer_clarifications':
       return 'nav.groups.buyer'
     default:
       return null
   }
+}
+
+function readInviteTokenFromSearch(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const token = new URLSearchParams(window.location.search).get('invite')
+    return token && token.trim() ? token.trim() : null
+  } catch {
+    return null
+  }
+}
+
+function clearInviteTokenFromUrl(): void {
+  if (typeof window === 'undefined') return
+  try {
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('invite')) {
+      url.searchParams.delete('invite')
+      const next = `${url.pathname}${url.search}${url.hash}`
+      window.history.replaceState({}, '', next)
+    }
+  } catch {
+    // Ignore history API issues
+  }
+}
+
+function computeAnnualizedElectricity(
+  calc: LedgerCalculation | null,
+  period: ReportingPeriod | null,
+  isDemo: boolean
+): { annualKwh: number | undefined; factor: number | undefined } {
+  if (!calc) return { annualKwh: undefined, factor: isDemo ? 0.7 : undefined }
+  const elecLines = calc.inclusions.filter((i) => i.record_kind === 'electricity')
+  if (elecLines.length === 0) {
+    return { annualKwh: undefined, factor: isDemo ? 0.7 : undefined }
+  }
+  let totalKwh = 0
+  let hasAnyKwh = false
+  let factor: number | undefined = undefined
+  for (const line of elecLines) {
+    const rawQty = line.normalised_quantity ?? line.quantity
+    const rawUnit = (line.normalised_unit ?? line.unit ?? '').trim().toLowerCase()
+    if (rawQty !== null && rawQty !== undefined && Number.isFinite(rawQty)) {
+      let kwh = rawQty
+      if (rawUnit === 'mwh') kwh = rawQty * 1000
+      else if (rawUnit === 'wh') kwh = rawQty / 1000
+      totalKwh += kwh
+      hasAnyKwh = true
+    }
+    if (factor === undefined && line.factor_value !== null && line.factor_value !== undefined) {
+      factor = line.factor_value
+    }
+  }
+  if (!hasAnyKwh) {
+    return { annualKwh: undefined, factor: factor ?? (isDemo ? 0.7 : undefined) }
+  }
+  let annualKwh = totalKwh * 12
+  if (period?.start_date && period?.end_date) {
+    const start = new Date(`${period.start_date}T00:00:00Z`)
+    const end = new Date(`${period.end_date}T00:00:00Z`)
+    if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
+      const days = Math.floor((end.getTime() - start.getTime()) / 86400000) + 1
+      const lastDayOfStartMonth = new Date(
+        Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)
+      ).getUTCDate()
+      const isFullCalendarMonth =
+        start.getUTCFullYear() === end.getUTCFullYear() &&
+        start.getUTCMonth() === end.getUTCMonth() &&
+        start.getUTCDate() === 1 &&
+        end.getUTCDate() === lastDayOfStartMonth
+      if (isFullCalendarMonth) {
+        annualKwh = totalKwh * 12
+      } else if (days > 0) {
+        annualKwh = (totalKwh * 365) / days
+      }
+    }
+  }
+  return { annualKwh, factor: factor ?? (isDemo ? 0.7 : undefined) }
 }
 
 function ViewSkeleton() {
@@ -199,6 +324,12 @@ export function App() {
   const [auth, setAuth] = useState<AuthContext | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [authBootError, setAuthBootError] = useState<string | null>(null)
+  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(() =>
+    readInviteTokenFromSearch()
+  )
+  const [passportRef, setPassportRef] = useState<string | null>(() => readPassportRefFromHash())
+  const [selectedBuyerReportId, setSelectedBuyerReportId] = useState<string | null>(null)
+  const [upgradeOptions, setUpgradeOptions] = useState<UpgradeOption[]>([])
 
   const [route, setRouteState] = useState<AppRoute>(() => readRouteFromHash())
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -225,8 +356,10 @@ export function App() {
   const [usingLegacyPreset, setUsingLegacyPreset] = useState(false)
 
   const overviewAbortRef = useRef<AbortController | null>(null)
+  const initialSessionLoadedRef = useRef(false)
 
   const navigate = useCallback((next: AppRoute) => {
+    setPassportRef(null)
     setRouteState(next)
     if (typeof window !== 'undefined' && window.location.hash !== `#/${next}`) {
       window.location.hash = `/${next}`
@@ -234,27 +367,55 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [])
 
-  // Sync browser back/forward buttons via hashchange
+  // Sync browser back/forward buttons via hashchange (including #/passport/:ref)
   useEffect(() => {
     const onHashChange = () => {
-      setRouteState(readRouteFromHash())
+      const ref = readPassportRefFromHash()
+      setPassportRef(ref)
+      if (!ref) {
+        setRouteState(readRouteFromHash())
+      }
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
-  // Enforce RBAC route isolation whenever role changes
+  // Enforce RBAC route isolation whenever role changes (do NOT hijack #/passport/:ref!)
   useEffect(() => {
-    if (!auth) return
+    if (!auth || passportRef) return
     if (auth.role === 'buyer_reviewer' && !BUYER_ROUTES.has(route)) {
       navigate('buyer_reports')
     } else if (
       auth.role !== 'buyer_reviewer' &&
-      (route === 'buyer_reports' || route === 'buyer_rollup' || route === 'buyer_clarifications')
+      (route === 'buyer_reports' ||
+        route === 'buyer_targets' ||
+        route === 'buyer_rollup' ||
+        route === 'buyer_clarifications')
     ) {
       navigate('overview')
     }
-  }, [auth, route, navigate])
+  }, [auth, route, passportRef, navigate])
+
+  // Load owner upgrade options when visiting Financing or Impact Tracking views
+  useEffect(() => {
+    if (
+      !auth ||
+      auth.role !== 'owner' ||
+      !auth.active_org ||
+      (route !== 'financing' && route !== 'impact')
+    ) {
+      return
+    }
+    const controller = new AbortController()
+    listUpgradeOptions(auth.active_facility?.id, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) setUpgradeOptions(res)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setUpgradeOptions([])
+      })
+    return () => controller.abort()
+  }, [auth?.active_org?.id, auth?.active_facility?.id, auth?.role, route, dataVersion])
 
   const loadSession = useCallback(async () => {
     setAuthLoading(true)
@@ -278,6 +439,8 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    if (initialSessionLoadedRef.current) return
+    initialSessionLoadedRef.current = true
     loadSession()
   }, [loadSession])
 
@@ -344,25 +507,32 @@ export function App() {
       const tariff = tariffRaw !== null && tariffRaw !== undefined ? Number(tariffRaw) : null
 
       if (budget !== null && Number.isFinite(budget) && tariff !== null && Number.isFinite(tariff) && tariff > 0) {
-        const elecLine = calc.inclusions.find((i) => i.record_kind === 'electricity')
-        const monthlyKwh = elecLine?.normalised_quantity ?? null
-        const elecFactor = elecLine?.factor_value ?? (auth.active_org.is_demo_sandbox ? 0.7 : null)
-        try {
-          const opt = await optimizeUpgrades(
-            {
-              facility_id: auth.active_facility.id,
-              period_id: activePeriodId,
-              budget_inr: budget,
-              tariff_inr_per_kwh: tariff,
-              objective: 'shortest_payback',
-              baseline_annual_kwh: monthlyKwh !== null ? monthlyKwh * 12 : null,
-              electricity_factor_kg_per_kwh: elecFactor,
-              language: lang,
-            },
-            { signal: controller.signal }
-          )
-          setOptimization(opt)
-        } catch {
+        const periodForCalc = periods.find((p) => p.id === activePeriodId) ?? null
+        const { annualKwh, factor: elecFactor } = computeAnnualizedElectricity(
+          calc,
+          periodForCalc,
+          Boolean(auth.active_org.is_demo_sandbox)
+        )
+        if (elecFactor !== undefined && elecFactor > 0) {
+          try {
+            const opt = await optimizeUpgrades(
+              {
+                facility_id: auth.active_facility.id,
+                period_id: activePeriodId,
+                budget_inr: budget,
+                tariff_inr_per_kwh: tariff,
+                objective: 'shortest_payback',
+                baseline_annual_kwh: annualKwh ?? null,
+                electricity_factor_kg_per_kwh: elecFactor,
+                language: lang,
+              },
+              { signal: controller.signal }
+            )
+            setOptimization(opt)
+          } catch {
+            setOptimization(null)
+          }
+        } else {
           setOptimization(null)
         }
       } else {
@@ -377,7 +547,7 @@ export function App() {
         setOverviewLoading(false)
       }
     }
-  }, [auth, activePeriodId, lang, t])
+  }, [auth, activePeriodId, periods, lang, t])
 
   useEffect(() => {
     loadOverviewData()
@@ -399,10 +569,20 @@ export function App() {
     }
   }, [t])
 
-  const handleAuthenticated = (ctx: AuthContext) => {
+  const handleAuthenticated = (ctx: AuthContext, opts?: { inviteConsumed?: boolean }) => {
     setAuth(ctx)
     setAuthBootError(null)
+    if (opts?.inviteConsumed) {
+      setPendingInviteToken(null)
+      clearInviteTokenFromUrl()
+    }
     if (ctx.user.preferred_language) setLang(ctx.user.preferred_language)
+    // Preserve #/passport/:ref deep link through login/signup!
+    const preservedRef = passportRef ?? readPassportRefFromHash()
+    if (preservedRef) {
+      setPassportRef(preservedRef)
+      return
+    }
     if (ctx.role === 'buyer_reviewer') {
       navigate('buyer_reports')
     } else if (!ctx.active_org?.onboarding_completed && !ctx.active_org?.is_demo_sandbox) {
@@ -414,7 +594,20 @@ export function App() {
 
   const handleSwitchOrg = async (orgId: string) => {
     try {
+      overviewAbortRef.current?.abort()
       const next = await switchContext({ org_id: orgId })
+      setLedgerCalc(null)
+      setOptimization(null)
+      setOverviewError(null)
+      setPeriods([])
+      setActivePeriodId(null)
+      setSelectedBuyerReportId(null)
+      setAuditInput(null)
+      setAuditResult(null)
+      setLegacyRecs([])
+      setActiveInterventionIds([])
+      setUsingLegacyPreset(false)
+      setUpgradeOptions([])
       setAuth(next)
       setDataVersion((v) => v + 1)
       if (next.role === 'buyer_reviewer') navigate('buyer_reports')
@@ -427,7 +620,14 @@ export function App() {
   const handleSwitchFacility = async (facilityId: string) => {
     if (!auth?.active_org) return
     try {
+      overviewAbortRef.current?.abort()
       const next = await switchContext({ org_id: auth.active_org.id, facility_id: facilityId })
+      setLedgerCalc(null)
+      setOptimization(null)
+      setOverviewError(null)
+      setPeriods([])
+      setActivePeriodId(null)
+      setUpgradeOptions([])
       setAuth(next)
       setDataVersion((v) => v + 1)
     } catch (err) {
@@ -436,6 +636,7 @@ export function App() {
   }
 
   const handleSignOut = async () => {
+    setAuthLoading(true)
     try {
       await logout()
     } catch {
@@ -449,7 +650,10 @@ export function App() {
       setAuditResult(null)
       setLegacyRecs([])
       setUsingLegacyPreset(false)
+      setUpgradeOptions([])
+      setPassportRef(null)
       window.location.hash = ''
+      setAuthLoading(false)
     }
   }
 
@@ -513,6 +717,7 @@ export function App() {
     return (
       <AuthScreen
         onAuthenticated={handleAuthenticated}
+        initialInviteToken={pendingInviteToken}
         backendError={authBootError}
       />
     )
@@ -525,17 +730,11 @@ export function App() {
   const isBuyer = auth.role === 'buyer_reviewer'
   const routeGroupKey = getRouteGroupKey(route)
 
-  const elecLine = ledgerCalc?.inclusions.find((i) => i.record_kind === 'electricity')
-  const baselineAnnualKwh =
-    elecLine?.normalised_quantity !== null && elecLine?.normalised_quantity !== undefined
-      ? elecLine.normalised_quantity * 12
-      : undefined
-  const elecFactor =
-    elecLine?.factor_value !== null && elecLine?.factor_value !== undefined
-      ? elecLine.factor_value
-      : isDemo
-        ? 0.7
-        : undefined
+  const { annualKwh: baselineAnnualKwh, factor: elecFactor } = computeAnnualizedElectricity(
+    ledgerCalc,
+    activePeriod,
+    isDemo
+  )
   const orgTariff =
     activeOrg?.electricity_tariff_inr !== null && activeOrg?.electricity_tariff_inr !== undefined
       ? Number(activeOrg.electricity_tariff_inr)
@@ -610,10 +809,7 @@ export function App() {
           >
             <div className="flex items-start sm:items-center gap-2 text-foreground">
               <ShieldAlert className="h-4 w-4 text-warning shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
-              <span>
-                <strong className="font-semibold">{t('demoBanner.badge')}:</strong>{' '}
-                {t('demoBanner.message')}
-              </span>
+              <span>{t('demoBanner.message')}</span>
             </div>
             {auth.role === 'owner' ? (
               <Button
@@ -648,7 +844,7 @@ export function App() {
                   {activeOrg?.name || t('app.name')}
                 </BreadcrumbLink>
               </BreadcrumbItem>
-              {routeGroupKey && route !== 'overview' ? (
+              {!passportRef && routeGroupKey && route !== 'overview' ? (
                 <>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem>
@@ -658,15 +854,29 @@ export function App() {
               ) : null}
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbPage>{t(getRouteLabelKey(route))}</BreadcrumbPage>
+                <BreadcrumbPage>
+                  {passportRef ? t('passport.verifyTitle') : t(getRouteLabelKey(route))}
+                </BreadcrumbPage>
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
 
           <PWAInstallPrompt />
 
-          {route === 'overview' && !isBuyer ? (
+          {passportRef ? (
+            <Suspense fallback={<ViewSkeleton />}>
+              <PassportVerifyView
+                key={`${auth.user.id}:${auth.role}:${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}:${passportRef}`}
+                referenceCode={passportRef}
+                onBack={() => navigate(isBuyer ? 'buyer_reports' : 'overview')}
+              />
+            </Suspense>
+          ) : null}
+
+          {!passportRef && route === 'overview' && !isBuyer ? (
             <OverviewView
+              org={activeOrg}
+              role={auth.role}
               facility={activeFacility}
               period={activePeriod}
               isDemo={isDemo}
@@ -681,27 +891,31 @@ export function App() {
             />
           ) : null}
 
-          {route === 'ledger' && !isBuyer && activeOrg ? (
+          {!passportRef && route === 'ledger' && !isBuyer && activeOrg ? (
             <RecordsLedger
+              key={`${activeOrg.id}:${activeFacility?.id ?? 'fac'}`}
               orgId={activeOrg.id}
               facility={activeFacility}
               period={activePeriod}
+              role={auth.role ?? undefined}
               isDemo={isDemo}
               onDataChanged={() => setDataVersion((v) => v + 1)}
               onNavigate={(r) => navigate(r)}
             />
           ) : null}
 
-          {route === 'documents' && !isBuyer ? (
+          {!passportRef && route === 'documents' && !isBuyer ? (
             <DocumentReview
+              key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}`}
               facility={activeFacility}
               period={activePeriod}
               onConfirmedToLedger={() => setDataVersion((v) => v + 1)}
             />
           ) : null}
 
-          {route === 'tally' && !isBuyer ? (
+          {!passportRef && route === 'tally' && !isBuyer ? (
             <TallyImportView
+              key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}`}
               facility={activeFacility}
               period={activePeriod}
               onImported={() => {
@@ -711,8 +925,9 @@ export function App() {
             />
           ) : null}
 
-          {route === 'onboarding' && !isBuyer && activeOrg ? (
+          {!passportRef && route === 'onboarding' && !isBuyer && activeOrg ? (
             <OnboardingWizard
+              key={activeOrg.id}
               org={activeOrg}
               facilities={auth.facilities}
               periods={periods}
@@ -722,8 +937,9 @@ export function App() {
             />
           ) : null}
 
-          {route === 'settings' && !isBuyer && activeOrg ? (
+          {!passportRef && route === 'settings' && !isBuyer && activeOrg ? (
             <WorkspaceSettings
+              key={activeOrg.id}
               org={activeOrg}
               facilities={auth.facilities}
               periods={periods}
@@ -733,7 +949,7 @@ export function App() {
           ) : null}
 
           <Suspense fallback={<ViewSkeleton />}>
-            {route === 'hotspots' && !isBuyer ? (
+            {!passportRef && route === 'hotspots' && !isBuyer ? (
               <HotspotAnalyzer
                 ledgerCalc={ledgerCalc}
                 auditResult={usingLegacyPreset ? auditResult : null}
@@ -741,7 +957,7 @@ export function App() {
               />
             ) : null}
 
-            {route === 'flow' && !isBuyer ? (
+            {!passportRef && route === 'flow' && !isBuyer ? (
               <SankeyFlow
                 ledgerCalc={ledgerCalc}
                 auditResult={usingLegacyPreset ? auditResult : null}
@@ -750,16 +966,33 @@ export function App() {
               />
             ) : null}
 
-            {route === 'trends' && !isBuyer ? (
+            {!passportRef && route === 'evidence' && !isBuyer ? (
+              <DataEvidenceView
+                key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}:${activePeriod?.id ?? 'per'}`}
+                facility={activeFacility}
+                period={activePeriod}
+                role={auth.role ?? undefined}
+                onNavigateToRecord={(_recordId, targetRoute) =>
+                  navigate(targetRoute === 'documents' ? 'documents' : 'ledger')
+                }
+                onRefreshContext={handleRefreshContext}
+              />
+            ) : null}
+
+            {!passportRef && route === 'trends' && !isBuyer ? (
               <TrendsForecastView
+                key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}`}
                 orgId={activeOrg?.id}
                 facilityId={activeFacility?.id}
+                periods={periods}
+                activePeriodId={activePeriodId}
                 role={auth.role ?? undefined}
               />
             ) : null}
 
-            {route === 'upgrades' && !isBuyer ? (
+            {!passportRef && route === 'upgrades' && !isBuyer ? (
               <RecommendationCards
+                key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}`}
                 orgId={activeOrg?.id}
                 facilityId={activeFacility?.id}
                 periodId={activePeriod?.id}
@@ -776,8 +1009,9 @@ export function App() {
               />
             ) : null}
 
-            {route === 'simulator' && !isBuyer ? (
+            {!passportRef && route === 'simulator' && !isBuyer ? (
               <WhatIfSimulator
+                key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}`}
                 orgId={activeOrg?.id}
                 facilityId={activeFacility?.id}
                 periodId={activePeriod?.id}
@@ -792,17 +1026,40 @@ export function App() {
                 recommendations={legacyRecs}
                 activeInterventionIds={activeInterventionIds}
                 onToggleIntervention={handleToggleIntervention}
+                onSetActiveInterventions={setActiveInterventionIds}
               />
             ) : null}
 
-            {route === 'reports' ? (
+            {!passportRef && route === 'financing' && !isBuyer ? (
+              <FinancingView
+                key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}`}
+                authRole={auth.role}
+                activeFacilityId={activeFacility?.id ?? null}
+                activeOrg={activeOrg}
+                upgradeOptions={upgradeOptions}
+              />
+            ) : null}
+
+            {!passportRef && route === 'impact' && !isBuyer ? (
+              <ImpactTrackerView
+                key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}`}
+                authRole={auth.role}
+                activeFacilityId={activeFacility?.id ?? null}
+                upgradeOptions={upgradeOptions}
+                periods={periods}
+              />
+            ) : null}
+
+            {!passportRef && route === 'reports' ? (
               <ComplianceReport
+                key={`${activeOrg?.id ?? 'org'}:${activeFacility?.id ?? 'fac'}:${activePeriod?.id ?? 'per'}`}
                 orgId={activeOrg?.id}
                 facilityId={activeFacility?.id}
                 periodId={activePeriod?.id}
                 role={auth.role ?? undefined}
                 isDemo={isDemo}
                 inline
+                initialReportId={selectedBuyerReportId}
                 ledgerCalc={ledgerCalc}
                 facilityName={activeFacility?.name}
                 periodLabel={activePeriod?.label}
@@ -811,20 +1068,27 @@ export function App() {
               />
             ) : null}
 
-            {(route === 'buyer_reports' ||
+            {!passportRef &&
+            (route === 'buyer_reports' ||
+              route === 'buyer_targets' ||
               route === 'buyer_rollup' ||
               route === 'buyer_clarifications') &&
             isBuyer ? (
               <BuyerWorkspace
                 initialSection={
-                  route === 'buyer_rollup'
-                    ? 'rollup'
-                    : route === 'buyer_clarifications'
-                      ? 'clarifications'
-                      : 'reports'
+                  route === 'buyer_targets'
+                    ? 'targets'
+                    : route === 'buyer_rollup'
+                      ? 'rollup'
+                      : route === 'buyer_clarifications'
+                        ? 'clarifications'
+                        : 'reports'
                 }
                 role={auth.role ?? undefined}
-                onOpenReport={() => navigate('reports')}
+                onOpenReport={(reportId) => {
+                  setSelectedBuyerReportId(reportId)
+                  navigate('reports')
+                }}
               />
             ) : null}
           </Suspense>

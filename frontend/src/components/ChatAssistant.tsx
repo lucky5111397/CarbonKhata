@@ -7,11 +7,12 @@ import {
   Send,
   StopCircle,
 } from 'lucide-react'
-import { getAIStatus, sendChatMessage } from '@/services/api'
+import { ApiError, getAIStatus, sendChatMessage } from '@/services/api'
 import type { AuditInput, AuditResult, CircularIntervention } from '@/types/audit'
 import type { AIStatusResponse, ChatMessage } from '@/types/chat'
 import type { Role } from '@/types/platform'
 import { useI18n } from '@/lib/i18n'
+import { aiProviderErrorKey, aiProviderNameKey } from '@/lib/ai-copy'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -78,7 +79,9 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
   )
   const [aiStatus, setAiStatus] = useState<AIStatusResponse | null>(null)
+  const [statusUnavailable, setStatusUnavailable] = useState(false)
   const [allowFallback, setAllowFallback] = useState<boolean>(false)
+  const [preferLocal, setPreferLocal] = useState<boolean>(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputText, setInputText] = useState('')
   const [loading, setLoading] = useState(false)
@@ -99,10 +102,14 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
     if (!open) return
     const controller = new AbortController()
     getAIStatus({ signal: controller.signal })
-      .then((res) => setAiStatus(res))
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setAiStatus(res)
+        setStatusUnavailable(false)
+      })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setAiStatus({ status: 'temporarily_unavailable' })
+          setStatusUnavailable(true)
         }
       })
     return () => controller.abort()
@@ -121,41 +128,46 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
   const suggestedPrompts = isBuyer
     ? lang === 'hi'
       ? [
-          'साझा रिपोर्ट की सीमा (boundary) और कवरेज समझाइए।',
-          'कौन-से एमिशन फैक्टर वर्जन उपयोग किए गए हैं?',
-          'आंशिक (partial) रिपोर्ट का क्या अर्थ है?',
+          'साझा रिपोर्ट का दायरा और कवरेज समझाइए।',
+          'उत्सर्जन कारकों के कौन-से संस्करण इस्तेमाल हुए हैं?',
+          'क्या कोई कार्बन पासपोर्ट सक्रिय है?',
         ]
       : [
           'Explain the boundary and coverage of the shared report.',
           'Which emission factor versions were used?',
-          'What does partial coverage mean for comparison?',
+          'Is there an active Carbon Passport for the shared report?',
         ]
     : lang === 'hi'
       ? [
-          'सबसे बड़ा उत्सर्जन स्रोत कौन-सा है और क्यों?',
-          'डुप्लिकेट रिकॉर्ड हटाने का कुल पर क्या असर पड़ा?',
-          'मौजूदा बजट में कौन-सा अपग्रेड पहले चुनना चाहिए?',
+          'Bina investment bill kaise kam karun?',
+          'Buyer ka 20% target possible hai?',
+          'Meri intensity kyun badhi?',
         ]
       : [
-          'What is the largest emission source and how is it calculated?',
-          'How did duplicate exclusions affect the reported total?',
-          'Which upgrade fits best within the current budget?',
+          'Bina investment bill kaise kam karun?',
+          'Buyer ka 20% target possible hai?',
+          'Meri intensity kyun badhi?',
         ]
 
   const geminiAvailable = Boolean(
     aiStatus?.providers?.gemini?.configured || aiStatus?.gemini?.configured
   )
-  const providerStatusKey = String(aiStatus?.status || 'manual_mode')
-
-  const handleCancel = () => {
+  const primary = aiStatus?.providers?.amd_tokenlab ?? aiStatus?.amd_tokenlab
+  const visibleStatus = preferLocal ? 'manual_mode' : statusUnavailable ? 'temporarily_unavailable' : aiStatus?.status
+  const cancelActiveRequest = () => {
     abortRef.current?.abort()
     abortRef.current = null
     setLoading(false)
   }
 
-  const handleSend = async (overrideQuery?: string) => {
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) cancelActiveRequest()
+    onOpenChange(nextOpen)
+  }
+
+  const handleSend = async (overrideQuery?: string, retry = false) => {
     const query = (overrideQuery ?? inputText).trim()
-    if (!query || loading) return
+    if (!query || abortRef.current) return
 
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
@@ -164,7 +176,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       language: lang,
     }
-    const nextHistory = [...messages, userMsg]
+    const nextHistory = retry ? messages : [...messages, userMsg]
     setMessages(nextHistory)
     setInputText('')
     setLastError(null)
@@ -182,38 +194,60 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
           audit_result: isBuyer ? null : auditResult ?? null,
           active_interventions: isBuyer ? [] : activeInterventionIds,
           language: lang,
-          allow_fallback: allowFallback,
+          allow_fallback: preferLocal ? false : allowFallback,
+          prefer_local: preferLocal,
           facility_id: isBuyer ? null : facilityId ?? null,
           period_id: isBuyer ? null : periodId ?? null,
         },
         { signal: controller.signal }
       )
+      if (controller.signal.aborted) return
 
       const assistantMsg: ChatMessage = {
         id: `asst-${Date.now()}`,
         role: 'assistant',
-        content: response.reply,
+        content: response.answer || response.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         suggested_actions: response.suggested_actions,
+        next_actions: response.next_actions ?? response.suggested_actions,
         provider_used: response.provider_used || response.engine || null,
+        provider_status: response.provider_status,
         fallback_used: Boolean(response.fallback_used),
+        external_api_called: response.external_api_called,
         mode: response.mode || null,
+        intent: response.intent || null,
+        provider_error_code: response.provider_error_code,
         citations: response.citations,
+        source_references: response.source_references ?? response.citations,
+        assumptions: response.assumptions,
+        reporting_period: response.reporting_period ?? null,
+        missing_inputs: response.missing_inputs,
+        detected_language: response.detected_language,
+        data: response.data ?? null,
+        untrusted_data_notice: response.untrusted_data_notice ?? null,
         language: response.language || lang,
       }
       setMessages((prev) => [...prev, assistantMsg])
+      setStatusUnavailable(false)
       if (response.provider_status) {
+        const status = response.provider_status
+        const lastProvider = response.mode === 'ai' ? response.provider_used : undefined
         setAiStatus((prev) =>
           prev
-            ? { ...prev, status: response.provider_status!, last_provider_used: response.provider_used }
-            : { status: response.provider_status!, last_provider_used: response.provider_used }
+            ? { ...prev, status, last_provider_used: lastProvider ?? prev.last_provider_used }
+            : { status, last_provider_used: lastProvider }
         )
       }
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (controller.signal.aborted) return
+      const timedOut = err instanceof DOMException && err.name === 'TimeoutError'
       setLastError({
         query,
-        message: err instanceof Error ? err.message : t('errors.network'),
+        message: timedOut
+          ? t('assistant.errors.requestTimeout')
+          : err instanceof ApiError && err.status === 403
+            ? t('assistant.errors.session')
+            : t('errors.network'),
       })
     } finally {
       if (abortRef.current === controller) {
@@ -228,10 +262,10 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
       {/* Honest Provider Status Bar (zero model calls) */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={providerStatusKey} />
+          {visibleStatus ? <StatusBadge status={visibleStatus} /> : null}
           {aiStatus?.last_provider_used ? (
             <span className="text-muted-foreground">
-              {t('assistant.providerUsed')}: <strong className="text-foreground">{aiStatus.last_provider_used}</strong>
+              {t('assistant.providerUsed')}: <strong className="text-foreground">{t(aiProviderNameKey(aiStatus.last_provider_used))}</strong>
             </span>
           ) : null}
         </div>
@@ -241,6 +275,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
           variant="ghost"
           className="h-7 px-2 text-xs"
           onClick={() => {
+            cancelActiveRequest()
             setMessages([])
             setLastError(null)
           }}
@@ -252,26 +287,46 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
 
       {/* Explicit Scope & Capability Guardrails */}
       <div className="text-[11px] text-muted-foreground leading-relaxed space-y-1">
-        <p>{t('disclaimers.assistantLimits')}</p>
+        <p>{t('cfo.confirmActionHint')}</p>
         {isBuyer ? <p className="font-medium text-foreground">{t('assistant.buyerScopeNote')}</p> : null}
+        {statusUnavailable ? <p>{t('errors.network')}</p> : null}
+        {!statusUnavailable && !preferLocal && messages.length === 0 && aiStatus ? (
+          primary?.last_error_code ? (
+            <p>{t(aiProviderErrorKey(primary.last_error_code))}</p>
+          ) : !primary?.configured && !allowFallback ? (
+            <p>{t('assistant.errors.manualHelp')}</p>
+          ) : null
+        ) : null}
       </div>
 
-      {/* Optional Gemini Fallback Consent Toggle */}
-      {geminiAvailable ? (
+      {/* Offline local deterministic toggle + optional Gemini fallback consent */}
+      <div className="space-y-1.5">
         <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
           <Checkbox
-            id="assistant-allow-fallback"
-            checked={allowFallback}
-            onCheckedChange={(checked) => setAllowFallback(checked === true)}
+            id="assistant-prefer-local"
+            checked={preferLocal}
+            onCheckedChange={(checked) => setPreferLocal(checked === true)}
           />
-          <Label htmlFor="assistant-allow-fallback" className="text-xs cursor-pointer">
-            {t('assistant.allowFallback')}
+          <Label htmlFor="assistant-prefer-local" className="text-xs cursor-pointer">
+            {t('cfo.preferLocal')}
           </Label>
         </div>
-      ) : null}
+        {geminiAvailable && !preferLocal ? (
+          <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
+            <Checkbox
+              id="assistant-allow-fallback"
+              checked={allowFallback}
+              onCheckedChange={(checked) => setAllowFallback(checked === true)}
+            />
+            <Label htmlFor="assistant-allow-fallback" className="text-xs cursor-pointer">
+              {t('assistant.allowFallback')}
+            </Label>
+          </div>
+        ) : null}
+      </div>
 
       {/* Message History */}
-      <div className="flex-1 overflow-y-auto space-y-3 rounded-lg border border-border bg-background p-3 min-h-[220px]">
+      <div className="min-h-0 flex-1 overflow-y-auto space-y-3 rounded-lg border border-border bg-background p-3">
         {messages.length === 0 ? (
           <div className="space-y-3 py-2">
             <p className="text-xs font-medium text-muted-foreground">
@@ -299,10 +354,20 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
                 className={`flex flex-col gap-1 ${isUser ? 'items-end' : 'items-start'}`}
               >
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                  <span>{isUser ? 'You' : t('assistant.title')}</span>
-                  {!isUser && msg.provider_used ? (
+                  <span>{isUser ? t('assistant.you') : t('assistant.title')}</span>
+                  {!isUser && (msg.mode === 'local_deterministic' || msg.external_api_called === false) ? (
+                    <Badge variant="outline" className="text-[10px] py-0 border-primary/40 text-primary">
+                      {t('cfo.localBadge')}
+                    </Badge>
+                  ) : null}
+                  {!isUser && msg.mode === 'ai' ? (
+                    <Badge variant="info" className="text-[10px] py-0">
+                      {t('cfo.aiBadge')}
+                    </Badge>
+                  ) : null}
+                  {!isUser && msg.provider_used && msg.mode !== 'local_deterministic' ? (
                     <Badge variant="muted" className="text-[10px] py-0">
-                      {msg.provider_used}
+                      {t(aiProviderNameKey(msg.provider_used))}
                     </Badge>
                   ) : null}
                   {!isUser && msg.fallback_used ? (
@@ -310,8 +375,17 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
                       {t('assistant.fallbackBadge')}
                     </Badge>
                   ) : null}
+                  {!isUser && msg.detected_language ? (
+                    <span className="uppercase">{msg.detected_language}</span>
+                  ) : null}
                   <span className="tabular-nums">{msg.timestamp}</span>
                 </div>
+                {!isUser && msg.provider_error_code ? (
+                  <p className="max-w-[92%] rounded border border-warning/40 bg-warning-surface px-2 py-1 text-[11px] text-foreground" role="status">
+                    {msg.provider_error_code !== 'not_configured' ? <>{t('cfo.providerFallbackNotice')}{' '}</> : null}
+                    {t(aiProviderErrorKey(msg.provider_error_code))}
+                  </p>
+                ) : null}
 
                 <div
                   className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed border ${
@@ -348,12 +422,76 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
                   )}
                 </div>
 
-                {!isUser && msg.citations && msg.citations.length > 0 ? (
-                  <div className="max-w-[92%] rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground space-y-0.5">
-                    <span className="font-semibold text-foreground">{t('assistant.citations')}:</span>
-                    {msg.citations.map((c, idx) => (
-                      <div key={idx}>• {c.label}</div>
-                    ))}
+                {!isUser &&
+                (msg.reporting_period ||
+                  msg.intent ||
+                  (msg.source_references && msg.source_references.length > 0) ||
+                  (msg.assumptions && msg.assumptions.length > 0) ||
+                  (msg.missing_inputs && msg.missing_inputs.length > 0) ||
+                  (msg.next_actions && msg.next_actions.length > 0) ||
+                  msg.untrusted_data_notice) ? (
+                  <div className="max-w-[92%] rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-[11px] text-muted-foreground space-y-1.5">
+                    {msg.reporting_period || msg.intent ? (
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                        {msg.intent ? (
+                          <span>
+                            <strong className="text-foreground">{t('cfo.intentLabel')}:</strong>{' '}
+                            {msg.intent}
+                          </span>
+                        ) : null}
+                        {msg.reporting_period ? (
+                          <span>
+                            <strong className="text-foreground">{t('cfo.reportingPeriod')}:</strong>{' '}
+                            {msg.reporting_period}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {msg.source_references && msg.source_references.length > 0 ? (
+                      <div>
+                        <span className="font-semibold text-foreground">{t('cfo.sourceReferences')}:</span>
+                        <ul className="mt-0.5 space-y-0.5">
+                          {msg.source_references.map((c, idx) => (
+                            <li key={idx}>• {c.label || c.title || c.source_type || c.reference}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {msg.assumptions && msg.assumptions.length > 0 ? (
+                      <div>
+                        <span className="font-semibold text-foreground">{t('cfo.assumptions')}:</span>
+                        <ul className="mt-0.5 space-y-0.5">
+                          {msg.assumptions.map((a, idx) => (
+                            <li key={idx}>• {a}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {msg.missing_inputs && msg.missing_inputs.length > 0 ? (
+                      <div>
+                        <span className="font-semibold text-warning">{t('cfo.missingInputs')}:</span>
+                        <ul className="mt-0.5 space-y-0.5">
+                          {msg.missing_inputs.map((mi, idx) => (
+                            <li key={idx}>• {mi}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {msg.next_actions && msg.next_actions.length > 0 ? (
+                      <div>
+                        <span className="font-semibold text-foreground">{t('cfo.nextActions')}:</span>
+                        <ul className="mt-0.5 space-y-0.5">
+                          {msg.next_actions.map((na, idx) => (
+                            <li key={idx}>• {na}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {msg.untrusted_data_notice ? (
+                      <p className="border-t border-border pt-1 text-[10px] italic">
+                        {msg.untrusted_data_notice}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -363,11 +501,11 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
 
         {loading ? (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-2" role="status">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
-              Waiting for assistant response…
+              {t('assistant.waiting')}
             </span>
-            <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={handleCancel}>
+            <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={cancelActiveRequest}>
               <StopCircle className="h-3.5 w-3.5" aria-hidden="true" />
               {t('assistant.cancel')}
             </Button>
@@ -378,14 +516,14 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
           <div className="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-xs text-destructive">
             <div className="flex items-start gap-1.5">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{lastError.message}</span>
+              <span role="alert">{lastError.message}</span>
             </div>
             <Button
               type="button"
               size="sm"
               variant="outline"
               className="h-7 shrink-0"
-              onClick={() => handleSend(lastError.query)}
+              onClick={() => handleSend(lastError.query, true)}
             >
               {t('common.retry')}
             </Button>
@@ -420,7 +558,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
 
   if (isMobile) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="h-[100dvh] w-screen max-w-none rounded-none border-0 p-4 flex flex-col">
           <DialogHeader className="pb-2">
             <DialogTitle>{t('assistant.title')}</DialogTitle>
@@ -433,7 +571,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-lg flex flex-col p-5">
         <SheetHeader className="pb-2">
           <SheetTitle>{t('assistant.title')}</SheetTitle>

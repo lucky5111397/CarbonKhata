@@ -213,7 +213,7 @@ export const HotspotAnalyzer: React.FC<HotspotAnalyzerProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="text-lg">{t('hotspots.title')}</CardTitle>
                 <Badge variant="outline" className="tabular-nums">
-                  {hotspotCount} {t('hotspots.hotspotLabel')}
+                  {hotspotCount} {hotspotCount === 1 ? t('hotspots.hotspotLabel') : t('hotspots.hotspotLabelPlural')}
                 </Badge>
                 {isIllustrative ? <StatusBadge status="illustrative" /> : null}
               </div>

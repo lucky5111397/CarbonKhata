@@ -88,11 +88,20 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
   const activeCount = ledgerCalc?.active_record_count ?? auditResult?.stage_breakdowns?.length ?? 0
   const excludedCount = ledgerCalc?.excluded_record_count ?? 0
 
+  // Use authoritative backend kg CO₂e / unit precision (never multiply rounded 4dp tCO₂e * 1000).
   const intensityVal = ledgerCalc
-    ? ledgerCalc.intensity_per_unit ?? null
+    ? ledgerCalc.intensity_kg_per_unit !== null && ledgerCalc.intensity_kg_per_unit !== undefined
+      ? ledgerCalc.intensity_kg_per_unit
+      : ledgerCalc.intensity_kg_per_unit_exact !== null && ledgerCalc.intensity_kg_per_unit_exact !== undefined
+        ? Number(ledgerCalc.intensity_kg_per_unit_exact)
+        : null
     : auditResult
       ? auditResult.emission_intensity_kg_per_unit
       : null
+
+  const intensityExactTooltip = ledgerCalc?.intensity_kg_per_unit_exact
+    ? `${ledgerCalc.intensity_kg_per_unit_exact} kg CO₂e / ${ledgerCalc.production_unit || 'unit'}`
+    : undefined
 
   const intensityUnit = ledgerCalc
     ? ledgerCalc.production_unit
@@ -215,8 +224,11 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
 
             <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border">
               <span>{t('overview.intensity')}</span>
-              <span className="tabular-nums font-medium text-foreground">
-                {intensityVal !== null && intensityUnit
+              <span
+                className="tabular-nums font-medium text-foreground"
+                title={intensityExactTooltip}
+              >
+                {intensityVal !== null && Number.isFinite(intensityVal) && intensityUnit
                   ? `${formatNumberIN(intensityVal, 3)} ${intensityUnit}`
                   : '—'}
               </span>

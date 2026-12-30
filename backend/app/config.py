@@ -11,6 +11,7 @@ import secrets
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -69,6 +70,31 @@ def _parse_cors_origins(raw: str | None) -> tuple[str, ...]:
 def _normalize_base_url(raw: str | None, default: str) -> str:
     value = (raw or "").strip() or default
     return value.rstrip("/")
+
+
+def _require_https_origin(value: str, name: str) -> None:
+    error = f"{name} requires a public HTTPS origin in production."
+    try:
+        url = urlsplit(value)
+        hostname = (url.hostname or "").rstrip(".")
+        port = url.port
+    except ValueError:
+        raise ConfigurationError(error) from None
+    if (
+        not hostname
+        or url.scheme != "https"
+        or "." not in hostname
+        or hostname.endswith(".localhost")
+        or hostname.startswith("127.")
+        or hostname == "0.0.0.0"
+        or port == 0
+        or url.username is not None
+        or url.path
+        or "?" in value
+        or "#" in value
+        or any(character.isspace() for character in value)
+    ):
+        raise ConfigurationError(error)
 
 
 def _resolve_database_url(app_env: str, database_mode: str, raw_url: str) -> str:
@@ -131,7 +157,7 @@ class Settings:
     port: int
     cors_origins: tuple[str, ...]
     database_mode: str
-    database_url: str
+    database_url: str = field(repr=False)
     data_dir: Path
     private_storage_dir: Path
     session_secret_file: Path
@@ -144,6 +170,7 @@ class Settings:
     gemini_api_key: str = field(repr=False)
     gemini_model: str
     tally_connector_url: str
+    app_base_url: str = "http://127.0.0.1:5173"
 
     @property
     def allow_all_cors_origins(self) -> bool:
@@ -205,11 +232,15 @@ def load_settings() -> Settings:
         raise ConfigurationError(
             f"DATABASE_MODE must be one of {sorted(VALID_DATABASE_MODES)}, got {database_mode!r}"
         )
+    if app_env == "production" and database_mode != "postgres":
+        raise ConfigurationError("DATABASE_MODE must be postgres in production.")
 
     raw_database_url = os.getenv("DATABASE_URL") or ""
     database_url = _resolve_database_url(app_env, database_mode, raw_database_url)
 
     raw_storage_dir = (os.getenv("PRIVATE_STORAGE_DIR") or "").strip()
+    if app_env == "production" and not Path(raw_storage_dir).is_absolute():
+        raise ConfigurationError("PRIVATE_STORAGE_DIR must point to an absolute persistent storage path in production.")
     private_storage_dir = Path(raw_storage_dir).expanduser() if raw_storage_dir else DEFAULT_STORAGE_DIR
     if not private_storage_dir.is_absolute():
         private_storage_dir = (BACKEND_DIR / private_storage_dir).resolve()
@@ -247,6 +278,16 @@ def load_settings() -> Settings:
     gemini_model = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
 
     tally_connector_url = (os.getenv("TALLY_CONNECTOR_URL") or "").strip()
+    app_base_url = _normalize_base_url(
+        os.getenv("APP_BASE_URL"),
+        "http://127.0.0.1:5173",
+    )
+    if app_env == "production":
+        _require_https_origin(app_base_url, "APP_BASE_URL")
+        for origin in cors_origins:
+            _require_https_origin(origin, "CORS_ORIGINS")
+        if app_base_url not in cors_origins:
+            raise ConfigurationError("CORS_ORIGINS must include APP_BASE_URL in production.")
 
     return Settings(
         app_env=app_env,
@@ -267,6 +308,7 @@ def load_settings() -> Settings:
         gemini_api_key=gemini_api_key,
         gemini_model=gemini_model,
         tally_connector_url=tally_connector_url,
+        app_base_url=app_base_url,
     )
 
 

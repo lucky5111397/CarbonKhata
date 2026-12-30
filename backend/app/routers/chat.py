@@ -1,15 +1,17 @@
-"""Authorisation-scoped AI advisor chat, zero-call status, and owner manual diagnostic."""
+"""Authorisation-scoped AI advisor / Carbon CFO chat, zero-call status, and owner diagnostic."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import Field
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session as ORMSession
 
 from ..db.models import (
     ActivityRecord,
+    BuyerTarget,
     CalculationSnapshot,
     DuplicateStatus,
     Facility,
@@ -22,7 +24,7 @@ from ..db.models import (
     User,
 )
 from ..db.session import get_db
-from ..models.schemas import ChatDiagnoseRequest, ChatRequest, ChatResponse
+from ..models.schemas import ChatDiagnoseRequest, ChatRequest
 from ..security.auth import (
     SESSION_COOKIE_NAME,
     assert_org_access,
@@ -34,22 +36,48 @@ from ..security.auth import (
     require_csrf,
 )
 from ..services.ai_provider import diagnose_providers, get_provider_status
-from ..services.chat_engine import process_chat
+from ..services.chat_engine import CarbonCFOChatResponse, process_chat
+from ..services.passport_service import get_passport_summary_for_buyer_chat
+from ..services.report_service import filter_buyer_allowlist
+from ..services.target_service import load_target_context_labels, serialize_target_for_buyer
+from .reports import (
+    _get_active_buyer_grants,
+    _get_active_buyer_relationship_ids,
+    _is_valid_buyer_revision,
+)
 
 router = APIRouter(prefix="/chat", tags=["AI Advisor Chat"])
 
 
-from .reports import _get_active_buyer_grants
+class CarbonCFOChatRequest(ChatRequest):
+    """Backward-compatible ChatRequest with optional deterministic Carbon CFO selectors."""
+
+    baseline_period_id: Optional[str] = None
+    current_period_id: Optional[str] = None
+    target_id: Optional[str] = None
+    implementation_id: Optional[str] = None
+    report_id: Optional[str] = None
+    budget_inr: Optional[float] = Field(default=None, ge=0)
+    electricity_tariff_inr_per_kwh: Optional[float] = Field(default=None, gt=0)
+    electricity_factor_kg_per_kwh: Optional[float] = Field(default=None, gt=0)
+    scheme_inputs: Optional[Dict[str, Any]] = None
+    financing_inputs: Optional[Dict[str, Any]] = None
+    prefer_local: bool = False
 
 
-def _load_consented_buyer_summaries(
+def _load_consented_buyer_context(
     db: ORMSession,
     user: User,
     active_org_id: Optional[str],
-) -> List[Dict[str, Any]]:
-    """Load ONLY strictly allowlisted shared buyer report payloads granted to this buyer."""
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Load strictly allowlisted shared reports, passport summaries, and buyer-linked targets ONLY.
+
+    Never queries private supplier tables (budgets, tariffs, revenue, margins,
+    loans, schemes, raw documents, internal portfolios, or unrelated orgs).
+    """
     grants = _get_active_buyer_grants(db, user, active_org_id)
     summaries: List[Dict[str, Any]] = []
+    passports: List[Dict[str, Any]] = []
     seen_reports: set[tuple[str, int]] = set()
     for g in grants:
         report = db.get(Report, g.report_id)
@@ -65,10 +93,44 @@ def _load_consented_buyer_summaries(
                 ReportRevision.revision == g.report_revision,
             )
         )
-        if rev is None or not isinstance(rev.allowlisted_payload_json, dict):
+        # Skip invalidated or non-approved revisions (blocks earlier revoked/invalidated grants).
+        if not _is_valid_buyer_revision(rev) or not isinstance(rev.allowlisted_payload_json, dict):
             continue
-        summaries.append(dict(rev.allowlisted_payload_json))
-    return summaries
+        try:
+            safe_payload = filter_buyer_allowlist(rev.allowlisted_payload_json)
+        except ValueError:
+            continue
+        safe_payload["report_id"] = report.id
+        summaries.append(safe_payload)
+
+        p_meta = get_passport_summary_for_buyer_chat(
+            db, report_id=report.id, report_revision=g.report_revision
+        )
+        if p_meta is not None:
+            passports.append(p_meta)
+
+    # Buyer-visible linked targets ONLY via approved BuyerRelationship (zero DB writes!).
+    approved_rel_ids = _get_active_buyer_relationship_ids(db, user, active_org_id)
+    buyer_targets: List[Dict[str, Any]] = []
+    if approved_rel_ids:
+        t_rows = list(
+            db.scalars(
+                select(BuyerTarget)
+                .where(BuyerTarget.buyer_relationship_id.in_(approved_rel_ids))
+                .order_by(BuyerTarget.updated_at.desc())
+            ).all()
+        )
+        for t in t_rows:
+            labels = load_target_context_labels(db, t)
+            buyer_targets.append(
+                serialize_target_for_buyer(
+                    t,
+                    supplier_org_name=labels["supplier_org_name"],
+                    facility_name=labels["facility_name"],
+                    baseline_period_label=labels["baseline_period_label"],
+                )
+            )
+    return summaries, passports, buyer_targets
 
 
 def _build_supplier_workspace_context(
@@ -126,34 +188,43 @@ def _build_supplier_workspace_context(
     return ctx
 
 
-@router.post("", response_model=ChatResponse)
+@router.post("", response_model=CarbonCFOChatResponse)
 def handle_chat(
-    request_body: ChatRequest,
+    request_body: CarbonCFOChatRequest,
     raw_request: Request,
     session_obj: Optional[DBSession] = Depends(get_optional_session),
     user: Optional[User] = Depends(get_optional_user),
     db: ORMSession = Depends(get_db),
-) -> ChatResponse:
+) -> CarbonCFOChatResponse:
     # Enforce CSRF when an authenticated cookie session is present.
     if raw_request.cookies.get(SESSION_COOKIE_NAME):
         require_csrf(raw_request, session_obj)
 
     access_role = "owner"
+    org_id: Optional[str] = None
+    fac_id: Optional[str] = None
+    allowed_facs: Optional[List[str]] = None
+    supplier_db: Optional[ORMSession] = None
     workspace_context: Optional[Dict[str, Any]] = None
     buyer_report_summaries: Optional[List[Dict[str, Any]]] = None
+    buyer_passports: Optional[List[Dict[str, Any]]] = None
+    buyer_targets: Optional[List[Dict[str, Any]]] = None
     effective_language = request_body.language
-    effective_request = request_body
+    effective_request: ChatRequest = request_body
+    extra_params: Optional[Dict[str, Any]] = None
 
     if user is not None and session_obj is not None:
         effective_language = request_body.language or user.preferred_language or "en"
-        org_id = session_obj.active_org_id
-        if org_id:
-            membership = get_active_membership(db, user.id, org_id)
+        active_org_id = session_obj.active_org_id
+        if active_org_id:
+            membership = get_active_membership(db, user.id, active_org_id)
             if membership is not None:
                 access_role = membership.role
                 if membership.role == MemberRole.BUYER_REVIEWER.value:
-                    # Strictly strip any supplier-side payload fields from buyer requests.
-                    buyer_report_summaries = _load_consented_buyer_summaries(db, user, org_id)
+                    # Strictly strip ALL supplier-side payload fields & private selectors from buyer requests.
+                    buyer_report_summaries, buyer_passports, buyer_targets = (
+                        _load_consented_buyer_context(db, user, active_org_id)
+                    )
                     effective_request = request_body.model_copy(
                         update={
                             "audit_input": None,
@@ -161,9 +232,21 @@ def handle_chat(
                             "active_interventions": [],
                             "facility_id": None,
                             "period_id": None,
+                            "baseline_period_id": None,
+                            "current_period_id": None,
+                            "target_id": None,
+                            "implementation_id": None,
+                            "report_id": None,
+                            "budget_inr": None,
+                            "electricity_tariff_inr_per_kwh": None,
+                            "electricity_factor_kg_per_kwh": None,
+                            "scheme_inputs": None,
+                            "financing_inputs": None,
                         }
                     )
                 else:
+                    org_id = active_org_id
+                    supplier_db = db
                     allowed_facs = (
                         list(membership.facility_scope_json or [])
                         if membership.role == MemberRole.OPERATOR.value
@@ -171,19 +254,48 @@ def handle_chat(
                     )
                     fac_id = request_body.facility_id or session_obj.active_facility_id
                     workspace_context = _build_supplier_workspace_context(
-                        db, org_id, fac_id, allowed_facs
+                        db, active_org_id, fac_id, allowed_facs
                     )
+                    extra_params = {
+                        "baseline_period_id": request_body.baseline_period_id,
+                        "current_period_id": request_body.current_period_id,
+                        "target_id": request_body.target_id,
+                        "implementation_id": request_body.implementation_id,
+                        "report_id": request_body.report_id,
+                        "budget_inr": request_body.budget_inr if membership.role == MemberRole.OWNER.value else None,
+                        "electricity_tariff_inr_per_kwh": (
+                            request_body.electricity_tariff_inr_per_kwh
+                            if membership.role == MemberRole.OWNER.value
+                            else None
+                        ),
+                        "electricity_factor_kg_per_kwh": request_body.electricity_factor_kg_per_kwh,
+                        "scheme_inputs": request_body.scheme_inputs,
+                        "financing_inputs": request_body.financing_inputs,
+                    }
     else:
         # Unauthenticated legacy stateless mode has zero DB context.
         access_role = "owner"
+        extra_params = {
+            "scheme_inputs": request_body.scheme_inputs,
+            "financing_inputs": request_body.financing_inputs,
+        }
 
     return process_chat(
         effective_request,
         access_role=access_role,
+        db=supplier_db,
+        org_id=org_id,
+        facility_id=fac_id,
+        allowed_facilities=allowed_facs,
+        period_id=request_body.period_id if access_role != MemberRole.BUYER_REVIEWER.value else None,
         workspace_context=workspace_context,
         buyer_report_summaries=buyer_report_summaries,
+        buyer_passports=buyer_passports,
+        buyer_targets=buyer_targets,
         language=effective_language,
         allow_fallback=request_body.allow_fallback,
+        prefer_local=request_body.prefer_local or user is None or session_obj is None,
+        extra_cfo_params=extra_params,
     )
 
 
@@ -193,11 +305,11 @@ def get_ai_status() -> Dict[str, Any]:
     provider_status = get_provider_status()
     return {
         **provider_status,
-        "pareto_ai": "Deterministic Decimal Calculation Engine",
-        "circular_ai": "Deterministic Financial Decision Engine",
+        "local_cfo_mode": "local_deterministic",
+        "pareto_ai": "Emissions calculations",
+        "circular_ai": "Upgrade financial analysis",
         "notice": (
-            "Status reflects configuration and last-request health only. "
-            "No live model call is made by this endpoint."
+            "Status shows your setup and the outcome of the most recent request."
         ),
     }
 

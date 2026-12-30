@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
@@ -25,6 +25,92 @@ OptimizeObjective = Literal[
     "max_net_savings",
     "max_avoided_emissions",
     "max_npv",
+    "min_investment_for_target",
+    "balanced_cost_carbon",
+]
+EntryMethod = Literal[
+    "manual",
+    "voice_local",
+    "document_extraction",
+    "csv_ledger",
+    "csv_stage",
+    "tally_xml",
+    "tally_csv",
+]
+EstimationStatus = Literal["measured", "estimated", "supplier_reported", "unknown"]
+FactorVerificationState = Literal[
+    "verified_primary",
+    "reference_unverified",
+    "illustrative",
+    "supplier_epd",
+    "org_custom",
+    "unverified",
+]
+ImplementationStatus = Literal[
+    "planned",
+    "in_progress",
+    "completed",
+    "paused",
+    "recommended",
+    "shortlisted",
+    "approved",
+    "scheduled",
+    "implemented",
+    "monitoring",
+    "evaluated",
+    "closed",
+]
+VerificationTier = Literal[
+    "self_reported",
+    "estimated",
+    "independently_verified",
+]
+TargetMetric = Literal["absolute_tco2e", "intensity_kg_per_unit"]
+TargetStatus = Literal[
+    "draft",
+    "proposed",
+    "accepted",
+    "counter_proposed",
+    "rejected",
+    "in_progress",
+    "achieved",
+    "expired",
+    "withdrawn",
+]
+PassportStatus = Literal[
+    "active",
+    "revoked",
+    "superseded",
+    "expired",
+    "withdrawn",
+    "invalidated",
+]
+SchemeVerificationStatus = Literal[
+    "verified_active",
+    "verification_required",
+    "expired_inactive",
+]
+SchemeAssistanceType = Literal[
+    "grant",
+    "capital_subsidy",
+    "interest_subvention",
+    "concessional_debt",
+    "audit_support",
+]
+SchemeMatchStatus = Literal[
+    "potential_match",
+    "more_information_needed",
+    "does_not_match",
+    "verification_required",
+    "expired_inactive",
+]
+DisbursementTiming = Literal["upfront", "reimbursement", "annual_subvention"]
+FeasibilityStatus = Literal["feasible", "infeasible", "insufficient_data", "timed_out"]
+PassportConsentedExtraField = Literal[
+    "boundary_note",
+    "evidence_coverage_summary",
+    "target_progress_summary",
+    "implementation_verified_summary",
 ]
 
 
@@ -169,6 +255,7 @@ class ChatResponse(BaseModel):
     citations: List[Dict[str, Any]] = Field(default_factory=list)
     mode: str = "manual"
     provider_status: Optional[str] = None
+    provider_error_code: Optional[str] = None
     language: LanguageCode = "en"
 
 
@@ -312,6 +399,7 @@ class FacilityOut(BaseModel):
     state: Optional[str] = None
     industry: Optional[str] = None
     grid_region: Optional[str] = None
+    expected_evidence_json: Optional[Union[Dict[str, Any], List[Any]]] = None
     active: bool = True
     version: int = 1
     created_at: Optional[datetime] = None
@@ -374,6 +462,7 @@ class FacilityCreateRequest(BaseModel):
     state: Optional[str] = Field(default=None, max_length=120)
     industry: Optional[str] = Field(default=None, max_length=160)
     grid_region: Optional[str] = Field(default=None, max_length=120)
+    expected_evidence_json: Optional[Union[Dict[str, Any], List[Any]]] = None
 
 
 class FacilityUpdateRequest(BaseModel):
@@ -382,6 +471,7 @@ class FacilityUpdateRequest(BaseModel):
     state: Optional[str] = Field(default=None, max_length=120)
     industry: Optional[str] = Field(default=None, max_length=160)
     grid_region: Optional[str] = Field(default=None, max_length=120)
+    expected_evidence_json: Optional[Union[Dict[str, Any], List[Any]]] = None
     active: Optional[bool] = None
     version: int = Field(ge=1)
 
@@ -396,6 +486,10 @@ class PeriodCreateRequest(BaseModel):
     production_quantity: Optional[float] = Field(default=None, ge=0)
     production_unit: Optional[str] = Field(default=None, max_length=64)
     electricity_tariff_inr: Optional[float] = Field(default=None, ge=0)
+    revenue_inr: Optional[float] = Field(default=None, ge=0)
+    boundary_note: Optional[str] = Field(default=None, max_length=2000)
+    product_mix_note: Optional[str] = Field(default=None, max_length=255)
+    expected_evidence_json: Optional[Union[Dict[str, Any], List[Any]]] = None
 
 
 class PeriodUpdateRequest(BaseModel):
@@ -407,6 +501,10 @@ class PeriodUpdateRequest(BaseModel):
     production_quantity: Optional[float] = Field(default=None, ge=0)
     production_unit: Optional[str] = Field(default=None, max_length=64)
     electricity_tariff_inr: Optional[float] = Field(default=None, ge=0)
+    revenue_inr: Optional[float] = Field(default=None, ge=0)
+    boundary_note: Optional[str] = Field(default=None, max_length=2000)
+    product_mix_note: Optional[str] = Field(default=None, max_length=255)
+    expected_evidence_json: Optional[Union[Dict[str, Any], List[Any]]] = None
     status: Optional[Literal["open", "review_required", "approved", "locked"]] = None
     version: int = Field(ge=1)
 
@@ -424,6 +522,10 @@ class PeriodOut(BaseModel):
     production_quantity: Optional[float] = None
     production_unit: Optional[str] = None
     electricity_tariff_inr: Optional[float] = None
+    revenue_inr: Optional[float] = None
+    boundary_note: Optional[str] = None
+    product_mix_note: Optional[str] = None
+    expected_evidence_json: Optional[Union[Dict[str, Any], List[Any]]] = None
     status: str
     version: int
     created_at: Optional[datetime] = None
@@ -492,7 +594,7 @@ class BuyerRelationshipCreateRequest(BaseModel):
 
 
 class BuyerRelationshipUpdateRequest(BaseModel):
-    status: Literal["pending", "approved", "revoked"]
+    status: Literal["pending", "approved", "rejected", "revoked"]
     contact_note: Optional[str] = Field(default=None, max_length=1000)
 
 
@@ -581,6 +683,9 @@ class ActivityRecordCreateRequest(BaseModel):
     source_excerpt: Optional[str] = Field(default=None, max_length=2000)
     source_page: Optional[int] = Field(default=None, ge=1)
     source_note: Optional[str] = Field(default=None, max_length=2000)
+    entry_method: Optional[EntryMethod] = None
+    unit_conversion_note: Optional[str] = Field(default=None, max_length=255)
+    estimation_status: Optional[EstimationStatus] = None
     linked_purchase_record_id: Optional[str] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
 
@@ -613,6 +718,9 @@ class ActivityRecordUpdateRequest(BaseModel):
     review_status: Optional[
         Literal["draft", "needs_review", "approved", "excluded", "conflict"]
     ] = None
+    entry_method: Optional[EntryMethod] = None
+    unit_conversion_note: Optional[str] = Field(default=None, max_length=255)
+    estimation_status: Optional[EstimationStatus] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
     change_reason: Optional[str] = Field(default="manual_edit", max_length=500)
     version: int = Field(ge=1)
@@ -648,6 +756,9 @@ class ActivityRecordOut(BaseModel):
     source_excerpt: Optional[str] = None
     source_page: Optional[int] = None
     source_note: Optional[str] = None
+    entry_method: Optional[str] = None
+    unit_conversion_note: Optional[str] = None
+    estimation_status: Optional[str] = None
     duplicate_key: str
     duplicate_status: str
     duplicate_of_record_id: Optional[str] = None
@@ -658,6 +769,7 @@ class ActivityRecordOut(BaseModel):
     approved_by_user_id: Optional[str] = None
     approved_at: Optional[datetime] = None
     notes: Optional[str] = None
+    invalidated_report_ids: List[str] = Field(default_factory=list)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -680,12 +792,19 @@ class RecordResolveRequest(BaseModel):
         "keep_unique",
         "resolve_conflict_keep_current",
         "resolve_conflict_keep_other",
+        "resolve_conflict_with_quantity",
         "link_consumption_to_purchase",
         "mark_approved",
         "mark_needs_review",
     ]
     target_record_id: Optional[str] = None
+    linked_purchase_record_id: Optional[str] = None
+    preferred_quantity: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    preferred_unit: Optional[str] = Field(default=None, max_length=64)
+    quantity: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    unit: Optional[str] = Field(default=None, max_length=64)
     reason: str = Field(default="manual_resolution", max_length=500)
+    note: Optional[str] = Field(default=None, max_length=500)
     version: int = Field(ge=1)
 
 
@@ -829,6 +948,13 @@ class FactorCreateRequest(BaseModel):
     effective_from: date = Field(default_factory=lambda: date(2026, 1, 1))
     effective_to: Optional[date] = None
     version_tag: str = Field(default="Org v1", max_length=80)
+    page_or_table: Optional[str] = Field(default=None, max_length=160)
+    original_unit: Optional[str] = Field(default=None, max_length=64)
+    conversion_factor: Optional[float] = Field(default=None, gt=0)
+    conversion_note: Optional[str] = Field(default=None, max_length=255)
+    methodology: Optional[str] = Field(default=None, max_length=160)
+    verification_state: Optional[FactorVerificationState] = None
+    biogenic_co2_memo_per_unit: Optional[float] = Field(default=None, ge=0)
     is_illustrative: bool = False
 
 
@@ -850,7 +976,8 @@ class UpgradeOptionCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     category: Literal["motor_controls", "led_retrofit", "compressor_upgrade", "custom"] = "custom"
     description: Optional[str] = None
-    upfront_cost_inr: float = Field(ge=0)
+    # None means unknown investment cost; explicit 0 means zero upfront capex.
+    upfront_cost_inr: Optional[float] = Field(default=None, ge=0)
     annual_extra_cost_inr: float = Field(default=0.0, ge=0)
     monthly_kwh_saved: Optional[float] = Field(default=None, ge=0)
     monthly_savings_json: Optional[Dict[str, Any]] = None
@@ -861,6 +988,23 @@ class UpgradeOptionCreateRequest(BaseModel):
     depends_on: Optional[List[str]] = None
     mutually_exclusive_group: Optional[str] = Field(default=None, max_length=120)
     overlap_group: Optional[str] = Field(default=None, max_length=120)
+    action_type: Optional[str] = Field(default=None, max_length=40)
+    is_zero_investment_candidate: bool = False
+    is_mandatory: bool = False
+    lead_time_days: Optional[int] = Field(default=None, ge=0)
+    deadline_date: Optional[date] = None
+    downtime_hours: Optional[float] = Field(default=None, ge=0)
+    production_impact_note: Optional[str] = None
+    risks_note: Optional[str] = None
+    implementation_steps_json: Optional[List[Any]] = None
+    required_inputs_json: Optional[List[Any]] = None
+    verification_method: Optional[str] = None
+    resource_caps_json: Optional[Dict[str, Any]] = None
+    compatibility_group: Optional[str] = Field(default=None, max_length=120)
+    avoided_fuel_json: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]] = None
+    avoided_material_json: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]] = None
+    payback_ceiling_months: Optional[float] = Field(default=None, ge=0)
+    is_tariff_shift_only: bool = False
     is_private: bool = True
 
 
@@ -880,17 +1024,36 @@ class UpgradeOptionUpdateRequest(BaseModel):
     depends_on: Optional[List[str]] = None
     mutually_exclusive_group: Optional[str] = Field(default=None, max_length=120)
     overlap_group: Optional[str] = Field(default=None, max_length=120)
+    action_type: Optional[str] = Field(default=None, max_length=40)
+    is_zero_investment_candidate: Optional[bool] = None
+    is_mandatory: Optional[bool] = None
+    lead_time_days: Optional[int] = Field(default=None, ge=0)
+    deadline_date: Optional[date] = None
+    downtime_hours: Optional[float] = Field(default=None, ge=0)
+    production_impact_note: Optional[str] = None
+    risks_note: Optional[str] = None
+    implementation_steps_json: Optional[List[Any]] = None
+    required_inputs_json: Optional[List[Any]] = None
+    verification_method: Optional[str] = None
+    resource_caps_json: Optional[Dict[str, Any]] = None
+    compatibility_group: Optional[str] = Field(default=None, max_length=120)
+    avoided_fuel_json: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]] = None
+    avoided_material_json: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]] = None
+    payback_ceiling_months: Optional[float] = Field(default=None, ge=0)
+    is_tariff_shift_only: Optional[bool] = None
     is_private: Optional[bool] = None
     version: int = Field(ge=1)
 
 
 class OptimizeRequest(BaseModel):
     facility_id: Optional[str] = None
-    budget_inr: float = Field(ge=0)
-    electricity_tariff_inr_per_kwh: float = Field(gt=0)
-    electricity_factor_kg_per_kwh: float = Field(gt=0)
-    baseline_annual_kwh: Optional[float] = Field(default=None, gt=0)
-    discount_rate: float = Field(default=0.10, ge=0, le=1.0)
+    period_id: Optional[str] = None
+    budget_inr: float = Field(ge=0, allow_inf_nan=False)
+    electricity_tariff_inr_per_kwh: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
+    electricity_factor_kg_per_kwh: float = Field(gt=0, allow_inf_nan=False)
+    baseline_annual_kwh: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
+    compare_months: Optional[int] = Field(default=None, ge=1, le=120)
+    discount_rate: float = Field(default=0.10, ge=0, le=1.0, allow_inf_nan=False)
     lifetime_years: Optional[int] = Field(default=None, ge=1, le=50)
     objective: OptimizeObjective = "shortest_payback"
     option_ids: Optional[List[str]] = None
@@ -903,14 +1066,20 @@ class ScenarioCreateRequest(BaseModel):
     period_id: Optional[str] = None
     name: str = Field(min_length=1, max_length=200)
     description: Optional[str] = None
-    budget_inr: float = Field(default=0.0, ge=0)
-    tariff_inr_per_kwh: float = Field(default=8.0, gt=0)
+    budget_inr: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    tariff_inr_per_kwh: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     objective: OptimizeObjective = "shortest_payback"
     selected_option_ids: List[str] = Field(default_factory=list)
     params: Dict[str, Any] = Field(default_factory=dict)
     parameters_json: Optional[Dict[str, Any]] = None
     result_summary: Dict[str, Any] = Field(default_factory=dict)
     results_json: Optional[Dict[str, Any]] = None
+    target_tco2e_reduction: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    baseline_snapshot_id: Optional[str] = Field(default=None, max_length=36)
+    solver_status: Optional[str] = Field(default=None, max_length=40)
+    is_globally_optimal: Optional[bool] = None
+    constraints_json: Optional[Dict[str, Any]] = None
+    evidence_versions_json: Optional[Union[List[Dict[str, Any]], Dict[str, Any]]] = None
 
 
 class ScenarioUpdateRequest(BaseModel):
@@ -924,6 +1093,12 @@ class ScenarioUpdateRequest(BaseModel):
     parameters_json: Optional[Dict[str, Any]] = None
     result_summary: Optional[Dict[str, Any]] = None
     results_json: Optional[Dict[str, Any]] = None
+    target_tco2e_reduction: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    baseline_snapshot_id: Optional[str] = Field(default=None, max_length=36)
+    solver_status: Optional[str] = Field(default=None, max_length=40)
+    is_globally_optimal: Optional[bool] = None
+    constraints_json: Optional[Dict[str, Any]] = None
+    evidence_versions_json: Optional[Union[List[Dict[str, Any]], Dict[str, Any]]] = None
     version: int = Field(ge=1)
 
 
@@ -931,34 +1106,68 @@ class ImplementationCreateRequest(BaseModel):
     facility_id: Optional[str] = None
     upgrade_option_id: Optional[str] = None
     scenario_id: Optional[str] = None
+    target_id: Optional[str] = None
     title: str = Field(min_length=1, max_length=200)
-    status: Literal["planned", "in_progress", "completed", "paused"] = "planned"
+    status: ImplementationStatus = "planned"
+    overlap_group: Optional[str] = Field(default=None, max_length=120)
     start_date: Optional[date] = None
+    implemented_date: Optional[date] = None
+    planned_upfront_cost_inr: Optional[float] = Field(default=None, ge=0)
+    actual_upfront_cost_inr: Optional[float] = Field(default=None, ge=0)
+    planned_annual_extra_cost_inr: Optional[float] = Field(default=None, ge=0)
+    actual_annual_extra_cost_inr: Optional[float] = Field(default=None, ge=0)
     expected_monthly_kwh_saved: Optional[float] = Field(default=None, ge=0)
     expected_annual_savings_inr: Optional[float] = Field(default=None, ge=0)
     projected_annual_savings_inr: Optional[float] = Field(default=None, ge=0)
     projected_annual_avoided_tco2e: Optional[float] = Field(default=None, ge=0)
+    evidence_document_ids: Optional[List[str]] = None
+    verification_tier: Optional[VerificationTier] = None
     notes: Optional[str] = None
 
 
 class ImplementationUpdateRequest(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    status: Optional[Literal["planned", "in_progress", "completed", "paused"]] = None
+    target_id: Optional[str] = None
+    status: Optional[ImplementationStatus] = None
+    overlap_group: Optional[str] = Field(default=None, max_length=120)
     start_date: Optional[date] = None
+    implemented_date: Optional[date] = None
+    planned_upfront_cost_inr: Optional[float] = Field(default=None, ge=0)
+    actual_upfront_cost_inr: Optional[float] = Field(default=None, ge=0)
+    planned_annual_extra_cost_inr: Optional[float] = Field(default=None, ge=0)
+    actual_annual_extra_cost_inr: Optional[float] = Field(default=None, ge=0)
     expected_monthly_kwh_saved: Optional[float] = Field(default=None, ge=0)
     expected_annual_savings_inr: Optional[float] = Field(default=None, ge=0)
+    evidence_document_ids: Optional[List[str]] = None
+    verification_tier: Optional[VerificationTier] = None
     notes: Optional[str] = None
+    change_reason: Optional[str] = Field(default=None, max_length=500)
     version: int = Field(ge=1)
 
 
 class ImplementationReadingCreateRequest(BaseModel):
     reading_date: Optional[date] = None
     period_label: Optional[str] = None
+    period_start: Optional[date] = None
+    period_end: Optional[date] = None
+    duration_days: Optional[int] = Field(default=None, ge=1)
     measured_kwh_saved: Optional[float] = Field(default=None, ge=0)
     measured_savings_inr: Optional[float] = None
     measured_cost_savings_inr: Optional[float] = None
     measured_tco2e_saved: Optional[float] = Field(default=None, ge=0)
     measured_tco2e_avoided: Optional[float] = Field(default=None, ge=0)
+    actual_spend_inr: Optional[float] = Field(default=None, ge=0)
+    actual_operating_cost_inr: Optional[float] = Field(default=None, ge=0)
+    production_quantity: Optional[float] = Field(default=None, ge=0)
+    production_unit: Optional[str] = Field(default=None, max_length=64)
+    tariff_inr_per_kwh: Optional[float] = Field(default=None, ge=0)
+    factor_version_tag: Optional[str] = Field(default=None, max_length=80)
+    meter_reading_start: Optional[float] = Field(default=None, ge=0)
+    meter_reading_end: Optional[float] = Field(default=None, ge=0)
+    overlap_group: Optional[str] = Field(default=None, max_length=120)
+    evidence_document_ids: Optional[List[str]] = None
+    verification_tier: Optional[VerificationTier] = None
+    is_comparable: Optional[bool] = None
     notes: Optional[str] = Field(default=None, max_length=1000)
 
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import re
 from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
@@ -16,6 +17,53 @@ from .emission_engine import UnitConversionError, normalize_to_base_unit, to_dec
 from .factor_registry import normalize_activity_key
 
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_VALID_ENTRY_METHODS = frozenset({
+    "manual",
+    "voice_local",
+    "document_extraction",
+    "csv_ledger",
+    "csv_stage",
+    "tally_xml",
+    "tally_csv",
+})
+_VALID_ESTIMATION_STATUSES = frozenset({
+    "measured",
+    "estimated",
+    "supplier_reported",
+    "unknown",
+})
+
+
+def format_unit_conversion_note(
+    quantity: Optional[Decimal],
+    original_unit: Optional[str],
+    normalised_quantity: Optional[Decimal],
+    normalised_unit: Optional[str],
+) -> Optional[str]:
+    """Build a concise human-readable unit conversion note for audit lineage."""
+    if quantity is None:
+        return None
+    orig_u = (original_unit or "").strip()
+    norm_u = (normalised_unit or "").strip()
+    if not orig_u:
+        return None
+    if normalised_quantity is None or not norm_u:
+        return f"Unit '{orig_u}' could not be converted automatically."[:255]
+    if orig_u == norm_u and quantity == normalised_quantity:
+        return None
+    q_str = format(quantity.normalize(), "f") if quantity != Decimal("0") else "0"
+    n_str = format(normalised_quantity.normalize(), "f") if normalised_quantity != Decimal("0") else "0"
+    return f"Converted {q_str} {orig_u} -> {n_str} {norm_u}."[:255]
+
+
+def normalize_entry_method(raw: Optional[str], *, default: str = "manual") -> str:
+    val = (raw or "").strip().lower()
+    return val if val in _VALID_ENTRY_METHODS else default
+
+
+def normalize_estimation_status(raw: Optional[str], *, default: str = "unknown") -> str:
+    val = (raw or "").strip().lower()
+    return val if val in _VALID_ESTIMATION_STATUSES else default
 _MATERIAL_EDIT_FIELDS = (
     "quantity",
     "unit",
@@ -109,7 +157,7 @@ def parse_indian_number(raw: Any) -> Optional[Decimal]:
         raise ValueError("Boolean is not a valid number.")
     if isinstance(raw, Decimal):
         if not raw.is_finite():
-            raise ValueError("Non-finite Decimal is not allowed.")
+            raise ValueError("Enter a finite number.")
         return raw
     if isinstance(raw, (int, float)):
         return to_decimal(raw)
@@ -510,8 +558,108 @@ _LEDGER_COLUMN_ALIASES: Dict[str, str] = {
     "treatment_method": "treatment_method",
     "factor_version_tag": "factor_version_tag",
     "factor_code": "factor_code",
+    "entry_method": "entry_method",
+    "estimation_status": "estimation_status",
+    "unit_conversion_note": "unit_conversion_note",
     "notes": "notes",
 }
+
+
+def parse_stage_subitems(
+    raw: Any,
+    *,
+    kind: str,
+    default_treatment: str = "discharged",
+) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """Parse ``raw_materials`` or ``waste_streams`` from JSON list or ``name:qty[:unit][:treatment]`` text."""
+    items: List[Dict[str, Any]] = []
+    errors: List[str] = []
+    if raw is None or raw == "":
+        return items, errors
+
+    parsed_entries: List[Any]
+    if isinstance(raw, list):
+        parsed_entries = raw
+    elif isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return items, errors
+        if text.startswith("["):
+            try:
+                loaded = json.loads(text)
+            except ValueError:
+                return [], [f"Invalid JSON in {kind}."]
+            if not isinstance(loaded, list):
+                return [], [f"{kind} JSON must be a list."]
+            parsed_entries = loaded
+        else:
+            parsed_entries = [part.strip() for part in text.split(";") if part.strip()]
+    else:
+        return [], [f"Unsupported format for {kind}."]
+
+    for idx, entry in enumerate(parsed_entries, start=1):
+        if isinstance(entry, dict):
+            name = str(entry.get("name") or entry.get("material_name") or entry.get("waste_name") or "").strip()
+            raw_qty = entry.get("amount_kg")
+            if raw_qty is None:
+                raw_qty = entry.get("quantity")
+            unit = str(entry.get("unit") or "kg").strip() or "kg"
+            treatment = str(entry.get("treatment_method") or default_treatment).strip() or default_treatment
+        elif isinstance(entry, str):
+            parts = [p.strip() for p in entry.split(":")]
+            if len(parts) < 2:
+                errors.append(f"Invalid {kind} entry #{idx} ({entry!r}); expected name:qty.")
+                continue
+            name = parts[0]
+            raw_qty = parts[1]
+            unit = "kg"
+            treatment = default_treatment
+            if kind == "waste_streams":
+                if len(parts) == 3:
+                    # name:qty:treatment OR name:qty:unit
+                    try:
+                        normalize_to_base_unit(Decimal("1"), parts[2])
+                        unit = parts[2]
+                    except UnitConversionError:
+                        treatment = parts[2]
+                elif len(parts) >= 4:
+                    unit = parts[2] or "kg"
+                    treatment = parts[3] or default_treatment
+            elif len(parts) >= 3 and parts[2]:
+                unit = parts[2]
+        else:
+            errors.append(f"Invalid {kind} entry #{idx}.")
+            continue
+
+        if not name:
+            errors.append(f"Missing name in {kind} entry #{idx}.")
+            continue
+        try:
+            qty_dec = parse_indian_number(raw_qty)
+        except ValueError as exc:
+            errors.append(f"Invalid quantity in {kind} entry '{name}': {exc}")
+            continue
+        if qty_dec is None:
+            errors.append(f"Missing quantity in {kind} entry '{name}'.")
+            continue
+        if qty_dec < Decimal("0"):
+            errors.append(f"Negative quantity not allowed in {kind} entry '{name}'.")
+            continue
+        try:
+            normalize_to_base_unit(Decimal("1"), unit)
+        except UnitConversionError as exc:
+            errors.append(f"Unsupported unit {unit!r} in {kind} entry '{name}': {exc.reason}")
+            continue
+
+        items.append(
+            {
+                "name": name,
+                "quantity": str(qty_dec),
+                "unit": unit,
+                "treatment_method": treatment if kind == "waste_streams" else None,
+            }
+        )
+    return items, errors
 
 
 def parse_ledger_csv(
@@ -642,6 +790,11 @@ def parse_ledger_csv(
                     review_status = "missing_data"
             elif not unit_str:
                 row_errors.append("Quantity provided without unit.")
+            else:
+                try:
+                    normalize_to_base_unit(Decimal("1"), unit_str)
+                except UnitConversionError as exc:
+                    row_errors.append(f"Unsupported unit {unit_str!r}: {exc.reason}")
 
             if row_errors:
                 errors.append({"row": row_num, "messages": row_errors})
@@ -679,6 +832,9 @@ def parse_ledger_csv(
                     "treatment_method": str(mapped.get("treatment_method") or "").strip() or None,
                     "factor_version_tag": str(mapped.get("factor_version_tag") or "").strip() or None,
                     "factor_code": str(mapped.get("factor_code") or "").strip() or None,
+                    "entry_method": str(mapped.get("entry_method") or "").strip() or None,
+                    "estimation_status": str(mapped.get("estimation_status") or "").strip() or None,
+                    "unit_conversion_note": str(mapped.get("unit_conversion_note") or "").strip() or None,
                     "notes": str(mapped.get("notes") or "").strip() or None,
                     "is_credit_adjustment": is_credit,
                     "review_status": review_status,
@@ -717,6 +873,20 @@ def parse_ledger_csv(
             op_hours = _opt_num("operating_hours_per_month") if mapped.get("operating_hours_per_month") not in (None, "") else _opt_num("operating_hours")
             mat_amt = _opt_num("material_amount_kg")
             waste_amt = _opt_num("waste_amount_kg")
+            fuel_type_str = str(mapped.get("fuel_type") or "none").strip()
+            fuel_unit_str = str(mapped.get("fuel_unit") or "kg").strip()
+            if fuel_amt is not None and fuel_type_str.lower() != "none":
+                try:
+                    normalize_to_base_unit(Decimal("1"), fuel_unit_str)
+                except UnitConversionError as exc:
+                    row_errors.append(f"Unsupported fuel_unit {fuel_unit_str!r}: {exc.reason}")
+            raw_mats_val = mapped.get("raw_materials")
+            _, raw_mat_errs = parse_stage_subitems(raw_mats_val, kind="raw_materials")
+            row_errors.extend(raw_mat_errs)
+            waste_streams_val = mapped.get("waste_streams")
+            default_treat = str(mapped.get("treatment_method") or "discharged").strip() or "discharged"
+            _, waste_errs = parse_stage_subitems(waste_streams_val, kind="waste_streams", default_treatment=default_treat)
+            row_errors.extend(waste_errs)
 
             if row_errors:
                 errors.append({"row": row_num, "messages": row_errors})
@@ -732,21 +902,24 @@ def parse_ledger_csv(
                     "stage_id": str(mapped.get("stage_id") or f"stg-csv-{row_num}").strip(),
                     "stage_name": stage_name,
                     "activity_name": stage_name,
-                    "activity_type": str(mapped.get("fuel_type") or stage_name).strip(),
+                    "activity_type": fuel_type_str if fuel_type_str.lower() != "none" else stage_name,
                     "category": str(mapped.get("category") or "thermal").strip(),
-                    "fuel_type": str(mapped.get("fuel_type") or "none").strip(),
+                    "fuel_type": fuel_type_str,
                     "fuel_consumption_amount": str(fuel_amt) if fuel_amt is not None else None,
-                    "fuel_unit": str(mapped.get("fuel_unit") or "kg").strip(),
+                    "fuel_unit": fuel_unit_str,
                     "electricity_kwh": str(elec) if elec is not None else None,
                     "operating_hours_per_month": str(op_hours) if op_hours is not None else None,
                     "monthly_production_output_kg": str(prod_out) if prod_out is not None else None,
                     "material_name": str(mapped.get("material_name") or "").strip() or None,
                     "material_amount_kg": str(mat_amt) if mat_amt is not None else None,
-                    "raw_materials": str(mapped.get("raw_materials") or "").strip() or None,
+                    "raw_materials": str(raw_mats_val or "").strip() or None,
                     "waste_name": str(mapped.get("waste_name") or "").strip() or None,
                     "waste_amount_kg": str(waste_amt) if waste_amt is not None else None,
-                    "waste_streams": str(mapped.get("waste_streams") or "").strip() or None,
-                    "treatment_method": str(mapped.get("treatment_method") or "discharged").strip(),
+                    "waste_streams": str(waste_streams_val or "").strip() or None,
+                    "treatment_method": default_treat,
+                    "document_number": str(mapped.get("document_number") or mapped.get("stage_id") or f"stg-csv-{row_num}").strip(),
+                    "line_number": str(mapped.get("line_number") or "1").strip() or "1",
+                    "period": str(mapped.get("period") or period_id or "").strip(),
                 }
             )
 

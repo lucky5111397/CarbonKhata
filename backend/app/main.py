@@ -18,13 +18,16 @@ from .routers import (
     auth,
     chat,
     documents,
+    evidence,
     factors,
+    financing,
     ledger,
     orgs,
     planning,
     recommend,
     reports,
     simulate,
+    targets,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,7 +45,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=not settings.allow_all_cors_origins,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-CSRF-Token", "Accept", "Authorization"],
+    allow_headers=["Content-Type", "X-CSRF-Token", "Accept", "Authorization", "Cache-Control"],
 )
 
 
@@ -103,8 +106,11 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(orgs.router, prefix="/api")
 app.include_router(ledger.router, prefix="/api")
 app.include_router(documents.router, prefix="/api")
+app.include_router(evidence.router, prefix="/api")
 app.include_router(factors.router, prefix="/api")
 app.include_router(planning.router, prefix="/api")
+app.include_router(financing.router, prefix="/api")
+app.include_router(targets.router, prefix="/api")
 app.include_router(reports.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")
 app.include_router(recommend.router, prefix="/api")
@@ -134,8 +140,11 @@ def root() -> dict:
             "/api/orgs/*",
             "/api/ledger/*",
             "/api/documents/*",
+            "/api/evidence/*",
             "/api/factors/*",
             "/api/planning/*",
+            "/api/financing/*",
+            "/api/targets/*",
             "/api/reports/*",
             "/api/audit/*",
             "/api/recommend/generate",

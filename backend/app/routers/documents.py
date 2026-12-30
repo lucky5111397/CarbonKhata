@@ -54,7 +54,62 @@ from ..services.document_storage import (
     store_document,
 )
 from ..services.emission_engine import UnitConversionError, normalize_to_base_unit
-from ..services.ledger_service import build_duplicate_identity_key
+from ..services.ledger_service import (
+    build_duplicate_identity_key,
+    format_unit_conversion_note,
+    normalize_estimation_status,
+)
+
+
+def _invalidate_reports_for_period(
+    db: ORMSession,
+    *,
+    org_id: str,
+    facility_id: str,
+    period_id: str,
+    reason: str,
+    actor_user_id: str,
+) -> List[str]:
+    linked_reports = list(
+        db.scalars(
+            select(Report).where(
+                Report.org_id == org_id,
+                Report.facility_id == facility_id,
+                Report.period_id == period_id,
+                Report.status.in_(
+                    [
+                        ReportStatus.READY_FOR_APPROVAL.value,
+                        ReportStatus.APPROVED.value,
+                        ReportStatus.SHARED.value,
+                    ]
+                ),
+            )
+        ).all()
+    )
+    invalidated: List[str] = []
+    for rep in linked_reports:
+        rep.status = ReportStatus.REVIEW_REQUIRED.value
+        rep.version += 1
+        latest_rev = db.scalar(
+            select(ReportRevision)
+            .where(ReportRevision.report_id == rep.id)
+            .order_by(ReportRevision.revision.desc())
+        )
+        if latest_rev is not None:
+            latest_rev.invalidated_reason = reason
+        invalidated.append(rep.id)
+        log_audit_event(
+            db,
+            action="report.invalidated_by_document_confirm",
+            entity_type="report",
+            entity_id=rep.id,
+            org_id=org_id,
+            facility_id=facility_id,
+            actor_user_id=actor_user_id,
+            summary_safe="Ready/approved/shared report moved to review_required after document confirmation.",
+            metadata={"invalidated_reason": reason},
+        )
+    return invalidated
 
 router = APIRouter(prefix="/documents", tags=["Documents & Evidence Extraction"])
 
@@ -119,6 +174,9 @@ def _record_to_out(r: ActivityRecord) -> ActivityRecordOut:
         source_excerpt=r.source_excerpt,
         source_page=r.source_page,
         source_note=r.source_note,
+        entry_method=r.entry_method,
+        unit_conversion_note=r.unit_conversion_note,
+        estimation_status=r.estimation_status,
         duplicate_key=r.duplicate_key,
         duplicate_status=r.duplicate_status,
         duplicate_of_record_id=r.duplicate_of_record_id,
@@ -374,7 +432,15 @@ def confirm_document_extraction(
         fuel_mat = raw_item.get("fuel_or_material_type") or raw_item.get("fuel_type") or None
         issuer = raw_item.get("issuer")
         doc_type = raw_item.get("document_type") or raw_item.get("doc_type")
-        doc_num = raw_item.get("document_number") or raw_item.get("doc_number")
+        # Respect manual edits verbatim: if caller sent document_number/doc_number (even ""), never overwrite from extraction.
+        if "document_number" in raw_item:
+            raw_doc_num = raw_item.get("document_number")
+            doc_num = str(raw_doc_num).strip() or None if raw_doc_num is not None else None
+        elif "doc_number" in raw_item:
+            raw_doc_num = raw_item.get("doc_number")
+            doc_num = str(raw_doc_num).strip() or None if raw_doc_num is not None else None
+        else:
+            doc_num = None
         line_no = int(raw_item.get("line_number") or 1)
         raw_issue_date = raw_item.get("issue_date")
         issue_date: Optional[date] = None
@@ -409,18 +475,35 @@ def confirm_document_extraction(
             )
         )
 
-        qty_dec = Decimal(str(qty_raw)) if qty_raw is not None and qty_raw != "" else None
+        qty_dec: Optional[Decimal] = None
+        if qty_raw is not None and qty_raw != "":
+            try:
+                qty_dec = Decimal(str(qty_raw))
+            except Exception:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid quantity '{qty_raw}' on line {line_no}.",
+                )
+            if not qty_dec.is_finite() or qty_dec < Decimal("0"):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Quantity on line {line_no} must be a finite non-negative number.",
+                )
         norm_qty: Optional[Decimal] = None
         norm_unit: Optional[str] = orig_unit
         if qty_dec is not None and orig_unit:
             try:
                 norm_qty, norm_unit = normalize_to_base_unit(qty_dec, orig_unit)
-            except UnitConversionError:
-                norm_qty = qty_dec
+            except UnitConversionError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Unsupported unit '{orig_unit}' on line {line_no}: {exc.reason}",
+                )
 
         dup_status = DuplicateStatus.UNIQUE.value
         dup_of_id: Optional[str] = None
         review_status = ReviewStatus.NEEDS_REVIEW.value
+        has_conflict = False
         if existing is not None:
             ex_norm_qty = (
                 Decimal(str(existing.normalised_quantity))
@@ -447,29 +530,31 @@ def confirm_document_extraction(
                 existing.duplicate_status = DuplicateStatus.CONFLICT.value
                 existing.review_status = ReviewStatus.CONFLICT.value
                 existing.version += 1
-                # Invalidate any approved/shared reports tied to the conflicted period.
-                linked_reports = list(
-                    db.scalars(
-                        select(Report).where(
-                            Report.org_id == org_id,
-                            Report.facility_id == existing.facility_id,
-                            Report.period_id == existing.period_id,
-                            Report.status.in_([ReportStatus.APPROVED.value, ReportStatus.SHARED.value]),
-                        )
-                    ).all()
+                has_conflict = True
+                _invalidate_reports_for_period(
+                    db,
+                    org_id=org_id,
+                    facility_id=existing.facility_id,
+                    period_id=existing.period_id,
+                    reason="Conflicting document line confirmed; recalculation and re-approval required.",
+                    actor_user_id=user.id,
                 )
-                for rep in linked_reports:
-                    rep.status = ReportStatus.REVIEW_REQUIRED.value
-                    rep.version += 1
-                    latest_rev = db.scalar(
-                        select(ReportRevision)
-                        .where(ReportRevision.report_id == rep.id)
-                        .order_by(ReportRevision.revision.desc())
-                    )
-                    if latest_rev is not None and not latest_rev.invalidated_reason:
-                        latest_rev.invalidated_reason = (
-                            "Conflicting document line confirmed; recalculation and re-approval required."
-                        )
+
+        if not has_conflict and dup_status != DuplicateStatus.EXACT_DUPLICATE.value:
+            _invalidate_reports_for_period(
+                db,
+                org_id=org_id,
+                facility_id=payload.facility_id,
+                period_id=payload.period_id,
+                reason="New document record confirmed into period; recalculation and re-approval required.",
+                actor_user_id=user.id,
+            )
+
+        conv_note = raw_item.get("unit_conversion_note") or format_unit_conversion_note(
+            qty_dec, orig_unit, norm_qty, norm_unit
+        )
+        default_est = "supplier_reported" if qty_dec is not None else "unknown"
+        est_status = normalize_estimation_status(raw_item.get("estimation_status"), default=default_est)
 
         record = ActivityRecord(
             org_id=org_id,
@@ -493,6 +578,9 @@ def confirm_document_extraction(
             source_page=src_page,
             source_excerpt=redact_sensitive_text(src_excerpt) if src_excerpt else None,
             source_note="Confirmed from extracted document review.",
+            entry_method="document_extraction",
+            unit_conversion_note=conv_note,
+            estimation_status=est_status,
             duplicate_key=dup_key,
             duplicate_status=dup_status,
             duplicate_of_record_id=dup_of_id,
@@ -513,6 +601,9 @@ def confirm_document_extraction(
                     "activity_name": record.activity_name,
                     "quantity": str(record.quantity) if record.quantity is not None else None,
                     "original_unit": record.original_unit,
+                    "entry_method": record.entry_method,
+                    "unit_conversion_note": record.unit_conversion_note,
+                    "estimation_status": record.estimation_status,
                     "duplicate_status": record.duplicate_status,
                     "document_id": doc.id,
                 },

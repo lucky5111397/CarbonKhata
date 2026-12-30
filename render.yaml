@@ -1,24 +1,29 @@
 services:
   # ------------------------------------------------------------------
   # CarbonKhata Backend API (FastAPI, SQLAlchemy & Calculation Engines)
-  # Blueprint reference only: autoDeploy stays false.
+  # Auto-deploy stays off. Apply the Blueprint and deploy manually.
   # Before deploying to production:
   #   1. Provision PostgreSQL and set DATABASE_URL manually in Render.
-  #   2. Run `alembic upgrade head` explicitly (no auto-migrations on boot).
-  #   3. Configure persistent storage for PRIVATE_STORAGE_DIR (free tier
-  #      local disks are ephemeral).
+  #   2. Configure HTTPS custom domains for the web and API on the same site.
+  #   3. Set APP_BASE_URL and CORS_ORIGINS to the public frontend origin.
+  #      The paid API service runs migrations before a deployment starts.
   #   4. Optionally set AMD_TOKENLAB_API_KEY and/or GEMINI_API_KEY.
   # ------------------------------------------------------------------
   - type: web
     name: carbonkhata-api
     runtime: python
     region: singapore
-    plan: free
+    plan: starter
     rootDir: backend
     buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeployTrigger: 'off'
+    disk:
+      name: carbonkhata-uploads
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
@@ -33,7 +38,11 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: CORS_ORIGINS
-        value: https://carbonkhata-web.onrender.com
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: PRIVATE_STORAGE_DIR
+        value: /var/data/private_uploads
       - key: AMD_TOKENLAB_API_KEY
         sync: false
       - key: AMD_TOKENLAB_BASE_URL
@@ -47,26 +56,25 @@ services:
 
   # ------------------------------------------------------------------
   # CarbonKhata Frontend Web Application (React 19 + Vite Static Site)
-  # Note: Render's `property: host` returns a bare hostname without
-  # https:// or /api; frontend/src/services/api.ts normalizes this.
+  # Set VITE_API_URL to the public HTTPS API custom origin.
   # Never add backend API keys or secrets to Vite envVars.
   # Verify the final deployed API URL in Render before enabling deploy.
   # ------------------------------------------------------------------
-  - type: static
+  - type: web
+    runtime: static
     name: carbonkhata-web
-    region: singapore
-    plan: free
     rootDir: frontend
-    buildCommand: npm ci && npm run build
+    buildCommand: test -n "$VITE_API_URL" && npm ci && npm run build
     staticPublishPath: ./dist
-    autoDeploy: false
+    autoDeployTrigger: 'off'
     routes:
       - type: rewrite
         source: /*
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        fromService:
-          type: web
-          name: carbonkhata-api
-          property: host
+        sync: false
+      - key: NODE_VERSION
+        value: 24.17.0
+      - key: SKIP_INSTALL_DEPS
+        value: "true"

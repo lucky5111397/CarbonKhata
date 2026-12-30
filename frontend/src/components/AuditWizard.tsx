@@ -234,7 +234,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
         shift_hours_per_day: Math.min(24, Math.max(1, shifts)),
       })
       onSaveAudit(result)
-      toast.success('Process-stage estimate generated from backend.')
+      toast.success(t('wizard.stageEstimateReady'))
       onClose()
     } catch (err) {
       setQuickError(err instanceof Error ? err.message : 'Quick estimate failed.')

@@ -3,6 +3,8 @@ import {
   AlertCircle,
   ArrowUpRight,
   BookOpen,
+  CheckCircle2,
+  Circle,
   FileSpreadsheet,
   FileUp,
   Loader2,
@@ -31,19 +33,38 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { MetricCards } from '@/components/MetricCards'
-import { getRecordDrilldown, ApiError } from '@/services/api'
+import { getEvidenceSummary, getRecordDrilldown, listTargets, ApiError } from '@/services/api'
 import { formatDateIN, formatINR, formatNumberIN, formatPercent, formatTCO2e } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import type {
   BudgetOptimizationResult,
+  BuyerTarget,
+  EvidenceSummary,
   Facility,
   LedgerCalculation,
+  Organisation,
   RecordLineage,
   ReportingPeriod,
+  Role,
 } from '@/types/platform'
 import type { AuditResult } from '@/types/audit'
 
+export type OverviewNavTarget =
+  | 'ledger'
+  | 'documents'
+  | 'evidence'
+  | 'tally'
+  | 'upgrades'
+  | 'hotspots'
+  | 'reports'
+  | 'onboarding'
+  | 'settings'
+  | 'financing'
+  | 'impact'
+
 export interface OverviewViewProps {
+  org?: Organisation | null
+  role?: Role | null
   facility: Facility | null
   period: ReportingPeriod | null
   isDemo: boolean
@@ -53,11 +74,13 @@ export interface OverviewViewProps {
   loading: boolean
   error: string | null
   onRetry: () => void
-  onNavigate: (route: 'ledger' | 'documents' | 'tally' | 'upgrades' | 'hotspots' | 'reports') => void
+  onNavigate: (route: OverviewNavTarget) => void
   onEnterDemo?: () => void
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
+  org,
+  role,
   facility,
   period,
   isDemo,
@@ -76,11 +99,41 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [drilldownLoading, setDrilldownLoading] = useState(false)
   const [drilldownError, setDrilldownError] = useState<string | null>(null)
   const [lineage, setLineage] = useState<RecordLineage | null>(null)
+  const [evidenceSummary, setEvidenceSummary] = useState<EvidenceSummary | null>(null)
+  const [targets, setTargets] = useState<BuyerTarget[]>([])
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     return () => abortRef.current?.abort()
   }, [])
+
+  // Fetch real evidence summary & buyer targets for Overview KPIs and onboarding checklist
+  useEffect(() => {
+    if (!facility?.id || role === 'buyer_reviewer') {
+      setEvidenceSummary(null)
+      setTargets([])
+      return
+    }
+    const controller = new AbortController()
+    getEvidenceSummary(
+      { facility_id: facility.id, period_id: period?.id ?? null },
+      { signal: controller.signal }
+    )
+      .then((res) => {
+        if (!controller.signal.aborted) setEvidenceSummary(res)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setEvidenceSummary(null)
+      })
+    listTargets({ facility_id: facility.id }, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) setTargets(res)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTargets([])
+      })
+    return () => controller.abort()
+  }, [facility?.id, period?.id, role, ledgerCalc?.snapshot_id])
 
   const openDrilldown = async (recordId: string) => {
     abortRef.current?.abort()
@@ -118,6 +171,116 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const hasAnyRecords =
     Boolean(ledgerCalc && (ledgerCalc.active_record_count > 0 || ledgerCalc.excluded_record_count > 0)) ||
     Boolean(legacyAuditResult && legacyAuditResult.stage_breakdowns.length > 0)
+
+  // Real-state guided onboarding checklist (zero fabricated progress!)
+  const hasElectricity = Boolean(
+    ledgerCalc?.inclusions.some((i) => i.record_kind === 'electricity')
+  )
+  const hasFuelOrMaterial = Boolean(
+    ledgerCalc?.inclusions.some(
+      (i) =>
+        i.record_kind === 'fuel_purchase' ||
+        i.record_kind === 'fuel_consumption' ||
+        i.record_kind === 'material_purchase'
+    )
+  )
+  const hasProduction = Boolean(
+    period?.production_quantity !== null &&
+      period?.production_quantity !== undefined &&
+      Number(period.production_quantity) > 0
+  )
+  const hasApprovedEvidence = Boolean(
+    ledgerCalc &&
+      ledgerCalc.active_record_count > 0 &&
+      ledgerCalc.conflict_count === 0 &&
+      ledgerCalc.missing_value_count === 0
+  )
+  const hasPlanOrBudget = Boolean(
+    (org?.available_budget_inr !== null &&
+      org?.available_budget_inr !== undefined &&
+      Number(org.available_budget_inr) >= 0) ||
+      (optimization?.eligible_options && optimization.eligible_options.length > 0)
+  )
+  const checklistItems: Array<{
+    id: string
+    label: string
+    done: boolean
+    route: OverviewNavTarget
+  }> = [
+    {
+      id: 'profile',
+      label: t('checklist.profile'),
+      done: Boolean(org?.name?.trim() && org?.industry?.trim()),
+      route: 'onboarding',
+    },
+    {
+      id: 'facility',
+      label: t('checklist.facility'),
+      done: Boolean(facility?.id),
+      route: 'settings',
+    },
+    {
+      id: 'period',
+      label: t('checklist.period'),
+      done: Boolean(period?.id),
+      route: 'settings',
+    },
+    {
+      id: 'electricity',
+      label: t('checklist.electricity'),
+      done: hasElectricity,
+      route: 'documents',
+    },
+    {
+      id: 'fuel_material',
+      label: t('checklist.fuelOrMaterial'),
+      done: hasFuelOrMaterial,
+      route: 'ledger',
+    },
+    {
+      id: 'production',
+      label: t('checklist.production'),
+      done: hasProduction,
+      route: 'settings',
+    },
+    {
+      id: 'evidence',
+      label: t('checklist.evidenceApproved'),
+      done: hasApprovedEvidence,
+      route: 'evidence',
+    },
+    {
+      id: 'plan',
+      label: t('checklist.plan'),
+      done: hasPlanOrBudget,
+      route: 'upgrades',
+    },
+  ]
+  const checklistDoneCount = checklistItems.filter((c) => c.done).length
+  const nextChecklistItem = checklistItems.find((c) => !c.done) ?? null
+  const showChecklist = role === 'owner' && checklistDoneCount < checklistItems.length
+
+  const opportunitiesCount = optimization?.eligible_options?.length ?? null
+  const zeroCapexCount = optimization
+    ? optimization.eligible_options.filter((o) => {
+        const c = o.option.upfront_cost_inr
+        return c !== null && c !== undefined && c !== '' && Number(c) === 0
+      }).length
+    : null
+  const activeTargets = targets.filter(
+    (tg) =>
+      tg.status === 'proposed' ||
+      tg.status === 'accepted' ||
+      tg.status === 'counter_proposed' ||
+      tg.status === 'in_progress'
+  )
+  const achievedTargetsCount = targets.filter((tg) => tg.status === 'achieved').length
+  const qualityScore = evidenceSummary?.self_assessment?.score ?? null
+  const qualityStatus = evidenceSummary?.self_assessment?.status ?? null
+  const missingInputsCount =
+    (evidenceSummary?.next_inputs?.length ?? 0) +
+    (ledgerCalc?.missing_factors?.length ?? 0) +
+    (ledgerCalc?.missing_value_count ?? 0)
 
   const headerBadge = (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -160,6 +323,59 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           message={error}
           onRetry={onRetry}
         />
+      ) : null}
+
+      {showChecklist ? (
+        <Card>
+          <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm font-semibold">{t('checklist.title')}</CardTitle>
+              <CardDescription className="text-xs">{t('checklist.subtitle')}</CardDescription>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground tabular-nums shrink-0">
+              {t('checklist.progress', {
+                done: checklistDoneCount,
+                total: checklistItems.length,
+              })}
+            </span>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {checklistItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.route)}
+                  className="flex items-center gap-2 rounded-md border border-border bg-muted/25 px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {item.done ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Circle className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                  )}
+                  <span
+                    className={
+                      item.done ? 'text-muted-foreground line-through truncate' : 'text-foreground truncate'
+                    }
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {nextChecklistItem ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/25 bg-accent/35 px-3 py-2 text-xs">
+                <span className="text-foreground">
+                  <strong>{t('checklist.nextActionTitle')}:</strong> {nextChecklistItem.label}
+                </span>
+                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onNavigate(nextChecklistItem.route)}>
+                  {nextChecklistItem.label}
+                  <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
       ) : null}
 
       {loading ? (
@@ -213,6 +429,73 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             onOpenLedger={() => onNavigate('ledger')}
             onOpenUpgrades={() => onNavigate('upgrades')}
           />
+
+          {/* Compact Phase 2 Signal Strip (exact backend values only, zero fabricated numbers) */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <Card className="p-3.5">
+              <div className="text-[11px] text-muted-foreground">{t('checklist.intensityKg')}</div>
+              <div className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+                {ledgerCalc?.intensity_kg_per_unit !== null &&
+                ledgerCalc?.intensity_kg_per_unit !== undefined &&
+                ledgerCalc?.production_unit
+                  ? `${formatNumberIN(ledgerCalc.intensity_kg_per_unit, 2)} kg/${ledgerCalc.production_unit}`
+                  : '—'}
+              </div>
+            </Card>
+            <button
+              type="button"
+              onClick={() => onNavigate('upgrades')}
+              className="text-left rounded-lg border border-border bg-card p-3.5 hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-[11px] text-muted-foreground">{t('checklist.opportunitiesCount')}</div>
+              <div className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+                {opportunitiesCount !== null ? opportunitiesCount : '—'}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('upgrades')}
+              className="text-left rounded-lg border border-border bg-card p-3.5 hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-[11px] text-muted-foreground">{t('checklist.zeroCapexCount')}</div>
+              <div className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+                {zeroCapexCount !== null ? zeroCapexCount : '—'}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('upgrades')}
+              className="text-left rounded-lg border border-border bg-card p-3.5 hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-[11px] text-muted-foreground">{t('checklist.activeTargetsCount')}</div>
+              <div className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+                {activeTargets.length > 0 || achievedTargetsCount > 0
+                  ? `${activeTargets.length} / ${achievedTargetsCount} ${t('statuses.achieved').toLowerCase()}`
+                  : '0'}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('evidence')}
+              className="col-span-2 lg:col-span-1 text-left rounded-lg border border-border bg-card p-3.5 hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-[11px] text-muted-foreground">{t('checklist.qualityScore')}</div>
+              <div className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+                {qualityScore !== null
+                  ? `${formatNumberIN(qualityScore, 0)} / 100`
+                  : t('checklist.insufficientData')}
+              </div>
+              {qualityStatus && qualityScore !== null ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {t(`statuses.${qualityStatus}`, undefined, qualityStatus)}
+                </div>
+              ) : missingInputsCount > 0 ? (
+                <div className="text-[11px] text-warning tabular-nums">
+                  {missingInputsCount} {t('checklist.missingInputs').toLowerCase()}
+                </div>
+              ) : null}
+            </button>
+          </div>
 
           {/* Explicit reporting correction notice when duplicates were excluded */}
           {ledgerCalc && dupDelta > 0.0001 ? (

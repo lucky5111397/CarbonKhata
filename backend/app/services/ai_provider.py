@@ -14,12 +14,14 @@ Security and reliability invariants:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
 import re
 import threading
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, Type, TypeVar
@@ -44,7 +46,9 @@ ProviderHealthState = Literal[
 ConsentMode = Literal["local_only", "amd_only", "amd_with_gemini_fallback"]
 
 DEFAULT_CONNECT_TIMEOUT_S = 10.0
-DEFAULT_READ_TIMEOUT_S = 20.0
+DEFAULT_READ_TIMEOUT_S = 12.0
+CHAT_PROVIDER_DEADLINE_S = 12.0
+DOCUMENT_READ_TIMEOUT_S = 20.0
 DEFAULT_WRITE_TIMEOUT_S = 10.0
 DEFAULT_POOL_TIMEOUT_S = 10.0
 
@@ -103,6 +107,7 @@ class AIProviderResponse(BaseModel):
     error_code: Optional[str] = None
     provider_status: ProviderHealthState = "manual_mode"
     latency_ms: Optional[int] = None
+    http_status: Optional[int] = None
     redaction_applied: bool = True
 
 
@@ -241,10 +246,17 @@ def _normalize_amd_completions_url(base_url: str) -> Optional[str]:
     raw = (base_url or "").strip()
     if not raw:
         return None
-    parts = urlsplit(raw)
+    try:
+        parts = urlsplit(raw)
+        if not parts.hostname or parts.port == 0:
+            return None
+    except ValueError:
+        return None
+    if parts.query or parts.fragment or any(ch.isspace() for ch in raw) or "\\" in raw:
+        return None
     if parts.scheme not in ("https", "http") or not parts.netloc:
         return None
-    if parts.username or parts.password:
+    if parts.username is not None or parts.password is not None:
         return None
 
     # Allow plain http only for explicit loopback hosts.
@@ -266,8 +278,8 @@ def _normalize_amd_completions_url(base_url: str) -> Optional[str]:
 
 
 def _build_gemini_generate_url(model: str) -> Optional[str]:
-    model_id = (model or "").strip()
-    if not _SAFE_MODEL_RE.match(model_id):
+    model_id = (model or "").strip().removeprefix("models/")
+    if not _SAFE_MODEL_RE.fullmatch(model_id):
         return None
     return f"{GEMINI_API_BASE}/{quote(model_id, safe='.-_')}:generateContent"
 
@@ -276,34 +288,38 @@ def _get_provider_config(provider: ProviderName) -> Dict[str, Any]:
     settings = get_settings()
     if provider == "amd_tokenlab":
         api_key = (settings.amd_tokenlab_api_key or "").strip()
-        base_url = (settings.amd_tokenlab_base_url or "").strip()
         model = (settings.amd_tokenlab_model or "").strip()
-        endpoint = _normalize_amd_completions_url(base_url) if base_url else None
-        model_ok = bool(_SAFE_MODEL_RE.match(model))
-        configured = bool(api_key and endpoint and model_ok)
-        return {
-            "api_key": api_key,
-            "endpoint": endpoint,
-            "model": model if model_ok else None,
-            "configured": configured,
-            "config_error": (
-                None
-                if not api_key
-                else ("invalid_config" if not (endpoint and model_ok) else None)
-            ),
-        }
+        endpoint = _normalize_amd_completions_url(settings.amd_tokenlab_base_url)
+    else:
+        api_key = (settings.gemini_api_key or "").strip()
+        model = (settings.gemini_model or "").strip().removeprefix("models/")
+        endpoint = _build_gemini_generate_url(model)
 
-    # Gemini reads ONLY settings.gemini_api_key (no alternate env aliases).
-    api_key = (settings.gemini_api_key or "").strip()
-    model = (settings.gemini_model or "").strip()
-    endpoint = _build_gemini_generate_url(model) if model else None
-    configured = bool(api_key and endpoint)
+    model_ok = bool(_SAFE_MODEL_RE.fullmatch(model)) and model not in (
+        (settings.amd_tokenlab_api_key or "").strip(),
+        (settings.gemini_api_key or "").strip(),
+    )
+    # AMD keys are opaque. Gemini's usual key shape is advisory so a new
+    # Google credential format can still be validated by the provider.
+    google_shape = bool(re.fullmatch(r"AIza[A-Za-z0-9_-]{35}", api_key))
+    unsafe_header = bool(api_key and not re.fullmatch(r"[!-~]+", api_key))
+    wrong_provider = provider == "amd_tokenlab" and google_shape
+    mismatch = unsafe_header or (google_shape if provider == "amd_tokenlab" else not google_shape)
+    error = None
+    if api_key:
+        if unsafe_header or wrong_provider:
+            error = "invalid_key_format"
+        elif not model_ok:
+            error = "invalid_model"
+        elif not endpoint:
+            error = "invalid_config"
     return {
         "api_key": api_key,
         "endpoint": endpoint,
-        "model": model if endpoint else None,
-        "configured": configured,
-        "config_error": None if not api_key else ("invalid_config" if not endpoint else None),
+        "model": model if model_ok else None,
+        "configured": bool(api_key and not error),
+        "config_error": error,
+        "key_format_mismatch": mismatch if api_key else None,
     }
 
 
@@ -437,10 +453,7 @@ def get_provider_status() -> Dict[str, Any]:
             "amd_tokenlab": _serialize_one("amd_tokenlab", amd_cfg, amd_st, amd_status),
             "gemini": _serialize_one("gemini", gem_cfg, gem_st, gem_status),
         },
-        "mode_note": (
-            "Status reflects local configuration and the last real request; "
-            "no live probe is performed by this endpoint."
-        ),
+        "mode_note": "Status shows your setup and the outcome of the most recent request.",
     }
 
 
@@ -480,21 +493,62 @@ def _extract_json_object(text: str) -> Optional[Any]:
     return None
 
 
-def _timeout() -> httpx.Timeout:
+def _timeout(*, bounded: bool) -> httpx.Timeout:
     return httpx.Timeout(
         connect=DEFAULT_CONNECT_TIMEOUT_S,
-        read=DEFAULT_READ_TIMEOUT_S,
+        read=DEFAULT_READ_TIMEOUT_S if bounded else DOCUMENT_READ_TIMEOUT_S,
         write=DEFAULT_WRITE_TIMEOUT_S,
         pool=DEFAULT_POOL_TIMEOUT_S,
     )
 
 
-def _classify_http_status(status_code: int) -> Tuple[str, int, bool]:
-    """Return (error_code, cooldown_seconds, retryable)."""
+def _post_with_deadline(
+    endpoint: str, headers: Dict[str, str], payload: Dict[str, Any]
+) -> httpx.Response:
+    async def post() -> httpx.Response:
+        async with httpx.AsyncClient(
+            timeout=_timeout(bounded=True), follow_redirects=False, trust_env=False
+        ) as client:
+            return await asyncio.wait_for(
+                client.post(endpoint, headers=headers, json=payload),
+                timeout=CHAT_PROVIDER_DEADLINE_S,
+            )
+
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(post())
+    finally:
+        # A timed-out DNS lookup can still be finishing in the executor.
+        # Closing without waiting keeps that work off the chat response path.
+        loop.close()
+
+
+def _classify_http_status(response: httpx.Response) -> Tuple[str, int, bool]:
+    """Translate provider replies to safe error codes."""
+    status_code = response.status_code
+    if status_code in (400, 403, 404, 422):
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        error = data.get("error") if isinstance(data, dict) else None
+        if isinstance(error, dict):
+            codes = {str(error.get(field, "")).lower() for field in ("code", "status")}
+            details = error.get("details")
+            if isinstance(details, list):
+                codes.update(str(d.get("reason", "")).lower() for d in details if isinstance(d, dict))
+            if codes & {"api_key_invalid", "api_key_expired", "invalid_api_key", "invalid_token"}:
+                return "auth_error", AUTH_COOLDOWN_S, False
+            if codes & {"model_not_found", "unknown_model", "invalid_model", "not_found"}:
+                return "model_not_found", AUTH_COOLDOWN_S, False
     if status_code == 401:
         return "auth_error", AUTH_COOLDOWN_S, False
     if status_code == 403:
         return "forbidden", AUTH_COOLDOWN_S, False
+    if status_code == 404:
+        return "model_not_found", AUTH_COOLDOWN_S, False
+    if status_code in (408, 504):
+        return "timeout", TRANSIENT_COOLDOWN_S, True
     if status_code == 429:
         return "rate_limited", TRANSIENT_COOLDOWN_S, False
     if 500 <= status_code <= 599:
@@ -527,6 +581,8 @@ def _call_amd_tokenlab(
     max_tokens: int,
     json_mode: bool,
     has_images: bool,
+    bounded: bool = False,
+    probe: bool = False,
 ) -> AIProviderResponse:
     provider: ProviderName = "amd_tokenlab"
     cfg = _get_provider_config(provider)
@@ -540,25 +596,21 @@ def _call_amd_tokenlab(
             provider_status=_current_overall_status(),
         )
 
-    now = _utc_now()
+    skip_reason = None
     with _STATE.lock:
         st = _STATE.providers[provider]
-        if _is_in_cooldown(st, now):
-            return AIProviderResponse(
-                ok=False,
-                provider_used=provider,
-                model_used=cfg["model"],
-                error_code="cooldown_active",
-                provider_status=_current_overall_status(),
-            )
-        if has_images and st.vision_capability == "unsupported":
-            return AIProviderResponse(
-                ok=False,
-                provider_used=provider,
-                model_used=cfg["model"],
-                error_code="vision_unsupported",
-                provider_status=_current_overall_status(),
-            )
+        if not probe and _is_in_cooldown(st, _utc_now()):
+            skip_reason = st.last_error_code or "cooldown_active"
+        elif has_images and st.vision_capability == "unsupported":
+            skip_reason = "vision_unsupported"
+    if skip_reason:
+        return AIProviderResponse(
+            ok=False,
+            provider_used=provider,
+            model_used=cfg["model"],
+            error_code=skip_reason,
+            provider_status=_current_overall_status(),
+        )
 
     payload: Dict[str, Any] = {
         "model": cfg["model"],
@@ -580,16 +632,21 @@ def _call_amd_tokenlab(
     last_error = "network_error"
     last_cooldown = TRANSIENT_COOLDOWN_S
 
-    with httpx.Client(
-        timeout=_timeout(), follow_redirects=False, trust_env=False
-    ) as client:
-        for attempt in range(MAX_TRANSIENT_RETRIES + 1):
+    retries = 0 if bounded else MAX_TRANSIENT_RETRIES
+    client_context = nullcontext() if bounded else httpx.Client(
+        timeout=_timeout(bounded=False), follow_redirects=False, trust_env=False
+    )
+    with client_context as client:
+        for attempt in range(retries + 1):
             try:
-                resp = client.post(cfg["endpoint"], headers=headers, json=payload)
-            except httpx.TimeoutException:
+                if client is None:
+                    resp = _post_with_deadline(cfg["endpoint"], headers, payload)
+                else:
+                    resp = client.post(cfg["endpoint"], headers=headers, json=payload)
+            except (httpx.TimeoutException, TimeoutError):
                 last_error = "timeout"
                 last_cooldown = TRANSIENT_COOLDOWN_S
-                if attempt < MAX_TRANSIENT_RETRIES:
+                if attempt < retries:
                     continue
                 latency_ms = int((time.monotonic() - started) * 1000)
                 _record_failure(
@@ -606,7 +663,7 @@ def _call_amd_tokenlab(
             except httpx.HTTPError:
                 last_error = "network_error"
                 last_cooldown = TRANSIENT_COOLDOWN_S
-                if attempt < MAX_TRANSIENT_RETRIES:
+                if attempt < retries:
                     continue
                 latency_ms = int((time.monotonic() - started) * 1000)
                 _record_failure(
@@ -639,11 +696,12 @@ def _call_amd_tokenlab(
                             model_used=cfg["model"],
                             error_code="vision_unsupported",
                             latency_ms=latency_ms,
+                            http_status=resp.status_code,
                             provider_status=_current_overall_status(),
                         )
 
-                err_code, cooldown_s, retryable = _classify_http_status(resp.status_code)
-                if retryable and attempt < MAX_TRANSIENT_RETRIES:
+                err_code, cooldown_s, retryable = _classify_http_status(resp)
+                if retryable and attempt < retries:
                     last_error = err_code
                     last_cooldown = cooldown_s
                     continue
@@ -656,11 +714,14 @@ def _call_amd_tokenlab(
                     model_used=cfg["model"],
                     error_code=err_code,
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
             try:
                 data = resp.json()
+                if not isinstance(data, dict):
+                    raise ValueError("Expected a response object")
             except ValueError:
                 _record_failure(
                     provider,
@@ -674,6 +735,7 @@ def _call_amd_tokenlab(
                     model_used=cfg["model"],
                     error_code="malformed_response",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -691,6 +753,7 @@ def _call_amd_tokenlab(
                     model_used=cfg["model"],
                     error_code="malformed_response",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -708,6 +771,7 @@ def _call_amd_tokenlab(
                     refused=True,
                     error_code="policy_refusal",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -716,7 +780,7 @@ def _call_amd_tokenlab(
                 text_parts = [
                     p.get("text", "")
                     for p in raw_content
-                    if isinstance(p, dict) and p.get("type") == "text"
+                    if isinstance(p, dict) and p.get("type") == "text" and isinstance(p.get("text"), str)
                 ]
                 content = "\n".join(text_parts)
             elif isinstance(raw_content, str):
@@ -738,6 +802,7 @@ def _call_amd_tokenlab(
                     model_used=cfg["model"],
                     error_code="malformed_response",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -749,6 +814,7 @@ def _call_amd_tokenlab(
                 model_used=cfg["model"],
                 used_vision=has_images,
                 latency_ms=latency_ms,
+                http_status=resp.status_code,
                 provider_status=_current_overall_status(),
             )
 
@@ -770,6 +836,8 @@ def _call_gemini(
     max_tokens: int,
     json_mode: bool,
     has_images: bool,
+    bounded: bool = False,
+    probe: bool = False,
 ) -> AIProviderResponse:
     provider: ProviderName = "gemini"
     cfg = _get_provider_config(provider)
@@ -783,25 +851,21 @@ def _call_gemini(
             provider_status=_current_overall_status(),
         )
 
-    now = _utc_now()
+    skip_reason = None
     with _STATE.lock:
         st = _STATE.providers[provider]
-        if _is_in_cooldown(st, now):
-            return AIProviderResponse(
-                ok=False,
-                provider_used=provider,
-                model_used=cfg["model"],
-                error_code="cooldown_active",
-                provider_status=_current_overall_status(),
-            )
-        if has_images and st.vision_capability == "unsupported":
-            return AIProviderResponse(
-                ok=False,
-                provider_used=provider,
-                model_used=cfg["model"],
-                error_code="vision_unsupported",
-                provider_status=_current_overall_status(),
-            )
+        if not probe and _is_in_cooldown(st, _utc_now()):
+            skip_reason = st.last_error_code or "cooldown_active"
+        elif has_images and st.vision_capability == "unsupported":
+            skip_reason = "vision_unsupported"
+    if skip_reason:
+        return AIProviderResponse(
+            ok=False,
+            provider_used=provider,
+            model_used=cfg["model"],
+            error_code=skip_reason,
+            provider_status=_current_overall_status(),
+        )
 
     gen_config: Dict[str, Any] = {
         "temperature": temperature,
@@ -827,16 +891,21 @@ def _call_gemini(
     last_error = "network_error"
     last_cooldown = TRANSIENT_COOLDOWN_S
 
-    with httpx.Client(
-        timeout=_timeout(), follow_redirects=False, trust_env=False
-    ) as client:
-        for attempt in range(MAX_TRANSIENT_RETRIES + 1):
+    retries = 0 if bounded else MAX_TRANSIENT_RETRIES
+    client_context = nullcontext() if bounded else httpx.Client(
+        timeout=_timeout(bounded=False), follow_redirects=False, trust_env=False
+    )
+    with client_context as client:
+        for attempt in range(retries + 1):
             try:
-                resp = client.post(cfg["endpoint"], headers=headers, json=payload)
-            except httpx.TimeoutException:
+                if client is None:
+                    resp = _post_with_deadline(cfg["endpoint"], headers, payload)
+                else:
+                    resp = client.post(cfg["endpoint"], headers=headers, json=payload)
+            except (httpx.TimeoutException, TimeoutError):
                 last_error = "timeout"
                 last_cooldown = TRANSIENT_COOLDOWN_S
-                if attempt < MAX_TRANSIENT_RETRIES:
+                if attempt < retries:
                     continue
                 latency_ms = int((time.monotonic() - started) * 1000)
                 _record_failure(
@@ -853,7 +922,7 @@ def _call_gemini(
             except httpx.HTTPError:
                 last_error = "network_error"
                 last_cooldown = TRANSIENT_COOLDOWN_S
-                if attempt < MAX_TRANSIENT_RETRIES:
+                if attempt < retries:
                     continue
                 latency_ms = int((time.monotonic() - started) * 1000)
                 _record_failure(
@@ -885,11 +954,12 @@ def _call_gemini(
                             model_used=cfg["model"],
                             error_code="vision_unsupported",
                             latency_ms=latency_ms,
+                            http_status=resp.status_code,
                             provider_status=_current_overall_status(),
                         )
 
-                err_code, cooldown_s, retryable = _classify_http_status(resp.status_code)
-                if retryable and attempt < MAX_TRANSIENT_RETRIES:
+                err_code, cooldown_s, retryable = _classify_http_status(resp)
+                if retryable and attempt < retries:
                     last_error = err_code
                     last_cooldown = cooldown_s
                     continue
@@ -902,11 +972,14 @@ def _call_gemini(
                     model_used=cfg["model"],
                     error_code=err_code,
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
             try:
                 data = resp.json()
+                if not isinstance(data, dict):
+                    raise ValueError("Expected a response object")
             except ValueError:
                 _record_failure(
                     provider,
@@ -920,6 +993,7 @@ def _call_gemini(
                     model_used=cfg["model"],
                     error_code="malformed_response",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -933,6 +1007,7 @@ def _call_gemini(
                     refused=True,
                     error_code="policy_refusal",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -950,6 +1025,7 @@ def _call_gemini(
                     model_used=cfg["model"],
                     error_code="malformed_response",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -964,6 +1040,7 @@ def _call_gemini(
                     refused=True,
                     error_code="policy_refusal",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -974,7 +1051,7 @@ def _call_gemini(
             )
             text = "\n".join(
                 str(p.get("text", ""))
-                for p in parts
+                for p in (parts if isinstance(parts, list) else [])
                 if isinstance(p, dict) and isinstance(p.get("text"), str) and not p.get("thought")
             )
             cleaned = _strip_reasoning(text)
@@ -991,6 +1068,7 @@ def _call_gemini(
                     model_used=cfg["model"],
                     error_code="malformed_response",
                     latency_ms=latency_ms,
+                    http_status=resp.status_code,
                     provider_status=_current_overall_status(),
                 )
 
@@ -1002,6 +1080,7 @@ def _call_gemini(
                 model_used=cfg["model"],
                 used_vision=has_images,
                 latency_ms=latency_ms,
+                http_status=resp.status_code,
                 provider_status=_current_overall_status(),
             )
 
@@ -1070,6 +1149,7 @@ def generate_text(
         max_tokens=max_tokens,
         json_mode=False,
         has_images=False,
+        bounded=True,
     )
     amd_res.redaction_applied = redact
     if amd_res.ok or amd_res.refused:
@@ -1083,16 +1163,20 @@ def generate_text(
             max_tokens=max_tokens,
             json_mode=False,
             has_images=False,
+            bounded=True,
         )
         gem_res.redaction_applied = redact
         gem_res.fallback_used = True
         if gem_res.ok or gem_res.refused:
             return gem_res
+        failure = amd_res if gem_res.error_code == "not_configured" else gem_res
         return AIProviderResponse(
             ok=False,
             provider_used="none",
             fallback_used=True,
-            error_code=gem_res.error_code or amd_res.error_code,
+            error_code=failure.error_code or amd_res.error_code,
+            http_status=failure.http_status,
+            latency_ms=gem_res.latency_ms if gem_res.latency_ms is not None else amd_res.latency_ms,
             provider_status=_current_overall_status(),
             redaction_applied=redact,
         )
@@ -1102,6 +1186,8 @@ def generate_text(
         provider_used="none",
         fallback_used=False,
         error_code=amd_res.error_code,
+        http_status=amd_res.http_status,
+        latency_ms=amd_res.latency_ms,
         provider_status=_current_overall_status(),
         redaction_applied=redact,
     )
@@ -1266,9 +1352,11 @@ def diagnose_providers(*, include_gemini: bool = True) -> Dict[str, Any]:
         res = _call_amd_tokenlab(
             messages=[{"role": "user", "content": "Reply with OK only."}],
             temperature=0.0,
-            max_tokens=16,
+            max_tokens=128,
             json_mode=False,
             has_images=False,
+            bounded=True,
+            probe=True,
         )
         results["amd_tokenlab"] = {
             "configured": True,
@@ -1276,6 +1364,7 @@ def diagnose_providers(*, include_gemini: bool = True) -> Dict[str, Any]:
             "model": amd_cfg["model"],
             "latency_ms": res.latency_ms,
             "error_code": res.error_code,
+            "http_status": res.http_status,
             "refused": res.refused,
         }
     else:
@@ -1295,9 +1384,11 @@ def diagnose_providers(*, include_gemini: bool = True) -> Dict[str, Any]:
                 system_prompt="",
                 contents=[{"role": "user", "parts": [{"text": "Reply with OK only."}]}],
                 temperature=0.0,
-                max_tokens=16,
+                max_tokens=128,
                 json_mode=False,
                 has_images=False,
+                bounded=True,
+                probe=True,
             )
             results["gemini"] = {
                 "configured": True,
@@ -1305,6 +1396,7 @@ def diagnose_providers(*, include_gemini: bool = True) -> Dict[str, Any]:
                 "model": gem_cfg["model"],
                 "latency_ms": res.latency_ms,
                 "error_code": res.error_code,
+                "http_status": res.http_status,
                 "refused": res.refused,
             }
         else:
@@ -1316,6 +1408,10 @@ def diagnose_providers(*, include_gemini: bool = True) -> Dict[str, Any]:
                 "error_code": gem_cfg["config_error"] or "not_configured",
                 "refused": False,
             }
+
+    for provider, outcome in results.items():
+        outcome["key_format_mismatch"] = _get_provider_config(provider)["key_format_mismatch"]
+        outcome.setdefault("http_status", None)
 
     return {
         "checked_at": _iso_utc(_utc_now()),
