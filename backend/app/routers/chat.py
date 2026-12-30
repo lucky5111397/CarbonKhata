@@ -293,7 +293,6 @@ def handle_chat(
         buyer_passports=buyer_passports,
         buyer_targets=buyer_targets,
         language=effective_language,
-        allow_fallback=request_body.allow_fallback,
         prefer_local=request_body.prefer_local or user is None or session_obj is None,
         extra_cfo_params=extra_params,
     )
@@ -329,4 +328,4 @@ def run_ai_diagnostic(
             detail="No active organisation selected.",
         )
     assert_org_access(db, user, session_obj.active_org_id, allowed_roles=[MemberRole.OWNER])
-    return diagnose_providers(include_gemini=bool(payload.allow_fallback) if payload else False)
+    return diagnose_providers()

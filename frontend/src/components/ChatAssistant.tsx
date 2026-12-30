@@ -80,7 +80,6 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
   )
   const [aiStatus, setAiStatus] = useState<AIStatusResponse | null>(null)
   const [statusUnavailable, setStatusUnavailable] = useState(false)
-  const [allowFallback, setAllowFallback] = useState<boolean>(false)
   const [preferLocal, setPreferLocal] = useState<boolean>(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputText, setInputText] = useState('')
@@ -149,10 +148,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
           'Meri intensity kyun badhi?',
         ]
 
-  const geminiAvailable = Boolean(
-    aiStatus?.providers?.gemini?.configured || aiStatus?.gemini?.configured
-  )
-  const primary = aiStatus?.providers?.amd_tokenlab ?? aiStatus?.amd_tokenlab
+  const gemini = aiStatus?.providers?.gemini ?? aiStatus?.gemini
   const visibleStatus = preferLocal ? 'manual_mode' : statusUnavailable ? 'temporarily_unavailable' : aiStatus?.status
   const cancelActiveRequest = () => {
     abortRef.current?.abort()
@@ -194,7 +190,6 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
           audit_result: isBuyer ? null : auditResult ?? null,
           active_interventions: isBuyer ? [] : activeInterventionIds,
           language: lang,
-          allow_fallback: preferLocal ? false : allowFallback,
           prefer_local: preferLocal,
           facility_id: isBuyer ? null : facilityId ?? null,
           period_id: isBuyer ? null : periodId ?? null,
@@ -212,7 +207,6 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
         next_actions: response.next_actions ?? response.suggested_actions,
         provider_used: response.provider_used || response.engine || null,
         provider_status: response.provider_status,
-        fallback_used: Boolean(response.fallback_used),
         external_api_called: response.external_api_called,
         mode: response.mode || null,
         intent: response.intent || null,
@@ -291,15 +285,15 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
         {isBuyer ? <p className="font-medium text-foreground">{t('assistant.buyerScopeNote')}</p> : null}
         {statusUnavailable ? <p>{t('errors.network')}</p> : null}
         {!statusUnavailable && !preferLocal && messages.length === 0 && aiStatus ? (
-          primary?.last_error_code ? (
-            <p>{t(aiProviderErrorKey(primary.last_error_code))}</p>
-          ) : !primary?.configured && !allowFallback ? (
+          gemini?.last_error_code ? (
+            <p>{t(aiProviderErrorKey(gemini.last_error_code))}</p>
+          ) : !gemini?.configured ? (
             <p>{t('assistant.errors.manualHelp')}</p>
           ) : null
         ) : null}
       </div>
 
-      {/* Offline local deterministic toggle + optional Gemini fallback consent */}
+      {/* Offline local deterministic toggle */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
           <Checkbox
@@ -311,18 +305,6 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
             {t('cfo.preferLocal')}
           </Label>
         </div>
-        {geminiAvailable && !preferLocal ? (
-          <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
-            <Checkbox
-              id="assistant-allow-fallback"
-              checked={allowFallback}
-              onCheckedChange={(checked) => setAllowFallback(checked === true)}
-            />
-            <Label htmlFor="assistant-allow-fallback" className="text-xs cursor-pointer">
-              {t('assistant.allowFallback')}
-            </Label>
-          </div>
-        ) : null}
       </div>
 
       {/* Message History */}
@@ -368,11 +350,6 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
                   {!isUser && msg.provider_used && msg.mode !== 'local_deterministic' ? (
                     <Badge variant="muted" className="text-[10px] py-0">
                       {t(aiProviderNameKey(msg.provider_used))}
-                    </Badge>
-                  ) : null}
-                  {!isUser && msg.fallback_used ? (
-                    <Badge variant="warning" className="text-[10px] py-0">
-                      {t('assistant.fallbackBadge')}
                     </Badge>
                   ) : null}
                   {!isUser && msg.detected_language ? (

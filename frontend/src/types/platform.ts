@@ -35,7 +35,7 @@ export type ReportStatus =
   | 'withdrawn'
   | 'superseded'
 
-export type ConsentMode = 'local_only' | 'amd_only' | 'amd_with_gemini_fallback'
+export type ConsentMode = 'local_only' | 'gemini_only'
 
 export type OptimizationObjective =
   | 'shortest_payback'

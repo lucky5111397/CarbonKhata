@@ -17,7 +17,6 @@ export function aiProviderErrorKey(code: string): string {
 }
 
 export function aiProviderNameKey(provider: string): string {
-  if (provider === 'amd_tokenlab') return 'assistant.amdName'
   if (provider === 'gemini') return 'assistant.geminiName'
   return 'assistant.workspaceAnswer'
 }

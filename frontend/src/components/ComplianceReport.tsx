@@ -393,7 +393,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         prev.map((g) => (g.id === revokeTarget.id ? { ...g, revoked_at: new Date().toISOString() } : g))
       )
       setRevokeTarget(null)
-      toast.success('Access revoked for future portal requests and downloads.')
+      toast.success(lang === 'hi' ? 'भविष्य के पोर्टल अनुरोधों और डाउनलोड के लिए पहुँच रद्द कर दी गई।' : 'Access revoked for future portal requests and downloads.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to revoke access.')
     }
@@ -467,7 +467,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
       if (kind === 'buyer') {
         const payload = buyerPreview ?? selectedReport?.buyer_payload
         if (!payload) {
-          toast.error('Buyer summary preview unavailable.')
+          toast.error(lang === 'hi' ? 'खरीदार सारांश पूर्वावलोकन उपलब्ध नहीं है।' : 'Buyer summary preview unavailable.')
           return
         }
         const canEmbedQr =
@@ -493,9 +493,9 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           recommendations,
         })
       }
-      toast.success('PDF generated.')
+      toast.success(lang === 'hi' ? 'PDF बनाया गया।' : 'PDF generated.')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'PDF export failed.')
+      toast.error(err instanceof Error ? err.message : lang === 'hi' ? 'PDF निर्यात विफल हुआ।' : 'PDF export failed.')
     } finally {
       setExportingPdf(false)
     }
@@ -600,9 +600,9 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Scope Category</TableHead>
+              <TableHead>{lang === 'hi' ? 'स्कोप श्रेणी' : 'Scope Category'}</TableHead>
               <TableHead className="text-right">tCO₂e</TableHead>
-              <TableHead className="text-right">Share</TableHead>
+              <TableHead className="text-right">{lang === 'hi' ? 'हिस्सा' : 'Share'}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -648,15 +648,15 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         {recommendations.length > 0 ? (
           <div className="space-y-2">
             <h3 className="text-sm font-semibold text-foreground">
-              Confidential Internal Upgrade Options (Never shared with buyers)
+              {lang === 'hi' ? 'गोपनीय आंतरिक सुधार विकल्प (खरीदारों से कभी साझा नहीं)' : 'Confidential internal upgrade options (never shared with buyers)'}
             </h3>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Measure</TableHead>
-                  <TableHead className="text-right">Upfront Cost</TableHead>
-                  <TableHead className="text-right">Annual Savings</TableHead>
-                  <TableHead className="text-right">Avoided tCO₂e/yr</TableHead>
+                  <TableHead>{lang === 'hi' ? 'उपाय' : 'Measure'}</TableHead>
+                  <TableHead className="text-right">{lang === 'hi' ? 'प्रारंभिक लागत' : 'Upfront cost'}</TableHead>
+                  <TableHead className="text-right">{lang === 'hi' ? 'वार्षिक बचत' : 'Annual savings'}</TableHead>
+                  <TableHead className="text-right">{lang === 'hi' ? 'परिहारित tCO₂e/वर्ष' : 'Avoided tCO₂e/yr'}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -700,19 +700,19 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 text-xs">
           <div className="rounded-lg border border-border bg-muted/30 p-3">
             <span className="text-muted-foreground block">
-              {t('common.facility')} <span className="font-mono text-[10px]">(facility_label)</span>
+              {t('common.facility')}
             </span>
             <span className="font-semibold text-foreground">{buyerPreview.facility_label}</span>
           </div>
           <div className="rounded-lg border border-border bg-muted/30 p-3">
             <span className="text-muted-foreground block">
-              {t('reports.reportingPeriodLabel')} <span className="font-mono text-[10px]">(period_label)</span>
+              {t('reports.reportingPeriodLabel')}
             </span>
             <span className="font-semibold text-foreground">{buyerPreview.period_label}</span>
           </div>
           <div className="rounded-lg border border-border bg-muted/30 p-3">
             <span className="text-muted-foreground block">
-              {t('reports.approvalDateLabel')} <span className="font-mono text-[10px]">(approval_date)</span>
+              {t('reports.approvalDateLabel')}
             </span>
             <span className="font-semibold text-foreground">
               {buyerPreview.approval_date ? formatDateIN(buyerPreview.approval_date, lang) : t('reports.pendingApproval')}
@@ -720,7 +720,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
           </div>
           <div className="rounded-lg border border-border bg-muted/30 p-3">
             <span className="text-muted-foreground block">
-              {t('reports.revisionLabel')} <span className="font-mono text-[10px]">(report_revision)</span>
+              {t('reports.revisionLabel')}
             </span>
             <span className="font-semibold tabular-nums">Rev {buyerPreview.report_revision}</span>
           </div>
@@ -743,35 +743,35 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             <TableRow>
               <TableCell>
                 <span>{t('overview.scope1')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(scope1_tco2e)</span>
+               
               </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.scope1_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell>
                 <span>{t('overview.scope2')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(scope2_tco2e)</span>
+               
               </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.scope2_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell>
                 <span>{t('overview.scope3')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(scope3_tco2e)</span>
+               
               </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.scope3_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow className="font-semibold">
               <TableCell>
                 <span>{t('overview.totalEmissions')}</span>
-                <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">(total_tco2e)</span>
+               
               </TableCell>
               <TableCell className="text-right tabular-nums">{formatTCO2e(buyerPreview.total_tco2e, 2)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell>
                 <span>{t('overview.intensity')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(intensity_per_unit)</span>
+               
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 {buyerPreview.intensity_per_unit !== null && buyerPreview.production_unit
@@ -782,21 +782,21 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             <TableRow>
               <TableCell>
                 <span>{t('reports.methodologyLabel')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(methodology)</span>
+               
               </TableCell>
               <TableCell className="text-right">{buyerPreview.methodology}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell>
                 <span>{t('ledger.factorVersion')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(factor_versions)</span>
+               
               </TableCell>
               <TableCell className="text-right">{buyerPreview.factor_versions?.join(', ') || '—'}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell>
                 <span>{t('reports.inclusionsSummaryLabel')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(inclusions_summary)</span>
+               
               </TableCell>
               <TableCell className="text-right text-xs text-muted-foreground">
                 {typeof buyerPreview.inclusions_summary === 'object' && buyerPreview.inclusions_summary !== null
@@ -807,7 +807,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             <TableRow>
               <TableCell>
                 <span>{t('reports.exclusionsSummaryLabel')}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">(exclusions_summary)</span>
+               
               </TableCell>
               <TableCell className="text-right text-xs text-muted-foreground">
                 {typeof buyerPreview.exclusions_summary === 'object' && buyerPreview.exclusions_summary !== null
@@ -857,7 +857,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             {tab === 'buyer' || isBuyer
               ? buyerPreview?.approval_date
                 ? t('reports.exportPdf')
-                : 'Export Draft PDF'
+                : lang === 'hi' ? 'मसौदा PDF निर्यात करें' : 'Export Draft PDF'
               : t('reports.exportPdf')}
           </Button>
           <Button size="sm" variant="outline" onClick={() => handleExportFile('csv')}>
@@ -924,12 +924,12 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                         onClick={() =>
                           setPendingTransition({
                             target: 'review_required',
-                            label: 'Submit for review',
-                            description: 'Move this draft report to Review required.',
+                            label: lang === 'hi' ? 'समीक्षा के लिए भेजें' : 'Submit for review',
+                            description: lang === 'hi' ? 'इस मसौदा रिपोर्ट को समीक्षा आवश्यक चरण में भेजें।' : 'Move this draft report to Review required.',
                           })
                         }
                       >
-                        Submit for review
+                        {lang === 'hi' ? 'समीक्षा के लिए भेजें' : 'Submit for review'}
                       </Button>
                     ) : null}
                     {canDraft && selectedReport.status === 'review_required' ? (
@@ -940,12 +940,12 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                         onClick={() =>
                           setPendingTransition({
                             target: 'ready_for_approval',
-                            label: 'Mark ready for approval',
-                            description: 'Confirm all records, duplicates, and factors are reviewed.',
+                            label: lang === 'hi' ? 'मंज़ूरी के लिए तैयार चिह्नित करें' : 'Mark ready for approval',
+                            description: lang === 'hi' ? 'पुष्टि करें कि सभी रिकॉर्ड, डुप्लिकेट और गुणक समीक्षित हैं।' : 'Confirm all records, duplicates, and factors are reviewed.',
                           })
                         }
                       >
-                        Mark ready
+                        {lang === 'hi' ? 'तैयार चिह्नित करें' : 'Mark ready'}
                       </Button>
                     ) : null}
                     {isOwner && selectedReport.status === 'ready_for_approval' ? (
@@ -957,7 +957,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                             target: 'approved',
                             label: t('reports.approveButton'),
                             description:
-                              'Explicit owner approval freezes an immutable revision snapshot. Sharing with buyers requires a separate action afterwards.',
+                              lang === 'hi' ? 'स्वामी की स्पष्ट मंज़ूरी एक अपरिवर्तनीय संशोधन स्नैपशॉट जमा करती है। खरीदारों से साझा करना उसके बाद का अलग कदम है।' : 'Explicit owner approval freezes an immutable revision snapshot. Sharing with buyers requires a separate action afterwards.',
                           })
                         }
                       >
@@ -988,7 +988,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                           setPendingTransition({
                             target: 'withdrawn',
                             label: t('reports.withdrawButton'),
-                            description: 'Withdraw this report from future buyer access.',
+                            description: lang === 'hi' ? 'इस रिपोर्ट को भविष्य की खरीदार पहुँच से वापस लें।' : 'Withdraw this report from future buyer access.',
                           })
                         }
                       >
@@ -998,7 +998,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                     {!isOwner ? (
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         <Lock className="h-3 w-3" aria-hidden="true" />
-                        Owner approval required
+                        {lang === 'hi' ? 'स्वामी की मंज़ूरी आवश्यक है' : 'Owner approval required'}
                       </span>
                     ) : null}
                   </div>
@@ -1007,7 +1007,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
 
               {/* Lifecycle Stepper */}
               {selectedReport ? (
-                <ol className="grid grid-cols-2 sm:grid-cols-5 gap-2" aria-label="Report lifecycle">
+                <ol className="grid grid-cols-2 sm:grid-cols-5 gap-2" aria-label={lang === 'hi' ? 'रिपोर्ट जीवनचक्र' : 'Report lifecycle'}>
                   {LIFECYCLE_STEPS.map((step, idx) => {
                     const reached = currentStepIdx >= idx
                     const active = selectedReport.status === step
@@ -1295,11 +1295,11 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
               <div className="flex-1 space-y-1">
                 <Label htmlFor="grant-buyer-select" className="text-xs">
-                  Active buyer relationship
+                  {lang === 'hi' ? 'सक्रिय खरीदार संबंध' : 'Active buyer relationship'}
                 </Label>
                 <Select value={grantRelId} onValueChange={setGrantRelId}>
                   <SelectTrigger id="grant-buyer-select">
-                    <SelectValue placeholder="Select consented buyer" />
+                    <SelectValue placeholder={lang === 'hi' ? 'सहमत खरीदार चुनें' : 'Select consented buyer'} />
                   </SelectTrigger>
                   <SelectContent>
                     {buyerRelationships.map((b) => (
@@ -1316,14 +1316,14 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             </div>
 
             {grants.length === 0 ? (
-              <EmptyState title="No buyer grants issued yet" description="Grant access only after explicitly approving and sharing the report." />
+              <EmptyState title={lang === 'hi' ? 'अभी कोई खरीदार पहुँच नहीं दी गई' : 'No buyer grants issued yet'} description={lang === 'hi' ? 'पहुँच केवल स्पष्ट मंज़ूरी और साझा करने के बाद ही दें।' : 'Grant access only after explicitly approving and sharing the report.'} />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Buyer</TableHead>
-                    <TableHead>Revision</TableHead>
-                    <TableHead>Granted</TableHead>
+                    <TableHead>{lang === 'hi' ? 'खरीदार' : 'Buyer'}</TableHead>
+                    <TableHead>{t('reports.revisionLabel')}</TableHead>
+                    <TableHead>{lang === 'hi' ? 'दिया गया' : 'Granted'}</TableHead>
                     <TableHead>{t('common.status')}</TableHead>
                     <TableHead className="text-right">{t('common.actions')}</TableHead>
                   </TableRow>
@@ -1360,16 +1360,16 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         {selectedReport ? (
           <TabsContent value="revisions" className="mt-4">
             {revisions.length === 0 ? (
-              <EmptyState title="No immutable revisions recorded yet" description="Revisions are frozen when a report is approved or transitioned." />
+              <EmptyState title={lang === 'hi' ? 'अभी कोई अपरिवर्तनीय संशोधन दर्ज नहीं' : 'No immutable revisions recorded yet'} description={lang === 'hi' ? 'रिपोर्ट की मंज़ूरी या संक्रमण पर संशोधन जमा हो जाते हैं।' : 'Revisions are frozen when a report is approved or transitioned.'} />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Revision</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead>Approval Date</TableHead>
-                    <TableHead>Notes</TableHead>
+                    <TableHead>{t('reports.revisionLabel')}</TableHead>
+                    <TableHead>{t('common.status')}</TableHead>
+                    <TableHead>{lang === 'hi' ? 'बनाया गया' : 'Created'}</TableHead>
+                    <TableHead>{t('reports.approvalDateLabel')}</TableHead>
+                    <TableHead>{t('common.notes')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1379,7 +1379,7 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
                       <TableCell><StatusBadge status={rev.status_at_snapshot} /></TableCell>
                       <TableCell>{formatDateIN(rev.created_at, lang, true)}</TableCell>
                       <TableCell>{rev.approval_date ? formatDateIN(rev.approval_date, lang) : '—'}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{rev.invalidated_reason || 'Immutable snapshot'}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{rev.invalidated_reason || (lang === 'hi' ? 'अपरिवर्तनीय स्नैपशॉट' : 'Immutable snapshot')}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -1394,39 +1394,39 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('reports.createDraft')}</DialogTitle>
-            <DialogDescription>Creates a draft tied to the selected facility and reporting period.</DialogDescription>
+            <DialogDescription>{lang === 'hi' ? 'चुनी गई इकाई और रिपोर्टिंग अवधि से जुड़ा मसौदा बनाएँ।' : 'Creates a draft tied to the selected facility and reporting period.'}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateDraft} className="space-y-3 text-sm">
             <div className="space-y-1">
-              <Label htmlFor="draft-title" className="text-xs">Title *</Label>
+              <Label htmlFor="draft-title" className="text-xs">{lang === 'hi' ? 'शीर्षक *' : 'Title *'}</Label>
               <Input
                 id="draft-title"
                 required
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
-                placeholder="e.g. Monthly Facility Emissions Summary"
+                placeholder={lang === 'hi' ? 'उदा. मासिक इकाई उत्सर्जन सारांश' : 'e.g. Monthly Facility Emissions Summary'}
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="draft-type" className="text-xs">Report type</Label>
+              <Label htmlFor="draft-type" className="text-xs">{lang === 'hi' ? 'रिपोर्ट प्रकार' : 'Report type'}</Label>
               <Select value={draftType} onValueChange={(v) => setDraftType(v as typeof draftType)}>
                 <SelectTrigger id="draft-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="buyer_report">{t('reports.buyerReportOption')}</SelectItem>
-                  <SelectItem value="internal_report">Internal working report</SelectItem>
+                  <SelectItem value="internal_report">{lang === 'hi' ? 'आंतरिक कार्य रिपोर्ट' : 'Internal working report'}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="draft-boundary" className="text-xs">Boundary note (optional)</Label>
+              <Label htmlFor="draft-boundary" className="text-xs">{lang === 'hi' ? 'सीमा टिप्पणी (वैकल्पिक)' : 'Boundary note (optional)'}</Label>
               <Textarea
                 id="draft-boundary"
                 rows={2}
                 value={draftBoundary}
                 onChange={(e) => setDraftBoundary(e.target.value)}
-                placeholder="e.g. Operational control — Plant 1 electricity, diesel, steel"
+                placeholder={lang === 'hi' ? 'उदा. परिचालन नियंत्रण — संयंत्र 1 बिजली, डीज़ल, इस्पात' : 'e.g. Operational control — Plant 1 electricity, diesel, steel'}
               />
             </div>
             <DialogFooter>
@@ -1457,12 +1457,12 @@ export const ComplianceReport: React.FC<ComplianceReportProps> = ({
             <AlertDialogDescription>{pendingTransition?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-1">
-            <Label htmlFor="tr-reason" className="text-xs">Audit note (optional)</Label>
+            <Label htmlFor="tr-reason" className="text-xs">{lang === 'hi' ? 'ऑडिट टिप्पणी (वैकल्पिक)' : 'Audit note (optional)'}</Label>
             <Input
               id="tr-reason"
               value={transitionReason}
               onChange={(e) => setTransitionReason(e.target.value)}
-              placeholder="Brief reason recorded in audit log"
+              placeholder={lang === 'hi' ? 'ऑडिट लॉग में दर्ज संक्षिप्त कारण' : 'Brief reason recorded in audit log'}
             />
           </div>
           <AlertDialogFooter>

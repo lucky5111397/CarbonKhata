@@ -207,7 +207,7 @@ async def upload_document(
     assert_org_access(db, user, org_id, allowed_roles=[MemberRole.OWNER, MemberRole.OPERATOR])
     assert_facility_access(session_obj, org_id, facility_id, user, db)
 
-    if consent_mode not in ("local_only", "amd_only", "amd_with_gemini_fallback"):
+    if consent_mode not in ("local_only", "gemini_only"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid consent_mode.",
@@ -374,7 +374,6 @@ def extract_uploaded_document(
             "consent_mode": payload.consent_mode,
             "extraction_source": result.extraction_source,
             "provider_used": result.provider_used,
-            "fallback_used": result.fallback_used,
         },
     )
     db.commit()

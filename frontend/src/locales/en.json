@@ -166,7 +166,7 @@
   },
   "settings": {
     "title": "Workspace Settings",
-    "subtitle": "Manage facilities, reporting periods, access, emission factors and AI providers.",
+    "subtitle": "Manage facilities, reporting periods, access, emission factors and Gemini AI status.",
     "tabs": {
       "org": "Organisation & Facilities",
       "periods": "Reporting Periods",
@@ -175,7 +175,7 @@
       "factors": "Factor Registry",
       "pilot": "Pilot Measurements",
       "audit": "Audit Log",
-      "ai": "AI Provider Status"
+      "ai": "Gemini AI Status"
     },
     "roleOwner": "Owner",
     "roleOperator": "Operator",
@@ -206,8 +206,8 @@
     "factorReference": "Reference",
     "factorUnverified": "Unverified",
     "advancedJsonImport": "Advanced factor import",
-    "diagnoseAi": "Test provider connections",
-    "diagnoseAiNote": "Status shows your setup and the last request. A connection test sends a short prompt to each configured provider.",
+    "diagnoseAi": "Test Gemini connection",
+    "diagnoseAiNote": "Status shows your Gemini setup and the last request. A connection test sends a short prompt to Google Gemini.",
     "noFactorFallback": "Records with missing emission factors are flagged for review.",
     "pilotNote": "Record actual measured pilot effort and review counts. Blank fields stay unrecorded.",
     "periodRevenueInr": "Period revenue (₹)",
@@ -373,8 +373,7 @@
     "privacyTitle": "Cloud processing consent",
     "privacyDescription": "Files are stored privately outside the browser cache. Common identifiers are redacted before any cloud extraction request. Choose how this document may be processed:",
     "consentLocalOnly": "Process locally",
-    "consentAmdOnly": "AMD Token Lab only",
-    "consentAmdGemini": "AMD Token Lab + Gemini fallback if unavailable",
+    "consentGeminiOnly": "Google Gemini cloud extraction",
     "runExtraction": "Extract fields",
     "extracting": "Extracting…",
     "sideBySideSource": "Source evidence preview",
@@ -724,9 +723,7 @@
     "placeholder": "Ask about your workspace data…",
     "send": "Send",
     "cancel": "Cancel",
-    "allowFallback": "Allow Gemini to answer when AMD Token Lab is unavailable",
     "providerUsed": "Last AI provider",
-    "fallbackBadge": "Gemini fallback",
     "citations": "Sources & citations",
     "buyerScopeNote": "The Assistant uses only the approved summaries shared with you.",
     "suggestedTitle": "Suggested questions",
@@ -737,7 +734,6 @@
       "manual_mode": "Manual mode",
       "not_configured": "Not configured"
     },
-    "amdName": "AMD Token Lab",
     "geminiName": "Google Gemini",
     "workspaceAnswer": "Workspace answer",
     "you": "You",
@@ -1181,10 +1177,8 @@
     "errorBoundaryBody": "Reload this view or return to Overview."
   },
   "extractionSources": {
-    "amd_tokenlab_vision": "AMD Token Lab (Vision)",
-    "amd_tokenlab_text": "AMD Token Lab (Text)",
-    "gemini_vision": "Gemini (Vision fallback)",
-    "gemini_text": "Gemini (Text fallback)",
+    "gemini_vision": "Gemini (Vision)",
+    "gemini_text": "Gemini (Text)",
     "pypdf_local_rules": "Local PDF extraction",
     "plain_text_local_rules": "Local text extraction",
     "csv_local_rules": "Local CSV import",

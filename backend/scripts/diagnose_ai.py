@@ -5,7 +5,7 @@ Usage (run explicitly from backend/):
 
 Never runs automatically on startup. Never prints API keys, headers, or secret values.
 Calls app.services.ai_provider.diagnose_providers() to perform a bounded connectivity
-check against configured providers (AMD Token Lab primary, Gemini fallback).
+check against Google Gemini.
 """
 
 from __future__ import annotations

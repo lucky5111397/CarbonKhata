@@ -7,7 +7,7 @@ services:
   #   2. Configure HTTPS custom domains for the web and API on the same site.
   #   3. Set APP_BASE_URL and CORS_ORIGINS to the public frontend origin.
   #      The paid API service runs migrations before a deployment starts.
-  #   4. Optionally set AMD_TOKENLAB_API_KEY and/or GEMINI_API_KEY.
+  #   4. Optionally set GEMINI_API_KEY for Google Gemini AI features.
   # ------------------------------------------------------------------
   - type: web
     name: carbonkhata-api
@@ -43,12 +43,6 @@ services:
         sync: false
       - key: PRIVATE_STORAGE_DIR
         value: /var/data/private_uploads
-      - key: AMD_TOKENLAB_API_KEY
-        sync: false
-      - key: AMD_TOKENLAB_BASE_URL
-        value: https://api.tokenlab.amd.com/v1
-      - key: AMD_TOKENLAB_MODEL
-        value: Qwen3.8-27B
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

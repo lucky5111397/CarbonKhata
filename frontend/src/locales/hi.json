@@ -166,7 +166,7 @@
   },
   "settings": {
     "title": "कार्यक्षेत्र सेटिंग्स",
-    "subtitle": "इकाइयाँ, रिपोर्टिंग अवधियाँ, पहुँच, उत्सर्जन कारक और AI सेवाएँ प्रबंधित करें।",
+    "subtitle": "इकाइयाँ, रिपोर्टिंग अवधियाँ, पहुँच, उत्सर्जन कारक और Gemini AI स्थिति प्रबंधित करें।",
     "tabs": {
       "org": "संस्था और संयंत्र",
       "periods": "रिपोर्टिंग अवधियाँ",
@@ -175,7 +175,7 @@
       "factors": "गुणक रजिस्ट्री",
       "pilot": "पायलट माप",
       "audit": "ऑडिट लॉग",
-      "ai": "AI प्रदाता स्थिति"
+      "ai": "Gemini AI स्थिति"
     },
     "roleOwner": "स्वामी (Owner)",
     "roleOperator": "ऑपरेटर (Operator)",
@@ -206,8 +206,8 @@
     "factorReference": "संदर्भ",
     "factorUnverified": "असत्यापित",
     "advancedJsonImport": "उन्नत उत्सर्जन कारक आयात",
-    "diagnoseAi": "AI सेवाओं का कनेक्शन जाँचें",
-    "diagnoseAiNote": "स्थिति में सेटअप और पिछला अनुरोध दिखता है। कनेक्शन जाँच हर सेट की गई AI सेवा को एक छोटा संदेश भेजती है।",
+    "diagnoseAi": "Gemini कनेक्शन जाँचें",
+    "diagnoseAiNote": "स्थिति में सेटअप और पिछला अनुरोध दिखता है। कनेक्शन जाँच Google Gemini को एक छोटा संदेश भेजती है।",
     "noFactorFallback": "बिना उत्सर्जन कारक वाले रिकॉर्ड समीक्षा के लिए चिह्नित होते हैं।",
     "pilotNote": "वास्तविक पायलट समय और समीक्षा संख्या दर्ज करें। खाली फ़ील्ड अलिखित रहते हैं।",
     "periodRevenueInr": "अवधि राजस्व (₹)",
@@ -373,8 +373,7 @@
     "privacyTitle": "क्लाउड प्रोसेसिंग सहमति",
     "privacyDescription": "फ़ाइलें ब्राउज़र कैश से बाहर निजी संग्रहण में सुरक्षित रहती हैं। किसी भी क्लाउड निष्कर्षण से पहले सामान्य पहचानकर्ता छिपाए जाते हैं। प्रोसेसिंग मोड चुनें:",
     "consentLocalOnly": "स्थानीय तौर पर पढ़ें",
-    "consentAmdOnly": "केवल AMD Token Lab",
-    "consentAmdGemini": "AMD Token Lab + अनुपलब्ध होने पर Gemini फ़ॉलबैक",
+    "consentGeminiOnly": "Google Gemini क्लाउड निष्कर्षण",
     "runExtraction": "फ़ील्ड निकालें",
     "extracting": "निष्कर्षण जारी है…",
     "sideBySideSource": "मूल साक्ष्य पूर्वावलोकन",
@@ -724,9 +723,7 @@
     "placeholder": "अपने कार्यक्षेत्र के डेटा के बारे में पूछें…",
     "send": "भेजें",
     "cancel": "रद्द करें",
-    "allowFallback": "AMD Token Lab उपलब्ध न होने पर Gemini को उत्तर देने दें",
     "providerUsed": "पिछली AI सेवा",
-    "fallbackBadge": "वैकल्पिक Gemini उत्तर",
     "citations": "स्रोत और उद्धरण",
     "buyerScopeNote": "सहायक केवल आपके साथ साझा किए गए स्वीकृत सारांशों का उपयोग करता है।",
     "suggestedTitle": "सुझाए गए प्रश्न",
@@ -737,7 +734,6 @@
       "manual_mode": "मैन्युअल मोड",
       "not_configured": "कॉन्फ़िगर नहीं है"
     },
-    "amdName": "AMD Token Lab",
     "geminiName": "Google Gemini",
     "workspaceAnswer": "कार्यस्थल के डेटा पर आधारित उत्तर",
     "you": "आप",
@@ -1181,10 +1177,8 @@
     "errorBoundaryBody": "यह पेज दोबारा लोड करें या अवलोकन पर लौटें।"
   },
   "extractionSources": {
-    "amd_tokenlab_vision": "AMD Token Lab (विज़न)",
-    "amd_tokenlab_text": "AMD Token Lab (पाठ)",
-    "gemini_vision": "Gemini (विज़न फ़ॉलबैक)",
-    "gemini_text": "Gemini (पाठ फ़ॉलबैक)",
+    "gemini_vision": "Gemini (विज़न)",
+    "gemini_text": "Gemini (पाठ)",
     "pypdf_local_rules": "PDF से स्थानीय निष्कर्षण",
     "plain_text_local_rules": "टेक्स्ट से स्थानीय निष्कर्षण",
     "csv_local_rules": "स्थानीय CSV आयात",

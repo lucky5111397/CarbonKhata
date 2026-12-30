@@ -95,8 +95,7 @@ class DocumentStorageStatus(_StrValueEnum):
 
 class ConsentMode(_StrValueEnum):
     LOCAL_ONLY = "local_only"
-    AMD_ONLY = "amd_only"
-    AMD_WITH_GEMINI_FALLBACK = "amd_with_gemini_fallback"
+    GEMINI_ONLY = "gemini_only"
 
 
 class ImportSourceType(_StrValueEnum):

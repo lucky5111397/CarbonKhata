@@ -463,13 +463,12 @@ export const DocumentReview: React.FC<DocumentReviewProps> = ({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <fieldset className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <legend className="sr-only">{t('documents.privacyTitle')}</legend>
             {(
               [
                 { value: 'local_only', label: t('documents.consentLocalOnly') },
-                { value: 'amd_only', label: t('documents.consentAmdOnly') },
-                { value: 'amd_with_gemini_fallback', label: t('documents.consentAmdGemini') },
+                { value: 'gemini_only', label: t('documents.consentGeminiOnly') },
               ] as const
             ).map((opt) => (
               <label

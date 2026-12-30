@@ -164,9 +164,6 @@ class Settings:
     session_secret: str = field(repr=False)
     cookie_secure: bool
     session_ttl_hours: int
-    amd_tokenlab_api_key: str = field(repr=False)
-    amd_tokenlab_base_url: str
-    amd_tokenlab_model: str
     gemini_api_key: str = field(repr=False)
     gemini_model: str
     tally_connector_url: str
@@ -187,10 +184,6 @@ class Settings:
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
-
-    @property
-    def is_amd_configured(self) -> bool:
-        return bool(self.amd_tokenlab_api_key.strip())
 
     @property
     def is_gemini_configured(self) -> bool:
@@ -266,14 +259,7 @@ def load_settings() -> Settings:
     port = _parse_int(os.getenv("PORT"), default=8000, minimum=1, name="PORT")
     cors_origins = _parse_cors_origins(os.getenv("CORS_ORIGINS"))
 
-    # Read ONLY explicit provider keys. Do NOT read GOOGLE_API_KEY or Ollama settings.
-    amd_api_key = (os.getenv("AMD_TOKENLAB_API_KEY") or "").strip()
-    amd_base_url = _normalize_base_url(
-        os.getenv("AMD_TOKENLAB_BASE_URL"),
-        "https://api.tokenlab.amd.com/v1",
-    )
-    amd_model = (os.getenv("AMD_TOKENLAB_MODEL") or "Qwen3.8-27B").strip()
-
+    # Read ONLY the explicit Gemini key. Do NOT read GOOGLE_API_KEY or Ollama settings.
     gemini_api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     gemini_model = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
 
@@ -302,9 +288,6 @@ def load_settings() -> Settings:
         session_secret=session_secret,
         cookie_secure=cookie_secure,
         session_ttl_hours=session_ttl_hours,
-        amd_tokenlab_api_key=amd_api_key,
-        amd_tokenlab_base_url=amd_base_url,
-        amd_tokenlab_model=amd_model,
         gemini_api_key=gemini_api_key,
         gemini_model=gemini_model,
         tally_connector_url=tally_connector_url,

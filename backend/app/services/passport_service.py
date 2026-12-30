@@ -112,6 +112,12 @@ _EXTRA_FORBIDDEN_KEY_SUBSTRINGS: Tuple[str, ...] = tuple(
             "reference_code",
             "document_number",
             "internal_ref",
+            "account",
+            "consumer",
+            "bill_number",
+            "billnumber",
+            "billing",
+            "raw_document",
         }
     )
 )
@@ -169,9 +175,24 @@ def is_localhost_url(url: str) -> bool:
     return host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".localhost")
 
 
+def _normalize_key(key: Any) -> str:
+    """Normalize snake/camel/Pascal/hyphenated keys so variants cannot evade stripping."""
+    import re
+
+    text = str(key).strip()
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", text)
+    text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", text)
+    return re.sub(r"[^0-9A-Za-z]+", "_", text).strip("_").lower()
+
+
 def _is_forbidden_extra_key(key: str) -> bool:
-    kl = str(key).strip().lower()
-    return any(tok in kl for tok in _EXTRA_FORBIDDEN_KEY_SUBSTRINGS)
+    kl = _normalize_key(key)
+    compact = kl.replace("_", "")
+    for tok in _EXTRA_FORBIDDEN_KEY_SUBSTRINGS:
+        tnorm = _normalize_key(tok)
+        if tok in kl or tnorm in kl or tnorm.replace("_", "") in compact:
+            return True
+    return False
 
 
 def strip_private_keys(obj: Any) -> Any:

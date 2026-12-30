@@ -669,7 +669,7 @@ export const WorkspaceSettings: React.FC<WorkspaceSettingsProps> = ({
     setAiDiag(null)
     setTabError(null)
     try {
-      const result = await diagnoseAIProviders({ allow_fallback: true })
+      const result = await diagnoseAIProviders()
       setAiDiag(result)
       setAiStatus(result.status)
     } catch (err) {
@@ -681,7 +681,7 @@ export const WorkspaceSettings: React.FC<WorkspaceSettingsProps> = ({
     }
   }
 
-  const providerNames = ['amd_tokenlab', 'gemini'] as const
+  const providerNames = ['gemini'] as const
 
   return (
     <div className="space-y-6">

@@ -174,7 +174,7 @@ if (Test-Path -LiteralPath $BackendEnv) {
 } elseif (Test-Path -LiteralPath $BackendEnvExample) {
     Copy-Item -LiteralPath $BackendEnvExample -Destination $BackendEnv
     Write-Host "  [OK] Created backend\.env from backend\.env.example." -ForegroundColor Green
-    Write-Host "       Note: AMD_TOKENLAB_API_KEY and GEMINI_API_KEY are optional." -ForegroundColor Gray
+    Write-Host "       Note: GEMINI_API_KEY is optional." -ForegroundColor Gray
     Write-Host "       Without them, CarbonKhata runs in manual/local mode." -ForegroundColor Gray
 } else {
     Write-Host "  [WARN] backend\.env.example not found." -ForegroundColor Yellow

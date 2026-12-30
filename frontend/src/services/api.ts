@@ -1047,23 +1047,22 @@ function normalizeProviderDetail(name: string, raw: unknown): ProviderDetailStat
 function normalizeAIStatus(raw: unknown): AIStatusResponse {
   const o = asObj(raw)
   const providersObj = asObj(o.providers)
-  const amdRaw = providersObj.amd_tokenlab ?? o.amd_tokenlab
   const gemRaw = providersObj.gemini ?? o.gemini
-  const amd = amdRaw ? normalizeProviderDetail('amd_tokenlab', amdRaw) : undefined
   const gemini = gemRaw ? normalizeProviderDetail('gemini', gemRaw) : undefined
   return {
     status: String(o.status ?? 'manual_mode'),
     mode: strOrNull(o.mode) ?? String(o.status ?? 'manual_mode'),
+    provider: strOrNull(o.provider) ?? 'gemini',
+    primary_provider: strOrNull(o.primary_provider) ?? 'gemini',
     last_provider_used: strOrNull(o.last_provider_used),
     last_success_at: strOrNull(o.last_success_at),
     last_error_code: strOrNull(o.last_error_code),
-    amd_tokenlab: amd,
     gemini,
-    providers: amd || gemini ? { amd_tokenlab: amd, gemini } : undefined,
-    chat_model: strOrNull(o.chat_model) ?? amd?.model ?? gemini?.model ?? null,
+    providers: gemini ? { gemini } : undefined,
+    chat_model: strOrNull(o.chat_model) ?? gemini?.model ?? null,
     pareto_ai: strOrNull(o.pareto_ai),
     circular_ai: strOrNull(o.circular_ai),
-    supports_vision: Boolean(amd?.supports_vision || gemini?.supports_vision),
+    supports_vision: Boolean(gemini?.supports_vision),
     zero_model_calls: true,
   }
 }
@@ -3117,7 +3116,7 @@ export function sendChatMessage(
   payload: ChatRequest,
   opts?: RequestOptions
 ): Promise<ChatResponse> {
-  const deadline = AbortSignal.timeout(payload.allow_fallback ? 30_000 : 18_000)
+  const deadline = AbortSignal.timeout(18_000)
   return request<ChatResponse>('/chat', {
     method: 'POST',
     body: payload,
@@ -3136,24 +3135,25 @@ export async function getAIStatus(opts?: RequestOptions): Promise<AIStatusRespon
 }
 
 export async function diagnoseAIProviders(
-  payload?: { allow_fallback?: boolean },
   opts?: RequestOptions
 ): Promise<AIDiagnosticResult> {
   const deadline = AbortSignal.timeout(30_000)
   const data = await request<unknown>('/chat/diagnose', {
     method: 'POST',
-    body: payload ?? { allow_fallback: true },
+    body: {},
     ...opts,
     signal: opts?.signal ? AbortSignal.any([opts.signal, deadline]) : deadline,
   })
   const o = asObj(data)
   const results = asObj(o.results)
   const statusObj = normalizeAIStatus(o.status)
-  const mapOne = (name: 'amd_tokenlab' | 'gemini') => {
-    const r = asObj(results[name] ?? o[name])
-    if (Object.keys(r).length === 0) return undefined
-    const st = statusObj.providers?.[name]?.state ?? (r.ok ? 'connected_last_request' : r.configured ? 'temporarily_unavailable' : 'not_configured')
-    return {
+  const r = asObj(results.gemini ?? o.gemini)
+  let gemini: AIDiagnosticResult['gemini']
+  if (Object.keys(r).length > 0) {
+    const st =
+      statusObj.providers?.gemini?.state ??
+      (r.ok ? 'connected_last_request' : r.configured ? 'temporarily_unavailable' : 'not_configured')
+    gemini = {
       configured: Boolean(r.configured),
       reachable: Boolean(r.reachable ?? r.ok),
       state: String(r.state ?? st),
@@ -3165,8 +3165,7 @@ export async function diagnoseAIProviders(
   return {
     checked_at: String(o.checked_at ?? new Date().toISOString()),
     status: statusObj,
-    amd_tokenlab: mapOne('amd_tokenlab'),
-    gemini: mapOne('gemini'),
+    gemini,
     notes: Array.isArray(o.notes) ? (o.notes as string[]) : undefined,
   }
 }

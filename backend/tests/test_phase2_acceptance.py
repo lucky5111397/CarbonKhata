@@ -768,6 +768,33 @@ def test_qr_passport_lifecycle_revision_pinning_and_allowlist(p2_env, monkeypatc
     assert buy.get(f"/api/reports/passport/verify/{ref}").status_code == 401
 
 
+def test_passport_extra_stripping_normalizes_private_key_variants():
+    # Regression: camelCase/snake private keys inside consented extras must
+    # never reach buyers (account/consumer/bill identifiers leaked previously).
+    from app.services.passport_service import strip_private_keys
+
+    cleaned = strip_private_keys(
+        {
+            "included_lines_count": 3,
+            "nested": [
+                {
+                    "account_number": "PRIVATE-ACCOUNT",
+                    "accountNumber": "PRIVATE-ACCOUNT",
+                    "consumerNumber": "PRIVATE-CONSUMER",
+                    "ConsumerNumber": "PRIVATE-CONSUMER",
+                    "bill_number": "PRIVATE-BILL",
+                    "billNumber": "PRIVATE-BILL",
+                    "rawDocument": "PRIVATE-DOCUMENT",
+                    "supplier_private_note": "PRIVATE-NOTE",
+                    "safe_label": "visible",
+                }
+            ],
+        }
+    )
+    assert cleaned == {"included_lines_count": 3, "nested": [{"safe_label": "visible"}]}
+    assert "PRIVATE-" not in str(cleaned)
+
+
 def test_voice_parser_hinglish_draft_only():
     parsed = parse_voice_transcript(
         "Aaj factory mein 50 litre diesel use hua aur 800 unit bijli consume hui",

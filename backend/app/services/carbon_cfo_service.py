@@ -694,7 +694,6 @@ def _result(
         "external_api_called": False,
         "engine": "manual_mode",
         "model_name": LOCAL_CFO_MODEL_NAME,
-        "fallback_used": False,
         "source_references": refs,
         "citations": refs,
         "assumptions": list(assumptions or []),

@@ -89,17 +89,11 @@ function getHonestSourceBadge(
   t: (k: string, vars?: Record<string, string | number>, fb?: string) => string
 ): { label: string; variant: 'success' | 'info' | 'warning' | 'muted' } {
   const s = (source || '').toLowerCase()
-  if (s.startsWith('amd_tokenlab_vision')) {
-    return { label: t('extractionSources.amd_tokenlab_vision', undefined, 'AMD Token Lab (Vision)'), variant: 'success' }
-  }
-  if (s.startsWith('amd_tokenlab')) {
-    return { label: t('extractionSources.amd_tokenlab_text', undefined, 'AMD Token Lab (Text)'), variant: 'success' }
-  }
   if (s.startsWith('gemini_vision')) {
-    return { label: t('extractionSources.gemini_vision', undefined, 'Gemini (Vision fallback)'), variant: 'info' }
+    return { label: t('extractionSources.gemini_vision', undefined, 'Gemini (Vision)'), variant: 'info' }
   }
   if (s.startsWith('gemini')) {
-    return { label: t('extractionSources.gemini_text', undefined, 'Gemini (Text fallback)'), variant: 'info' }
+    return { label: t('extractionSources.gemini_text', undefined, 'Gemini (Text)'), variant: 'info' }
   }
   if (s.includes('pypdf')) {
     return { label: t('extractionSources.pypdf_local_rules', undefined, 'Local PDF text rules'), variant: 'muted' }
@@ -420,11 +414,11 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
             <form onSubmit={handleQuickSubmit} className="space-y-4 text-sm">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
-                  <Label htmlFor="wiz-name" className="text-xs">Facility name *</Label>
+                  <Label htmlFor="wiz-name" className="text-xs">{lang === 'hi' ? 'इकाई का नाम *' : 'Facility name *'}</Label>
                   <Input id="wiz-name" required value={facilityName} onChange={(e) => setFacilityName(e.target.value)} />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="wiz-sector" className="text-xs">Sector</Label>
+                  <Label htmlFor="wiz-sector" className="text-xs">{lang === 'hi' ? 'क्षेत्र' : 'Sector'}</Label>
                   <Select value={industry} onValueChange={setIndustry}>
                     <SelectTrigger id="wiz-sector"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -435,22 +429,22 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="wiz-loc" className="text-xs">Location</Label>
-                  <Input id="wiz-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="City, State" />
+                  <Label htmlFor="wiz-loc" className="text-xs">{lang === 'hi' ? 'स्थान' : 'Location'}</Label>
+                  <Input id="wiz-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder={lang === 'hi' ? 'शहर, राज्य' : 'City, State'} />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label htmlFor="wiz-kwh" className="text-xs">Monthly electricity (kWh)</Label>
+                  <Label htmlFor="wiz-kwh" className="text-xs">{lang === 'hi' ? 'मासिक बिजली (kWh)' : 'Monthly electricity (kWh)'}</Label>
                   <Input id="wiz-kwh" type="number" min={0} value={electricityKwh} onChange={(e) => setElectricityKwh(e.target.value)} className="tabular-nums" />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="wiz-elec-inr" className="text-xs">Monthly electricity bill (₹, optional)</Label>
+                  <Label htmlFor="wiz-elec-inr" className="text-xs">{lang === 'hi' ? 'मासिक बिजली बिल (₹, वैकल्पिक)' : 'Monthly electricity bill (₹, optional)'}</Label>
                   <Input id="wiz-elec-inr" type="number" min={0} value={electricityBillInr} onChange={(e) => setElectricityBillInr(e.target.value)} className="tabular-nums" />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="wiz-fuel-type" className="text-xs">Thermal fuel type</Label>
+                  <Label htmlFor="wiz-fuel-type" className="text-xs">{lang === 'hi' ? 'तापीय ईंधन प्रकार' : 'Thermal fuel type'}</Label>
                   <Select value={fuelType} onValueChange={setFuelType}>
                     <SelectTrigger id="wiz-fuel-type"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -462,7 +456,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="wiz-fuel-qty" className="text-xs">
-                    Fuel quantity ({FUEL_OPTIONS.find((f) => f.value === fuelType)?.unit || 'kg'})
+                    {lang === 'hi' ? 'ईंधन मात्रा' : 'Fuel quantity'} ({FUEL_OPTIONS.find((f) => f.value === fuelType)?.unit || 'kg'})
                   </Label>
                   <Input
                     id="wiz-fuel-qty"
@@ -475,7 +469,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="wiz-fuel-inr" className="text-xs">Monthly fuel spend (₹, optional)</Label>
+                  <Label htmlFor="wiz-fuel-inr" className="text-xs">{lang === 'hi' ? 'मासिक ईंधन खर्च (₹, वैकल्पिक)' : 'Monthly fuel spend (₹, optional)'}</Label>
                   <Input
                     id="wiz-fuel-inr"
                     type="number"
@@ -488,11 +482,11 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label htmlFor="wiz-out" className="text-xs">Output (tonnes/mo)</Label>
+                    <Label htmlFor="wiz-out" className="text-xs">{lang === 'hi' ? 'उत्पादन (टन/माह)' : 'Output (tonnes/mo)'}</Label>
                     <Input id="wiz-out" type="number" min={0} step="0.1" value={outputTonnes} onChange={(e) => setOutputTonnes(e.target.value)} className="tabular-nums" />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="wiz-hrs" className="text-xs">Hours / day</Label>
+                    <Label htmlFor="wiz-hrs" className="text-xs">{lang === 'hi' ? 'घंटे / दिन' : 'Hours / day'}</Label>
                     <Input id="wiz-hrs" type="number" min={1} max={24} value={shiftHours} onChange={(e) => setShiftHours(e.target.value)} className="tabular-nums" />
                   </div>
                 </div>
@@ -500,12 +494,12 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
 
               {tariffSchedule ? (
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  Reference tariff ({tariffSchedule.regulatory_body} · {tariffSchedule.category}):{' '}
+                  {lang === 'hi' ? 'संदर्भ टैरिफ' : 'Reference tariff'} ({tariffSchedule.regulatory_body} · {tariffSchedule.category}):{' '}
                   {formatINR(tariffSchedule.effective_rate_inr_per_kwh, 2)}/kWh
                 </p>
               ) : tariffError ? (
                 <p className="text-xs text-muted-foreground">
-                  Tariff reference unavailable ({tariffError}). Enter explicit kWh or bill amount above.
+                  {lang === 'hi' ? 'टैरिफ संदर्भ उपलब्ध नहीं है' : 'Tariff reference unavailable'} ({tariffError}). {lang === 'hi' ? 'ऊपर स्पष्ट kWh या बिल राशि दर्ज करें।' : 'Enter explicit kWh or bill amount above.'}
                 </p>
               ) : null}
 
@@ -513,7 +507,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
               <div className="rounded-lg border border-dashed border-border p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">
-                    Optional: Pre-fill from utility bill / invoice
+                    {lang === 'hi' ? 'वैकल्पिक: उपयोगिता बिल / इनवॉइस से भरें' : 'Optional: Pre-fill from utility bill / invoice'}
                   </span>
                   <input
                     ref={billInputRef}
@@ -534,7 +528,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                     ) : (
                       <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    Parse bill
+                    {lang === 'hi' ? 'बिल पढ़ें' : 'Parse bill'}
                   </Button>
                 </div>
 
@@ -548,7 +542,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       <Badge variant={sourceBadge.variant}>{sourceBadge.label}</Badge>
                       {parsedBill.confidence_score !== null && parsedBill.confidence_score !== undefined ? (
                         <span className="tabular-nums text-muted-foreground">
-                          Score: {formatNumberIN(parsedBill.confidence_score * 100, 0)}%
+                          {lang === 'hi' ? 'स्कोर' : 'Score'}: {formatNumberIN(parsedBill.confidence_score * 100, 0)}%
                         </span>
                       ) : null}
                     </div>
@@ -577,7 +571,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                   {submittingQuick ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : null}
-                  Generate estimate
+                  {lang === 'hi' ? 'अनुमान बनाएँ' : 'Generate estimate'}
                 </Button>
               </DialogFooter>
             </form>
@@ -586,7 +580,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
           {/* TAB 2: 4 GUJARAT INDUSTRIAL PRESETS */}
           <TabsContent value="presets" className="mt-4 space-y-4">
             <div className="rounded-lg border border-info/40 bg-[hsl(var(--info-surface))] p-3 text-xs text-foreground">
-              These 4 Gujarat industrial sector templates are kept separate from the isolated Kanpur Metal Works Demo v1 workspace. They use illustrative process-stage figures for rapid walkthroughs only.
+              {lang === 'hi' ? 'ये 4 गुजरात औद्योगिक क्षेत्र टेम्पलेट कानपुर मेटल वर्क्स नमूना कार्यक्षेत्र से अलग रखे गए हैं। ये केवल त्वरित परिचय के लिए उदाहरणात्मक प्रक्रिया-चरण आँकड़े उपयोग करते हैं।' : 'These 4 Gujarat industrial sector templates are kept separate from the isolated Kanpur Metal Works sample workspace. They use illustrative process-stage figures for rapid walkthroughs only.'}
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {Object.values(PRESET_METADATA).map((meta) => {
@@ -615,7 +609,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                         className="w-full"
                         onClick={() => handleSelectPresetCard(meta.key)}
                       >
-                        Load preset
+                        {lang === 'hi' ? 'टेम्पलेट लोड करें' : 'Load preset'}
                       </Button>
                     </CardContent>
                   </Card>
@@ -637,28 +631,28 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                 />
                 <Button size="sm" variant="outline" onClick={() => csvInputRef.current?.click()}>
                   <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  Import stage CSV
+                  {lang === 'hi' ? 'चरण CSV आयात करें' : 'Import stage CSV'}
                 </Button>
                 <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  CSV template
+                  {lang === 'hi' ? 'CSV टेम्पलेट' : 'CSV template'}
                 </Button>
                 <Button size="sm" variant="outline" onClick={handleExportStages}>
-                  Export stage CSV
+                  {lang === 'hi' ? 'चरण CSV निर्यात करें' : 'Export stage CSV'}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={handleDownloadSampleNote}>
-                  Safe export copy
+                  {lang === 'hi' ? 'सुरक्षित निर्यात प्रति' : 'Safe export copy'}
                 </Button>
               </div>
               <Button size="sm" onClick={handleAddStage}>
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add stage
+                {lang === 'hi' ? 'चरण जोड़ें' : 'Add stage'}
               </Button>
             </div>
 
             {csvErrors.length > 0 ? (
               <div className="rounded-lg border border-destructive/40 bg-card p-3 text-xs text-destructive space-y-1">
-                <div className="font-semibold">CSV validation errors ({csvErrors.length})</div>
+                <div className="font-semibold">{lang === 'hi' ? 'CSV सत्यापन त्रुटियाँ' : 'CSV validation errors'} ({csvErrors.length})</div>
                 {csvErrors.slice(0, 8).map((err, i) => (
                   <p key={i}>Row {err.row} ({err.column}): {err.message}</p>
                 ))}
@@ -675,21 +669,21 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1">
-                <Label className="text-xs">Facility name</Label>
+                <Label className="text-xs">{lang === 'hi' ? 'इकाई का नाम' : 'Facility name'}</Label>
                 <Input
                   value={stageForm.facility_name}
                   onChange={(e) => setStageForm({ ...stageForm, facility_name: e.target.value })}
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Sector</Label>
+                <Label className="text-xs">{lang === 'hi' ? 'क्षेत्र' : 'Sector'}</Label>
                 <Input
                   value={stageForm.industry_type}
                   onChange={(e) => setStageForm({ ...stageForm, industry_type: e.target.value })}
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Location</Label>
+                <Label className="text-xs">{lang === 'hi' ? 'स्थान' : 'Location'}</Label>
                 <Input
                   value={stageForm.location}
                   onChange={(e) => setStageForm({ ...stageForm, location: e.target.value })}
@@ -708,7 +702,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       className="flex-1 min-w-[160px]"
                       value={stage.name}
                       onChange={(e) => handleStageChange(idx, 'name', e.target.value)}
-                      placeholder="Stage name"
+                      placeholder={lang === 'hi' ? 'चरण का नाम' : 'Stage name'}
                     />
                     <Select
                       value={stage.category}
@@ -716,11 +710,11 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                     >
                       <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="thermal">Thermal</SelectItem>
-                        <SelectItem value="electrical">Electrical</SelectItem>
-                        <SelectItem value="chemical">Chemical</SelectItem>
-                        <SelectItem value="mechanical">Mechanical</SelectItem>
-                        <SelectItem value="effluent">Effluent</SelectItem>
+                        <SelectItem value="thermal">{lang === 'hi' ? 'तापीय' : 'Thermal'}</SelectItem>
+                        <SelectItem value="electrical">{lang === 'hi' ? 'विद्युत' : 'Electrical'}</SelectItem>
+                        <SelectItem value="chemical">{lang === 'hi' ? 'रासायनिक' : 'Chemical'}</SelectItem>
+                        <SelectItem value="mechanical">{lang === 'hi' ? 'यांत्रिक' : 'Mechanical'}</SelectItem>
+                        <SelectItem value="effluent">{lang === 'hi' ? 'अपशिष्ट जल' : 'Effluent'}</SelectItem>
                       </SelectContent>
                     </Select>
                     {stageForm.stages.length > 1 ? (
@@ -728,7 +722,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                         type="button"
                         size="icon"
                         variant="ghost"
-                        aria-label="Delete stage"
+                        aria-label={lang === 'hi' ? 'चरण हटाएँ' : 'Delete stage'}
                         onClick={() => handleRemoveStage(idx)}
                       >
                         <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
@@ -737,7 +731,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
                     <div className="space-y-1">
-                      <Label className="text-[11px]">Fuel</Label>
+                      <Label className="text-[11px]">{lang === 'hi' ? 'ईंधन' : 'Fuel'}</Label>
                       <Select
                         value={stage.fuel_type || 'none'}
                         onValueChange={(v) => handleStageChange(idx, 'fuel_type', v)}
@@ -751,7 +745,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-[11px]">Fuel qty ({stage.fuel_unit})</Label>
+                      <Label className="text-[11px]">{lang === 'hi' ? 'ईंधन मात्रा' : 'Fuel qty'} ({stage.fuel_unit})</Label>
                       <Input
                         type="number"
                         min={0}
@@ -761,7 +755,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-[11px]">Electricity (kWh)</Label>
+                      <Label className="text-[11px]">{lang === 'hi' ? 'बिजली (kWh)' : 'Electricity (kWh)'}</Label>
                       <Input
                         type="number"
                         min={0}
@@ -771,7 +765,7 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-[11px]">Output (kg/mo)</Label>
+                      <Label className="text-[11px]">{lang === 'hi' ? 'उत्पादन (kg/माह)' : 'Output (kg/mo)'}</Label>
                       <Input
                         type="number"
                         min={0}
@@ -793,11 +787,11 @@ export const AuditWizard: React.FC<AuditWizardProps> = ({
                 type="button"
                 onClick={() => {
                   onSaveAudit(stageForm)
-                  toast.success('Process stages updated.')
+                  toast.success(lang === 'hi' ? 'प्रक्रिया चरण अपडेट किए गए।' : 'Process stages updated.')
                   onClose()
                 }}
               >
-                Save & recalculate
+                {lang === 'hi' ? 'सहेजें और पुनः गणना करें' : 'Save & recalculate'}
               </Button>
             </DialogFooter>
           </TabsContent>

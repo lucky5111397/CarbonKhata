@@ -1,7 +1,7 @@
 """Authorisation-scoped conversational assistant for CarbonKhata (EN / HI / Hinglish).
 
-Combines the 100% deterministic offline Carbon CFO service with optional
-AMD Token Lab (primary) and Google Gemini (fallback) narrative providers:
+Combines the 100% deterministic offline Carbon CFO service with Google Gemini
+for optional narrative polish:
 - Mutation intents are hard-blocked locally before any model call.
 - Every numeric claim is grounded by `carbon_cfo_service` via authoritative
   backend services (zero fabricated numbers, schemes, evidence, or records).
@@ -151,17 +151,11 @@ def process_chat(
     buyer_passports: Optional[List[Dict[str, Any]]] = None,
     buyer_targets: Optional[List[Dict[str, Any]]] = None,
     language: Optional[str] = None,
-    allow_fallback: Optional[bool] = None,
     prefer_local: bool = False,
     extra_cfo_params: Optional[Dict[str, Any]] = None,
 ) -> CarbonCFOChatResponse:
-    """Process an authorised chat turn via deterministic Carbon CFO + optional AI providers."""
+    """Process an authorised chat turn via deterministic Carbon CFO + optional Gemini."""
     lang = _normalize_language(language or getattr(request, "language", "en"))
-    use_fallback = (
-        bool(allow_fallback)
-        if allow_fallback is not None
-        else bool(getattr(request, "allow_fallback", False))
-    )
     status_snapshot = get_provider_status()
     provider_status = status_snapshot["status"]
 
@@ -204,7 +198,7 @@ def process_chat(
     ):
         return local_response
 
-    # Optional AMD Token Lab (primary) -> Gemini (fallback) narrative polish over grounded facts.
+    # Optional Google Gemini narrative polish over grounded deterministic facts.
     system_prompt = _build_grounded_system_prompt(
         access_role=access_role,
         deterministic_result=local_response.model_dump(),
@@ -219,7 +213,6 @@ def process_chat(
     ai_res = generate_text(
         history,
         system_prompt=system_prompt,
-        allow_fallback=use_fallback,
         temperature=0.2,
         max_tokens=900,
         redact=True,
@@ -242,7 +235,6 @@ def process_chat(
             engine=ai_res.provider_used,
             model_name=ai_res.model_used or ai_res.provider_used,
             provider_used=ai_res.provider_used,
-            fallback_used=ai_res.fallback_used,
             external_api_called=True,
             citations=local_response.citations,
             source_references=local_response.source_references,
@@ -272,7 +264,6 @@ def process_chat(
             engine=ai_res.provider_used,
             model_name=ai_res.model_used or ai_res.provider_used,
             provider_used=ai_res.provider_used,
-            fallback_used=ai_res.fallback_used,
             external_api_called=True,
             citations=[],
             source_references=[],
@@ -285,7 +276,7 @@ def process_chat(
             detected_language=local_response.detected_language,
         )
 
-    # Graceful fallback to deterministic local Carbon CFO with honest provider status & error code.
+    # Graceful deterministic local Carbon CFO response with honest provider status & error code.
     local_response.provider_status = ai_res.provider_status
     local_response.provider_error_code = ai_res.error_code
     local_response.external_api_called = made_external_call

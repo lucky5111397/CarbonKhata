@@ -3,7 +3,7 @@
 Pipeline invariants:
 - Digital PDFs are extracted locally with pypdf FIRST; TXT and CSV are parsed locally.
 - Scanned PDFs, JPEG, and PNG are sent as bounded images to ai_provider ONLY when
-  consent_mode permits cloud processing ('amd_only' or 'amd_with_gemini_fallback').
+  consent_mode permits cloud processing ('gemini_only').
 - Binary bytes are NEVER decoded as bill text.
 - Zero hardcoded fallback quantities, issuers, account IDs, dates, amounts, or confidence scores.
 - Explicit zero values (0, 0.0) are preserved as distinct from missing values (None).
@@ -43,8 +43,6 @@ MAX_SNIPPET_CHARS = 500
 MAX_EXCERPT_CHARS = 240
 
 ExtractionSourceTag = Literal[
-    "amd_tokenlab_vision",
-    "amd_tokenlab_text",
     "gemini_vision",
     "gemini_text",
     "pypdf_local_rules",
@@ -136,7 +134,6 @@ class DocumentExtractionResult(BaseModel):
     extraction_source: ExtractionSourceTag = "manual_required"
     provider_used: str = "none"
     model_used: Optional[str] = None
-    fallback_used: bool = False
     consent_mode: str = "local_only"
     review_status: Literal["needs_review", "manual_review_required"] = "manual_review_required"
     fields: Dict[str, ExtractedField] = Field(default_factory=dict)
@@ -822,7 +819,6 @@ def _parse_pages_local_rules(
         is_scanned=False,
         extraction_source=source_tag,
         provider_used="none",
-        fallback_used=False,
         consent_mode="local_only",
         review_status="needs_review" if doc_type != "unknown" else "manual_review_required",
         fields=fields,
@@ -938,7 +934,6 @@ def _parse_csv_local_rules(content_bytes: bytes, filename: str) -> DocumentExtra
         is_scanned=False,
         extraction_source="csv_local_rules",
         provider_used="none",
-        fallback_used=False,
         consent_mode="local_only",
         review_status="needs_review" if material_lines else "manual_review_required",
         fields=fields,
@@ -958,8 +953,6 @@ def _parse_csv_local_rules(content_bytes: bytes, filename: str) -> DocumentExtra
 
 
 def _source_tag_for_provider(provider_used: str, used_vision: bool) -> ExtractionSourceTag:
-    if provider_used == "amd_tokenlab":
-        return "amd_tokenlab_vision" if used_vision else "amd_tokenlab_text"
     if provider_used == "gemini":
         return "gemini_vision" if used_vision else "gemini_text"
     return "manual_required"
@@ -971,7 +964,6 @@ def _cloud_payload_to_result(
     filename: str,
     provider_used: str,
     model_used: Optional[str],
-    fallback_used: bool,
     used_vision: bool,
     is_scanned: bool,
     consent_mode: str,
@@ -1076,8 +1068,6 @@ def _cloud_payload_to_result(
         "Sensitive patterns were redacted from text payloads before cloud processing.",
         "All extracted values require human confirmation before entering the emissions ledger.",
     ]
-    if fallback_used:
-        notes.append("Gemini fallback was used with explicit consent after primary provider failed.")
 
     return DocumentExtractionResult(
         document_type=payload.document_type,
@@ -1085,7 +1075,6 @@ def _cloud_payload_to_result(
         extraction_source=source_tag,
         provider_used=provider_used,
         model_used=model_used,
-        fallback_used=fallback_used,
         consent_mode=consent_mode,
         review_status="needs_review",
         fields=fields,
@@ -1113,7 +1102,6 @@ def _manual_required_result(
         is_scanned=is_scanned,
         extraction_source="manual_required",
         provider_used="none",
-        fallback_used=False,
         consent_mode=consent_mode,
         review_status="manual_review_required",
         fields=_empty_fields(status="manual_required"),
@@ -1159,7 +1147,7 @@ def extract_document(
             error_code=exc.code,
         )
 
-    allow_cloud, allow_fallback = consent_allows_cloud(consent_mode)
+    allow_cloud = consent_allows_cloud(consent_mode)
 
     # 1. Structured CSV -> local parser first
     if validated.ext == "csv":
@@ -1180,7 +1168,6 @@ def extract_document(
                 system_prompt=_extraction_system_prompt(),
                 user_text=_wrap_untrusted_document(redacted, validated.display_filename),
                 schema=_CloudExtractionPayload,
-                allow_fallback=allow_fallback,
             )
             if ai_res.ok and isinstance(ai_res.parsed, _CloudExtractionPayload):
                 return _cloud_payload_to_result(
@@ -1188,7 +1175,6 @@ def extract_document(
                     filename=validated.display_filename,
                     provider_used=ai_res.provider_used,
                     model_used=ai_res.model_used,
-                    fallback_used=ai_res.fallback_used,
                     used_vision=False,
                     is_scanned=False,
                     consent_mode=consent_mode,
@@ -1225,7 +1211,6 @@ def extract_document(
                     system_prompt=_extraction_system_prompt(),
                     user_text=_wrap_untrusted_document(redacted, validated.display_filename),
                     schema=_CloudExtractionPayload,
-                    allow_fallback=allow_fallback,
                 )
                 if ai_res.ok and isinstance(ai_res.parsed, _CloudExtractionPayload):
                     return _cloud_payload_to_result(
@@ -1233,7 +1218,6 @@ def extract_document(
                         filename=validated.display_filename,
                         provider_used=ai_res.provider_used,
                         model_used=ai_res.model_used,
-                        fallback_used=ai_res.fallback_used,
                         used_vision=False,
                         is_scanned=False,
                         consent_mode=consent_mode,
@@ -1277,7 +1261,6 @@ def extract_document(
             ),
             schema=_CloudExtractionPayload,
             images=images,
-            allow_fallback=allow_fallback,
         )
         if ai_res.ok and isinstance(ai_res.parsed, _CloudExtractionPayload):
             return _cloud_payload_to_result(
@@ -1285,7 +1268,6 @@ def extract_document(
                 filename=validated.display_filename,
                 provider_used=ai_res.provider_used,
                 model_used=ai_res.model_used,
-                fallback_used=ai_res.fallback_used,
                 used_vision=True,
                 is_scanned=True,
                 consent_mode=consent_mode,
@@ -1323,7 +1305,6 @@ def extract_document(
         ),
         schema=_CloudExtractionPayload,
         images=[image],
-        allow_fallback=allow_fallback,
     )
     if ai_res.ok and isinstance(ai_res.parsed, _CloudExtractionPayload):
         return _cloud_payload_to_result(
@@ -1331,7 +1312,6 @@ def extract_document(
             filename=validated.display_filename,
             provider_used=ai_res.provider_used,
             model_used=ai_res.model_used,
-            fallback_used=ai_res.fallback_used,
             used_vision=True,
             is_scanned=True,
             consent_mode=consent_mode,
@@ -1441,5 +1421,4 @@ def parse_utility_document(
         is_production_missing=res.is_production_missing,
         extracted_fields=[ef.model_dump() for ef in f.values()],
         provider_used=res.provider_used,
-        fallback_used=res.fallback_used,
     )

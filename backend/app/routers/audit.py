@@ -62,7 +62,7 @@ async def parse_bill(
     file: UploadFile = File(...),
     consent_mode: str = Form(default="local_only"),
 ) -> ParsedBillResponse:
-    if consent_mode not in ("local_only", "amd_only", "amd_with_gemini_fallback"):
+    if consent_mode not in ("local_only", "gemini_only"):
         raise HTTPException(status_code=400, detail="Invalid consent_mode.")
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     if not content:

@@ -60,7 +60,7 @@ try {
     label: 'Passport QA period',
     start_date: '2026-01-01',
     end_date: '2026-12-31',
-    production_qty: 1000,
+    production_quantity: 1000,
     production_unit: 'kg',
   })
   const factor = await call(supplier.request, 'POST', '/factors/', 201, {

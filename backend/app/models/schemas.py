@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 LanguageCode = Literal["en", "hi"]
 MemberRole = Literal["owner", "operator", "buyer_reviewer"]
-ConsentMode = Literal["local_only", "amd_only", "amd_with_gemini_fallback"]
+ConsentMode = Literal["local_only", "gemini_only"]
 ReportType = Literal["buyer_report", "internal_report"]
 ReportStatus = Literal[
     "draft",
@@ -240,7 +240,6 @@ class ChatRequest(BaseModel):
     audit_result: Optional[AuditResult] = None
     active_interventions: List[str] = Field(default_factory=list)
     language: LanguageCode = "en"
-    allow_fallback: bool = False
     facility_id: Optional[str] = None
     period_id: Optional[str] = None
 
@@ -251,7 +250,6 @@ class ChatResponse(BaseModel):
     engine: str = "manual_mode"
     model_name: str = "Deterministic Local Policy Engine"
     provider_used: str = "manual_mode"
-    fallback_used: bool = False
     citations: List[Dict[str, Any]] = Field(default_factory=list)
     mode: str = "manual"
     provider_status: Optional[str] = None
@@ -260,7 +258,9 @@ class ChatResponse(BaseModel):
 
 
 class ChatDiagnoseRequest(BaseModel):
-    allow_fallback: bool = False
+    """Empty payload kept for backward-compatible manual diagnostic requests."""
+
+    pass
 
 
 class ParsedBillResponse(BaseModel):
@@ -292,7 +292,6 @@ class ParsedBillResponse(BaseModel):
     is_production_missing: bool = True
     extracted_fields: Optional[List[Dict[str, Any]]] = None
     provider_used: Optional[str] = None
-    fallback_used: bool = False
 
 
 class TariffSchedule(BaseModel):
@@ -888,7 +887,7 @@ class DocumentOut(BaseModel):
     retention_until: Optional[datetime] = None
     created_at: Optional[datetime] = None
     consent_options: List[str] = Field(
-        default_factory=lambda: ["local_only", "amd_only", "amd_with_gemini_fallback"]
+        default_factory=lambda: ["local_only", "gemini_only"]
     )
 
 

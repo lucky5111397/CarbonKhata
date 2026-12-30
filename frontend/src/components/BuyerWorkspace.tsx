@@ -407,7 +407,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
       setReplyDrafts((prev) => ({ ...prev, [threadId]: '' }))
       toast.success('Reply sent.')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not send reply.')
+      toast.error(err instanceof Error ? err.message : lang === 'hi' ? 'उत्तर नहीं भेजा जा सका।' : 'Could not send reply.')
     } finally {
       setSubmitting(false)
     }
@@ -421,7 +421,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
 
       <div className="grid grid-cols-2 gap-3 text-xs">
         <div className="rounded-lg border border-border bg-muted/40 p-3">
-          <span className="text-muted-foreground block">Facility Label</span>
+          <span className="text-muted-foreground block">{t('common.facility')}</span>
           <span className="font-semibold text-foreground">{payload.facility_label}</span>
         </div>
         <div className="rounded-lg border border-border bg-muted/40 p-3">
@@ -429,13 +429,13 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
           <span className="font-semibold text-foreground">{payload.period_label}</span>
         </div>
         <div className="rounded-lg border border-border bg-muted/40 p-3">
-          <span className="text-muted-foreground block">Revision</span>
+          <span className="text-muted-foreground block">{t('reports.revisionLabel')}</span>
           <span className="font-semibold tabular-nums">Rev {payload.report_revision}</span>
         </div>
         <div className="rounded-lg border border-border bg-muted/40 p-3">
-          <span className="text-muted-foreground block">Approval Date</span>
+          <span className="text-muted-foreground block">{t('reports.approvalDateLabel')}</span>
           <span className="font-semibold">
-            {payload.approval_date ? formatDateIN(payload.approval_date, lang) : 'Pending'}
+            {payload.approval_date ? formatDateIN(payload.approval_date, lang) : lang === 'hi' ? 'लंबित' : 'Pending'}
           </span>
         </div>
       </div>
@@ -443,14 +443,14 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
       <div className="flex flex-wrap gap-2">
         <StatusBadge status={payload.is_partial ? 'partial' : 'complete'} />
         {payload.is_demo ? <StatusBadge status="illustrative" /> : null}
-        <Badge variant="outline">Exclusions: {payload.exclusion_count}</Badge>
+        <Badge variant="outline">{t('reports.exclusionsCountLabel')}: {payload.exclusion_count}</Badge>
       </div>
 
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Metric</TableHead>
-            <TableHead className="text-right">Value</TableHead>
+            <TableHead>{lang === 'hi' ? 'मेट्रिक' : 'Metric'}</TableHead>
+            <TableHead className="text-right">{t('common.value')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -483,27 +483,27 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
 
       <div className="space-y-2 text-xs text-muted-foreground border-t border-border pt-3">
         <p>
-          <strong className="text-foreground">Methodology:</strong> {payload.methodology}
+          <strong className="text-foreground">{t('reports.methodologyLabel')}:</strong> {payload.methodology}
         </p>
         <p>
-          <strong className="text-foreground">Factor Versions:</strong>{' '}
+          <strong className="text-foreground">{t('ledger.factorVersion')}:</strong>{' '}
           {payload.factor_versions?.join(', ') || '—'}
         </p>
         <p>
-          <strong className="text-foreground">Inclusions:</strong>{' '}
+          <strong className="text-foreground">{t('reports.inclusionsSummaryLabel')}:</strong>{' '}
           {typeof payload.inclusions_summary === 'object' && payload.inclusions_summary !== null
             ? JSON.stringify(payload.inclusions_summary)
             : String(payload.inclusions_summary ?? '—')}
         </p>
         <p>
-          <strong className="text-foreground">Exclusions:</strong>{' '}
+          <strong className="text-foreground">{t('reports.exclusionsSummaryLabel')}:</strong>{' '}
           {typeof payload.exclusions_summary === 'object' && payload.exclusions_summary !== null
             ? JSON.stringify(payload.exclusions_summary)
             : String(payload.exclusions_summary ?? '—')}
         </p>
         {payload.boundary_note ? (
           <p>
-            <strong className="text-foreground">Boundary note:</strong> {payload.boundary_note}
+            <strong className="text-foreground">{lang === 'hi' ? 'सीमा टिप्पणी:' : 'Boundary note:'}</strong> {payload.boundary_note}
           </p>
         ) : null}
       </div>
@@ -521,12 +521,12 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                   {t('buyer.title')}
                 </CardTitle>
-                {isOwnerPreview ? <Badge variant="info">Owner preview</Badge> : null}
+                {isOwnerPreview ? <Badge variant="info">{lang === 'hi' ? 'स्वामी पूर्वावलोकन' : 'Owner preview'}</Badge> : null}
               </div>
               <CardDescription>{t('buyer.subtitle')}</CardDescription>
             </div>
             <Badge variant="outline" className="tabular-nums">
-              {activeReports.length} active shared
+              {activeReports.length} {lang === 'hi' ? 'सक्रिय साझा रिपोर्ट' : 'active shared reports'}
             </Badge>
           </div>
         </CardHeader>
@@ -551,7 +551,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                 id="buyer-facility-filter"
                 value={facilityFilter}
                 onChange={(e) => setFacilityFilter(e.target.value)}
-                placeholder="Filter by facility label"
+                placeholder={lang === 'hi' ? 'इकाई नाम से छाँटें' : 'Filter by facility label'}
               />
             </div>
           </div>
@@ -592,8 +592,8 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
           ) : reports.length === 0 ? (
             <EmptyState
               icon={<FileText className="h-5 w-5" aria-hidden="true" />}
-              title="No consented supplier reports available"
-              description="Approved reports appear here only after a supplier owner explicitly grants your account access."
+              title={lang === 'hi' ? 'कोई सहमत आपूर्तिकर्ता रिपोर्ट उपलब्ध नहीं' : 'No consented supplier reports available'}
+              description={lang === 'hi' ? 'मंज़ूर रिपोर्ट केवल तभी दिखती हैं जब आपूर्तिकर्ता स्वामी स्पष्ट रूप से आपके खाते को पहुँच देता है।' : 'Approved reports appear here only after a supplier owner explicitly grants your account access.'}
             />
           ) : (
             <Card>
@@ -604,13 +604,13 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Facility Label</TableHead>
+                      <TableHead>{t('common.facility')}</TableHead>
                       <TableHead>{t('common.period')}</TableHead>
-                      <TableHead>Coverage</TableHead>
-                      <TableHead>Rev</TableHead>
+                      <TableHead>{lang === 'hi' ? 'कवरेज' : 'Coverage'}</TableHead>
+                      <TableHead>{lang === 'hi' ? 'संशोधन' : 'Rev'}</TableHead>
                       <TableHead>{t('common.status')}</TableHead>
-                      <TableHead className="text-right">Total (tCO₂e)</TableHead>
-                      <TableHead className="hidden lg:table-cell text-right">Intensity</TableHead>
+                      <TableHead className="text-right">{lang === 'hi' ? 'कुल (tCO₂e)' : 'Total (tCO₂e)'}</TableHead>
+                      <TableHead className="hidden lg:table-cell text-right">{t('overview.intensity')}</TableHead>
                       <TableHead className="text-right">{t('common.actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -662,7 +662,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                                   variant="ghost"
                                   onClick={() => onOpenReport(report.id)}
                                 >
-                                  Open
+                                  {lang === 'hi' ? 'खोलें' : 'Open'}
                                 </Button>
                               ) : null}
                             </div>
@@ -852,7 +852,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
             <EmptyState
               icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
               title={t('buyer.rollupTitle')}
-              description="No approved shared facilities match the active filters."
+              description={lang === 'hi' ? 'कोई मंज़ूर साझा इकाई सक्रिय फ़िल्टर से मेल नहीं खाती।' : 'No approved shared facilities match the active filters.'}
             />
           ) : (
             <>
@@ -870,17 +870,17 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Card>
                   <CardContent className="pt-5">
-                    <span className="text-xs text-muted-foreground">Approved sites included</span>
+                    <span className="text-xs text-muted-foreground">{lang === 'hi' ? 'शामिल मंज़ूर स्थल' : 'Approved sites included'}</span>
                     <p className="mt-1 text-2xl font-bold tabular-nums">{rollup.reports_included}</p>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-5">
                     <span className="text-xs text-muted-foreground">
-                      Combined facility boundary (tCO₂e)
+                      {lang === 'hi' ? 'संयुक्त इकाई सीमा (tCO₂e)' : 'Combined facility boundary (tCO₂e)'}
                     </span>
                     <p className="mt-1 text-2xl font-bold tabular-nums">
-                      {rollup.total_tco2e !== null ? formatTCO2e(rollup.total_tco2e, 2) : 'Not summed'}
+                      {rollup.total_tco2e !== null ? formatTCO2e(rollup.total_tco2e, 2) : lang === 'hi' ? 'नहीं जोड़ा गया' : 'Not summed'}
                     </p>
                   </CardContent>
                 </Card>
@@ -923,7 +923,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">Facility comparison (tCO₂e)</CardTitle>
+                  <CardTitle className="text-base">{lang === 'hi' ? 'इकाई तुलना (tCO₂e)' : 'Facility comparison (tCO₂e)'}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="h-60 w-full">
@@ -952,12 +952,12 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Facility Label</TableHead>
+                        <TableHead>{t('common.facility')}</TableHead>
                         <TableHead>{t('common.period')}</TableHead>
-                        <TableHead>Rev</TableHead>
-                        <TableHead>Coverage</TableHead>
+                        <TableHead>{lang === 'hi' ? 'संशोधन' : 'Rev'}</TableHead>
+                        <TableHead>{lang === 'hi' ? 'कवरेज' : 'Coverage'}</TableHead>
                         <TableHead className="text-right">tCO₂e</TableHead>
-                        <TableHead>Boundary</TableHead>
+                        <TableHead>{lang === 'hi' ? 'सीमा' : 'Boundary'}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -993,13 +993,13 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
             <EmptyState
               icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
               title={t('buyer.clarificationsTitle')}
-              description="Clarification threads open once an approved report is shared."
+              description={lang === 'hi' ? 'मंज़ूर रिपोर्ट साझा होते ही स्पष्टीकरण संवाद खुलते हैं।' : 'Clarification threads open once an approved report is shared.'}
             />
           ) : (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <Card className="lg:col-span-1">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm">Select Shared Report</CardTitle>
+                  <CardTitle className="text-sm">{lang === 'hi' ? 'साझा रिपोर्ट चुनें' : 'Select shared report'}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {reports.map((r) => (
@@ -1034,19 +1034,19 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                       <form onSubmit={handleCreateThread} className="space-y-3">
                         <div className="space-y-1">
                           <Label htmlFor="clarification-subject" className="text-xs">
-                            Subject
+                            {lang === 'hi' ? 'विषय' : 'Subject'}
                           </Label>
                           <Input
                             id="clarification-subject"
                             value={newSubject}
                             onChange={(e) => setNewSubject(e.target.value)}
-                            placeholder="e.g. Confirm reporting boundary for Scope 2"
+                            placeholder={lang === 'hi' ? 'उदा. स्कोप 2 के लिए रिपोर्टिंग सीमा की पुष्टि करें' : 'e.g. Confirm reporting boundary for Scope 2'}
                             required
                           />
                         </div>
                         <div className="space-y-1">
                           <Label htmlFor="clarification-body" className="text-xs">
-                            Question
+                            {lang === 'hi' ? 'प्रश्न' : 'Question'}
                           </Label>
                           <Textarea
                             id="clarification-body"
@@ -1071,8 +1071,8 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                 ) : threads.length === 0 ? (
                   <EmptyState
                     icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-                    title="No clarification threads yet"
-                    description="Questions and replies on boundary, methodology, and factor versions appear here."
+                    title={lang === 'hi' ? 'अभी कोई स्पष्टीकरण संवाद नहीं' : 'No clarification threads yet'}
+                    description={lang === 'hi' ? 'सीमा, विधि और गुणक संस्करणों पर प्रश्न और उत्तर यहाँ दिखते हैं।' : 'Questions and replies on boundary, methodology, and factor versions appear here.'}
                   />
                 ) : (
                   threads.map((th) => (
@@ -1115,7 +1115,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                             onClick={() => handleReply(th.id)}
                           >
                             <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                            Reply
+                            {lang === 'hi' ? 'उत्तर दें' : 'Reply'}
                           </Button>
                         </div>
                       </CardContent>
@@ -1139,7 +1139,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
             {linkedSuppliers.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-lg border border-border bg-muted/30 p-3">
                 <div className="space-y-1">
-                  <Label htmlFor="bt-pick-supplier" className="text-xs">Supplier</Label>
+                  <Label htmlFor="bt-pick-supplier" className="text-xs">{lang === 'hi' ? 'आपूर्तिकर्ता' : 'Supplier'}</Label>
                   <Select
                     value={newTarget.buyer_relationship_id}
                     onValueChange={(relId) => {
@@ -1155,7 +1155,7 @@ export const BuyerWorkspace: React.FC<BuyerWorkspaceProps> = ({
                       }))
                     }}
                   >
-                    <SelectTrigger id="bt-pick-supplier"><SelectValue placeholder="Select supplier" /></SelectTrigger>
+                    <SelectTrigger id="bt-pick-supplier"><SelectValue placeholder={lang === 'hi' ? 'आपूर्तिकर्ता चुनें' : 'Select supplier'} /></SelectTrigger>
                     <SelectContent>
                       {linkedSuppliers.map((sup) => (
                         <SelectItem key={sup.buyer_relationship_id} value={sup.buyer_relationship_id}>

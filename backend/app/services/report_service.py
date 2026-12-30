@@ -73,6 +73,10 @@ _FORBIDDEN_KEY_SUBSTRINGS: Tuple[str, ...] = (
     "password",
     "token",
     "secret",
+    "account",
+    "consumer",
+    "bill_number",
+    "document_number",
 )
 
 REPORT_STATUSES: frozenset[str] = frozenset(
@@ -111,12 +115,25 @@ class ReportTransitionError(ValueError):
         )
 
 
+def _normalize_key_for_forbidden_check(key: Any) -> str:
+    """Normalize snake/camel/Pascal/hyphenated keys so variants cannot evade the check."""
+    import re
+
+    text = str(key).strip()
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", text)
+    text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", text)
+    text = re.sub(r"[^0-9A-Za-z]+", "_", text).strip("_").lower()
+    return text
+
+
 def _assert_no_forbidden_keys(obj: Any, path: str = "") -> None:
     if isinstance(obj, dict):
         for k, v in obj.items():
-            kl = str(k).lower()
+            kl = _normalize_key_for_forbidden_check(k)
+            compact = kl.replace("_", "")
             for pat in _FORBIDDEN_KEY_SUBSTRINGS:
-                if pat in kl:
+                pnorm = _normalize_key_for_forbidden_check(pat)
+                if pat in kl or pnorm in kl or pnorm.replace("_", "") in compact:
                     raise ValueError(f"Forbidden private key {k!r} detected at {path or 'root'}.")
             _assert_no_forbidden_keys(v, f"{path}.{k}" if path else str(k))
     elif isinstance(obj, list):

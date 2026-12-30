@@ -1,6 +1,6 @@
 import type { AuditInput, AuditResult } from './audit'
 
-export type AIProviderName = 'amd_tokenlab' | 'gemini' | 'manual' | 'deterministic' | 'local_carbon_cfo'
+export type AIProviderName = 'gemini' | 'manual' | 'deterministic' | 'local_carbon_cfo'
 
 export type AIProviderHealthState =
   | 'configured'
@@ -28,7 +28,6 @@ export interface ChatMessage {
   next_actions?: string[]
   provider_used?: string | null
   provider_status?: AIProviderHealthState | string
-  fallback_used?: boolean
   mode?: 'local_deterministic' | 'ai' | 'manual' | string | null
   intent?: string | null
   external_api_called?: boolean
@@ -52,7 +51,6 @@ export interface ChatRequest {
   audit_result?: AuditResult | null
   active_interventions?: string[]
   language?: 'en' | 'hi'
-  allow_fallback?: boolean
   facility_id?: string | null
   period_id?: string | null
   // Phase 2 optional Carbon CFO selectors (ignored/stripped server-side for buyer_reviewer)
@@ -78,7 +76,6 @@ export interface ChatResponse {
   provider_used?: string | null
   provider_status?: AIProviderHealthState | string
   provider_error_code?: string | null
-  fallback_used?: boolean
   external_api_called?: boolean
   mode?: 'local_deterministic' | 'ai' | 'manual' | string
   engine?: string
@@ -109,13 +106,13 @@ export interface ProviderDetailStatus {
 export interface AIStatusResponse {
   status: AIProviderHealthState | string
   mode?: 'live' | 'manual_mode' | 'configured' | string
+  provider?: string | null
+  primary_provider?: string | null
   last_provider_used?: string | null
   last_success_at?: string | null
   last_error_code?: string | null
-  amd_tokenlab?: ProviderDetailStatus
   gemini?: ProviderDetailStatus
   providers?: {
-    amd_tokenlab?: ProviderDetailStatus
     gemini?: ProviderDetailStatus
   }
   chat_model?: string | null
@@ -128,14 +125,6 @@ export interface AIStatusResponse {
 export interface AIDiagnosticResult {
   checked_at: string
   status: AIStatusResponse
-  amd_tokenlab?: {
-    configured: boolean
-    reachable: boolean
-    state: AIProviderHealthState | string
-    model?: string | null
-    error_code?: string | null
-    latency_ms?: number | null
-  }
   gemini?: {
     configured: boolean
     reachable: boolean

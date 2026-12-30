@@ -119,7 +119,7 @@ Write-Host "  Backend API:      http://127.0.0.1:$BackendPort" -ForegroundColor 
 Write-Host "  Health Endpoint:  http://127.0.0.1:$BackendPort/health" -ForegroundColor Cyan
 Write-Host "  Swagger API Docs: http://127.0.0.1:$BackendPort/docs" -ForegroundColor Cyan
 Write-Host "`nNotes:" -ForegroundColor Yellow
-Write-Host "  - AMD Token Lab (AMD_TOKENLAB_API_KEY) and Gemini (GEMINI_API_KEY) are optional." -ForegroundColor Gray
+Write-Host "  - Google Gemini (GEMINI_API_KEY) is optional." -ForegroundColor Gray
 Write-Host "    Without configured keys, CarbonKhata runs in manual/local mode." -ForegroundColor Gray
 Write-Host "  - First time using persistent storage? Initialize the database manually first:" -ForegroundColor Gray
 Write-Host "    Set-Location -LiteralPath '$EscapedBackendDir'; & '$EscapedVenvPython' scripts\init_db.py" -ForegroundColor Gray

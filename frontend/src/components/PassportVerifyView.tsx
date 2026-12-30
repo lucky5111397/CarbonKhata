@@ -40,7 +40,33 @@ type Verification =
   | { kind: 'verified'; result: PassportVerifyResponse }
   | { kind: 'failed'; status?: number }
 
-function renderSafeExtraSummary(value: unknown): React.ReactNode {
+const SUMMARY_KEY_LABELS: Record<string, [string, string]> = {
+  total_included_lines: ['Included lines', 'शामिल पंक्तियाँ'],
+  included_lines_count: ['Included lines', 'शामिल पंक्तियाँ'],
+  total_excluded_lines: ['Excluded lines', 'बहिष्कृत पंक्तियाँ'],
+  excluded_lines_count: ['Excluded lines', 'बहिष्कृत पंक्तियाँ'],
+  by_activity: ['By activity', 'गतिविधि अनुसार'],
+  by_scope: ['By scope', 'स्कोप अनुसार'],
+  by_reason: ['By reason', 'कारण अनुसार'],
+  duplicate_exclusions: ['Duplicates excluded', 'डुप्लिकेट हटाए गए'],
+  duplicate_count: ['Duplicates excluded', 'डुप्लिकेट हटाए गए'],
+  factor_versions_count: ['Factor versions', 'गुणक संस्करण'],
+  unresolved_count: ['Unresolved', 'अनसुलझे'],
+  conflict_count: ['Conflicts', 'टकराव'],
+  coverage_status: ['Coverage', 'कवरेज'],
+  is_partial: ['Partial', 'आंशिक'],
+}
+
+function summaryKeyLabel(key: string, lang?: string): string {
+  const labels = SUMMARY_KEY_LABELS[key]
+  if (labels) return lang === 'hi' ? labels[1] : labels[0]
+  return key.replace(/_/g, ' ')
+}
+
+const DEFAULT_METHODOLOGY =
+  'Emissions calculated from recorded activity and applicable emission factors'
+
+function renderSafeExtraSummary(value: unknown, lang?: string): React.ReactNode {
   if (value === null || value === undefined) return <span>—</span>
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return <span className="break-words">{String(value)}</span>
@@ -50,7 +76,7 @@ function renderSafeExtraSummary(value: unknown): React.ReactNode {
     return (
       <ul className="list-disc pl-4 space-y-0.5 text-xs">
         {value.map((item, idx) => (
-          <li key={idx}>{renderSafeExtraSummary(item)}</li>
+          <li key={idx}>{renderSafeExtraSummary(item, lang)}</li>
         ))}
       </ul>
     )
@@ -62,9 +88,9 @@ function renderSafeExtraSummary(value: unknown): React.ReactNode {
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
         {entries.map(([k, v]) => (
           <div key={k} className="min-w-0">
-            <dt className="text-muted-foreground capitalize">{k.replace(/_/g, ' ')}</dt>
+            <dt className="text-muted-foreground capitalize">{summaryKeyLabel(k, lang)}</dt>
             <dd className="font-medium text-foreground break-words">
-              {renderSafeExtraSummary(v)}
+              {renderSafeExtraSummary(v, lang)}
             </dd>
           </div>
         ))}
@@ -443,7 +469,9 @@ export const PassportVerifyView: React.FC<PassportVerifyViewProps> = ({
                         <TableRow>
                           <TableCell>{t('reports.methodologyLabel')}</TableCell>
                           <TableCell className="text-right text-xs">
-                            {payload.methodology || '—'}
+                            {payload.methodology === DEFAULT_METHODOLOGY && lang === 'hi'
+                              ? 'दर्ज गतिविधि और लागू उत्सर्जन गुणकों से गणना किए गए उत्सर्जन'
+                              : payload.methodology || '—'}
                           </TableCell>
                         </TableRow>
                         <TableRow>
@@ -466,13 +494,13 @@ export const PassportVerifyView: React.FC<PassportVerifyViewProps> = ({
                         <TableRow>
                           <TableCell>{t('reports.inclusionsSummaryLabel')}</TableCell>
                           <TableCell className="text-right text-xs text-muted-foreground">
-                            {renderSafeExtraSummary(payload.inclusions_summary)}
+                            {renderSafeExtraSummary(payload.inclusions_summary, lang)}
                           </TableCell>
                         </TableRow>
                         <TableRow>
                           <TableCell>{t('reports.exclusionsSummaryLabel')}</TableCell>
                           <TableCell className="text-right text-xs text-muted-foreground">
-                            {renderSafeExtraSummary(payload.exclusions_summary)}
+                            {renderSafeExtraSummary(payload.exclusions_summary, lang)}
                           </TableCell>
                         </TableRow>
                       </TableBody>
@@ -505,7 +533,7 @@ export const PassportVerifyView: React.FC<PassportVerifyViewProps> = ({
                           {t(`passport.extra_${key}`, undefined, key.replace(/_/g, ' '))}
                         </h3>
                         <div className="text-xs text-muted-foreground">
-                          {renderSafeExtraSummary(val)}
+                          {renderSafeExtraSummary(val, lang)}
                         </div>
                       </div>
                     ))}
