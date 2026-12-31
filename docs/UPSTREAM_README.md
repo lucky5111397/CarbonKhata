@@ -49,7 +49,7 @@ Small and Medium Factories (SMEs) drive 40% of India's manufacturing output and 
 ## Visual Architecture & Data Flow
 
 <p align="center">
-  <img src="architecture.png" alt="EcoSpot Architecture - Standards Aligned. Data Ready. AI Powered." width="100%" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);" />
+  <img src="upstream-assets/architecture.png" alt="EcoSpot Architecture - Standards Aligned. Data Ready. AI Powered." width="100%" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);" />
 </p>
 
 ---

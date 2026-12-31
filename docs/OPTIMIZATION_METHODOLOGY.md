@@ -54,7 +54,7 @@ For `balanced_cost_carbon`:
 | :--- | :--- | :--- |
 | `zero_investment` | UI + API | Forces `budget_inr = 0`. Auto-inferred when `budget_inr == 0` and mode omitted. |
 | `fixed_budget` | UI + API | Optimizes within `budget_inr`. Default mode when neither `budget_inr == 0` nor `target_tco2e_reduction > 0`. |
-| `target_constraint` | **Backend API only** (no Buyer Target tab in Phase 1 UI) | Requires portfolio `total_annual_avoided_tco2e >= target_tco2e_reduction`. Auto-inferred when `target_tco2e_reduction > 0` and mode omitted. Empty portfolio returns `infeasible` when a positive target is active. |
+| `target_constraint` | Used by Buyer Targets & API | Requires portfolio `total_annual_avoided_tco2e >= target_tco2e_reduction`. Auto-inferred when `target_tco2e_reduction > 0` and mode omitted. Empty portfolio returns `infeasible` when a positive target is active. |
 
 ---
 

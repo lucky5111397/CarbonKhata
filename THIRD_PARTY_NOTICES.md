@@ -14,23 +14,27 @@ CarbonKhata builds upon the open-source foundation of **EcoSpot**, licensed unde
 - **Original Copyright**: Copyright (c) 2026 EcoSpot Team (HackOut'26 DA-IICT)
 - **License**: MIT License (full license text preserved in [LICENSE](LICENSE))
 
-The complete original Git commit history and authorship from `sizwinz/EcoSpot` are preserved in this repository (28 upstream commits starting from `7babdb8` through `6b467b2`).
+The complete original Git commit history and authorship from `sizwinz/EcoSpot` are preserved in this repository (28 upstream commits starting from `7babdb8` through `6b467b2`). An archived copy of the upstream README is retained at [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
 
 ---
 
-## Modifications by Team AUTOBOT (CarbonKhata)
+## CarbonKhata Modifications
 
-Under **Build to Lead Challenge 2026–27 (BIMTECH × Reskilll)** — Track: *Sustainability & Climate*, Team AUTOBOT (Lucky Gupta, Prince Pandey, Aaditya Prajapati) adapted and rebranded the EcoSpot foundation into **CarbonKhata**:
+CarbonKhata adapts and significantly extends the EcoSpot foundation into an independently maintained carbon accounting and financial decision-support platform for MSME suppliers, currently maintained by **Lucky Gupta** ([GitHub](https://github.com/lucky5111397)).
 
-- Rebranded active application UI, metadata, API titles/descriptions, prompts, PWA manifest, storage keys, export filenames, and deployment blueprint from EcoSpot to CarbonKhata.
-- Created original CarbonKhata vector logo, transparent PNG mark, favicon, Apple touch icon, PWA icons, and light/dark brand lockups.
-- Added missing `pypdf` and `python-dotenv` dependencies to `backend/requirements.txt` and configured local environment loading (`backend/.env` / `frontend/.env`).
-- Restricted default FastAPI CORS origins via `CORS_ORIGINS` instead of combining `allow_origins=["*"]` with `allow_credentials=True`.
-- Fixed `render.yaml` service names and `VITE_API_URL` normalization for hostname values.
-- Added Windows setup and startup automation (`setup.bat`, `setup.ps1`, `start.bat`, `start.ps1`), `.gitattributes`, updated `.gitignore`, and project documentation.
-- Preserved original MIT `LICENSE` and archived the original README at `docs/UPSTREAM_README.md`.
+Historical contributors to the CarbonKhata fork include Lucky Gupta, Prince Pandey, and Aaditya Prajapati. CarbonKhata does not claim authorship of the original upstream EcoSpot codebase or commits.
 
-Team AUTOBOT does **not** claim authorship of the original EcoSpot codebase or upstream commits.
+Summary of major changes relative to upstream commit `6b467b26d28e60f88a42dd53ec7153c52ee3def4`:
+
+- Rebranded active application UI, metadata, API titles and descriptions, prompts, PWA manifest, storage keys, export filenames, brand assets, and deployment configuration to CarbonKhata.
+- Created CarbonKhata vector and raster logo assets, favicons, Apple touch icons, and PWA icons.
+- Added persistent SQLAlchemy 2 + Alembic database architecture (`0001_initial_schema` through `0004_gemini_only_consent`, 32 application tables + `alembic_version`), supporting explicit SQLite development and PostgreSQL production modes with no silent fallback.
+- Implemented Argon2id password hashing, HttpOnly session and double-submit CSRF cookies, multi-organisation/facility RBAC (`owner`, `operator`, `buyer_reviewer`), optimistic locking, expiring hashed invitations, and secret-free audit logging.
+- Replaced hardcoded bill parsing defaults with honest, non-fabricating extraction (`invoice_number` / `account_number` separation, private UUID storage, bounded PDF rendering via `pypdfium2`, optional redacted Google Gemini REST integration), `defusedxml` TallyPrime XML / accounting CSV import, and local deterministic voice/transcript drafting.
+- Built pure-Python `Decimal` calculation, versioned emission factor provenance, evidence quality self-assessment and anomaly review, two-period efficiency comparisons, exact branch-and-bound portfolio optimization with an independent verifier, operational checklists, MSME financing scheme registry and simulator, buyer reduction targets, implementation impact tracking, deterministic offline Carbon CFO assistant, and verifiable Carbon Passports with pure-Python ISO/IEC 18004 QR SVGs.
+- Added a 20-field server-side buyer report allowlist, immutable report revisions, multi-facility rollup, and clarification threads.
+- Upgraded the frontend with shadcn/ui primitives, light/dark semantic tokens, English and Hindi (`en`/`hi`) localization, formula-safe CSV exports, lazy-loaded jsPDF reports, and Workbox caching rules that exclude `/api/*` and private routes.
+- Hardened backend CORS, production fail-closed configuration, and environment templates; added local setup/startup scripts, open-source documentation, and CI checks.
 
 ---
 
@@ -67,10 +71,18 @@ SOFTWARE.
 ### Backend (Python)
 - **FastAPI** — MIT License
 - **Uvicorn** — BSD-3-Clause License
-- **Pydantic** — MIT License
-- **python-multipart** — Apache-2.0 License
+- **Pydantic** & **email-validator** — MIT / Unlicense
+- **SQLAlchemy** — MIT License
+- **Alembic** — MIT License
+- **psycopg** — LGPL-3.0-or-later License
+- **argon2-cffi** — MIT License
+- **httpx** — BSD-3-Clause License
+- **Pillow** — HPND / MIT-CMU License
 - **pypdf** — BSD-3-Clause License
+- **pypdfium2** — Apache-2.0 / BSD-3-Clause License
+- **defusedxml** — PSF-2.0 License
 - **python-dotenv** — BSD-3-Clause License
+- **python-multipart** — Apache-2.0 License
 - **pytest** — MIT License
 
 ### Frontend (JavaScript / TypeScript)
@@ -79,10 +91,11 @@ SOFTWARE.
 - **TypeScript** — Apache-2.0 License
 - **Tailwind CSS** — MIT License
 - **Radix UI Primitives** — MIT License
+- **class-variance-authority** / **clsx** / **tailwind-merge** — Apache-2.0 / MIT Licenses
 - **Recharts** — MIT License
 - **Lucide React** — ISC License
-- **jsPDF** — MIT License
-- **jsPDF-AutoTable** — MIT License
+- **Sonner** — MIT License
+- **jsPDF** & **jsPDF-AutoTable** — MIT License
 - **react-markdown** — MIT License
 - **vite-plugin-pwa** — MIT License
-- **clsx / class-variance-authority / tailwind-merge** — MIT / Apache-2.0 Licenses
+- **oxlint** — MIT License

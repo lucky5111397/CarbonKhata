@@ -1,10 +1,10 @@
 # CarbonKhata — Emission Factor Sources & `CALC-06` Audit
 
-This document records the authoritative Phase 1 emission factor audit implemented in:
+This document records the emission factor provenance audit implemented in:
 
 - Registry: [`backend/app/services/factor_registry.py`](../backend/app/services/factor_registry.py)
 - Router: [`backend/app/routers/factors.py`](../backend/app/routers/factors.py)
-- Database schema: `factor_versions` (extended in `0002_phase1_evidence_planning` with `page_or_table`, `original_unit`, `conversion_factor`, `conversion_note`, `methodology`, `verification_state`, `biogenic_co2_memo_per_unit`)
+- Database schema: `factor_versions` (extended in migration `0002_phase1_evidence_planning` with `page_or_table`, `original_unit`, `conversion_factor`, `conversion_note`, `methodology`, `verification_state`, `biogenic_co2_memo_per_unit`)
 
 ---
 

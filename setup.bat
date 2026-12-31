@@ -6,7 +6,7 @@ if "%ROOT_DIR:~-1%"=="\" set "ROOT_DIR=%ROOT_DIR:~0,-1%"
 
 echo ==================================================================
 echo   CarbonKhata - Local Development Setup (Windows CMD)
-echo   Team AUTOBOT ^| MSME Carbon Accounting ^& Decision Support
+echo   MSME Carbon Accounting ^& Decision Support
 echo ==================================================================
 echo.
 

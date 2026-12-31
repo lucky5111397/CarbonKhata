@@ -63,7 +63,6 @@ def phase1_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     reset_provider_state()
 
     settings = app_config.get_settings()
-    assert not settings.is_amd_configured
     assert not settings.is_gemini_configured
     assert Path(settings.private_storage_dir).resolve() == storage_dir
 

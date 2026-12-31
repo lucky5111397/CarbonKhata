@@ -36,6 +36,7 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 .coverage
+coverage/
 htmlcov/
 
 # Frontend / build outputs
@@ -46,6 +47,8 @@ frontend/dev-dist/
 build/
 *.tsbuildinfo
 frontend/node_modules/.tmp/
+playwright-report/
+test-results/
 
 # Private uploads, databases and backups
 uploads/

@@ -19,7 +19,7 @@ $FrontendEnv = Join-Path -Path $FrontendDir -ChildPath ".env"
 
 Write-Host "==================================================================" -ForegroundColor DarkGreen
 Write-Host "  CarbonKhata - Local Development Runner" -ForegroundColor Cyan
-Write-Host "  MSME Carbon Accounting & Decision Support (Team AUTOBOT)" -ForegroundColor Gray
+Write-Host "  MSME Carbon Accounting & Decision Support" -ForegroundColor Gray
 Write-Host "==================================================================" -ForegroundColor DarkGreen
 
 # Verify setup prerequisites

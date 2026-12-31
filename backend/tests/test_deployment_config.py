@@ -16,7 +16,8 @@ from app.config import ConfigurationError, load_settings, reset_settings_cache
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 PHASE1 = "0002_phase1_evidence_planning"
-HEAD = "0003_phase2_targets_financing_passport"
+PHASE2 = "0003_phase2_targets_financing_passport"
+HEAD = "0004_gemini_only_consent"
 
 
 @pytest.fixture
@@ -30,7 +31,6 @@ def production_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("APP_BASE_URL", "https://app.example.test/")
     monkeypatch.setenv("CORS_ORIGINS", "https://app.example.test")
     monkeypatch.setenv("PRIVATE_STORAGE_DIR", str(tmp_path / "private_uploads"))
-    monkeypatch.setenv("AMD_TOKENLAB_API_KEY", " ")
     monkeypatch.setenv("GEMINI_API_KEY", " ")
     reset_settings_cache()
     yield
@@ -78,7 +78,7 @@ def test_postgresql_sql_can_store_the_existing_phase2_revision_id(
     sql = output.getvalue()
 
     widening = sql.index("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(64)")
-    stamp = sql.index(f"UPDATE alembic_version SET version_num='{HEAD}'")
+    stamp = sql.index(f"UPDATE alembic_version SET version_num='{PHASE2}'")
     assert widening < stamp
 
 

@@ -71,7 +71,6 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     reset_provider_state()
 
     settings = get_settings()
-    assert not settings.is_amd_configured
     assert not settings.is_gemini_configured
 
     engine = configure_engine(db_url)
@@ -434,7 +433,7 @@ def test_alembic_upgrade_head_fresh_sqlite_db(tmp_path: Path, monkeypatch: pytes
             assert not missing, f"Missing migrated tables: {missing}"
 
             version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            assert version == "0003_phase2_targets_financing_passport"
+            assert version == "0004_gemini_only_consent"
 
             # Verify key CHECK constraint on buyer_relationships.status
             rel_ddl = conn.execute(

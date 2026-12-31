@@ -1,0 +1,61 @@
+name: Bug Report
+description: Report a defect, calculation mismatch, or unexpected behavior in CarbonKhata
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please do **not** include API keys, passwords, session tokens, real customer bills, or private documents. Use synthetic data only.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the unexpected behavior clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in to a workspace (or Kanpur Metal Works sample)
+        2. Navigate to ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Ledger & Calculations
+        - Document Extraction / Tally Import
+        - Evidence Quality & Anomalies
+        - Upgrade Planner / Simulator
+        - Financing / Targets / Impact Tracker
+        - Reports / Carbon Passport / Buyer View
+        - Carbon CFO / Optional Gemini AI
+        - Auth / RBAC / Workspace Settings
+        - UI / Localization (EN/HI) / PWA
+        - Setup / Documentation / Deployment
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser, Python/Node version, or live deployment URL if applicable.
+      placeholder: Windows 11, Chrome, Python 3.12, Node 22
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or screenshots
+      description: Paste any relevant sanitized error messages (redact secrets and personal data).
